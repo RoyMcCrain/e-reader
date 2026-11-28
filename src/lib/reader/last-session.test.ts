@@ -77,6 +77,68 @@ describe('last reader session', () => {
 		expect(readLastSession()).toBeUndefined()
 	})
 
+	test('round-trips a stored progress as a clamped integer', () => {
+		// Arrange
+		memoryStorage()
+		// Act
+		writeLastSession({
+			bookId,
+			name: 'book.zip',
+			format: 'zip',
+			progress: 61.6,
+		})
+		// Assert
+		expect(readLastSession()?.progress).toBe(62)
+		writeLastSession({ bookId, name: 'book.zip', format: 'zip', progress: 140 })
+		expect(readLastSession()?.progress).toBe(100)
+		writeLastSession({ bookId, name: 'book.zip', format: 'zip', progress: -3 })
+		expect(readLastSession()?.progress).toBe(0)
+	})
+
+	test('legacy records without progress stay readable', () => {
+		// Arrange
+		const values = memoryStorage()
+		values.set(
+			LAST_SESSION_KEY,
+			JSON.stringify({
+				bookId,
+				name: 'old.epub',
+				format: 'epub',
+				updatedAt: 1,
+			}),
+		)
+		// Act
+		const session = readLastSession()
+		// Assert
+		expect(session).toEqual({
+			bookId,
+			name: 'old.epub',
+			format: 'epub',
+			updatedAt: 1,
+		})
+		expect(session?.progress).toBeUndefined()
+	})
+
+	test('ignores invalid stored progress but keeps the session', () => {
+		// Arrange
+		const values = memoryStorage()
+		values.set(
+			LAST_SESSION_KEY,
+			JSON.stringify({
+				bookId,
+				name: 'book.zip',
+				format: 'zip',
+				updatedAt: 1,
+				progress: 'half',
+			}),
+		)
+		// Act
+		const session = readLastSession()
+		// Assert
+		expect(session?.name).toBe('book.zip')
+		expect(session?.progress).toBeUndefined()
+	})
+
 	test('a finished book clears the stored session instead of storing it', () => {
 		// Arrange
 		const values = memoryStorage()

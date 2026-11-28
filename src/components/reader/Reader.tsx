@@ -136,7 +136,12 @@ const isFinishedSpread = async (urls: string[], atEnd: boolean) => {
 		return false
 	}
 }
-const rememberZip = (refs: ZipRefs, lead: number, atEnd: boolean) => {
+const rememberZip = (
+	refs: ZipRefs,
+	lead: number,
+	atEnd: boolean,
+	progress: number,
+) => {
 	const bookId = refs.bookId.current
 	if (!bookId) return
 	saveZipLead(bookId, lead)
@@ -145,6 +150,7 @@ const rememberZip = (refs: ZipRefs, lead: number, atEnd: boolean) => {
 		name: refs.fileName.current,
 		format: 'zip',
 		atEnd,
+		progress,
 	})
 }
 const updateZip = async (
@@ -168,15 +174,16 @@ const updateZip = async (
 		refs.session.current?.kind !== 'zip'
 	)
 		return
+	const progress = Math.round(
+		((lead + indices.length) / archive.names.length) * 100,
+	)
 	refs.lead.current = lead
-	rememberZip(refs, lead, finished)
+	rememberZip(refs, lead, finished, progress)
 	refs.swipe.current = swipeDirection ?? null
 	setters.setError('')
 	setters.setIndices(indices)
 	setters.setUrls(urls)
-	setters.setProgress(
-		Math.round(((lead + indices.length) / archive.names.length) * 100),
-	)
+	setters.setProgress(progress)
 	setters.setAtEnd(atEnd)
 }
 const scheduleZipUpdate = (refs: ZipRefs, setters: ZipSetters) => {
@@ -459,6 +466,7 @@ const openEpubFile = async ({
 	})
 	if (signal.aborted) return
 	let latestAtEnd = false
+	let latestProgress: number | undefined
 	const rememberResume = () => {
 		if (!bookId || signal.aborted || refs.generation.current !== id) return
 		writeLastSession({
@@ -466,6 +474,7 @@ const openEpubFile = async ({
 			name: file.name,
 			format: 'epub',
 			atEnd: latestAtEnd,
+			progress: latestProgress,
 		})
 	}
 	const epub = await openEpub({
@@ -475,7 +484,13 @@ const openEpubFile = async ({
 			setPositionStatus(syncStatusText.saving)
 			// Synchronous writes go first so a tab kill during IndexedDB still keeps the CFI.
 			saveEpubCfiBackup(bookId, cfi)
-			writeLastSession({ bookId, name: file.name, format: 'epub', atEnd })
+			writeLastSession({
+				bookId,
+				name: file.name,
+				format: 'epub',
+				atEnd,
+				progress: latestProgress,
+			})
 			void savePosition(bookId, cfi)
 				.then(async () => {
 					if (signal.aborted || refs.generation.current !== id) return
@@ -513,7 +528,8 @@ const openEpubFile = async ({
 		onLocation: (location) => {
 			if (signal.aborted || refs.generation.current !== id) return
 			latestAtEnd = location.atEnd
-			setters.setProgress(Math.round(location.progress))
+			latestProgress = Math.round(location.progress)
+			setters.setProgress(latestProgress)
 			setters.setAtEnd(location.atEnd)
 		},
 		onError: (cause) => {
