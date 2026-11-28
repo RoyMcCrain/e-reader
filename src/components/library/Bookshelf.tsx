@@ -31,7 +31,7 @@ export interface BookshelfSaveProps {
 	onOpenSave: (save: OfflineSave) => void
 }
 
-const coverPalette = [
+export const coverPalette = [
 	'linear-gradient(145deg,#576f58,#385441)',
 	'linear-gradient(145deg,#866448,#6d5038)',
 	'linear-gradient(145deg,#5d6770,#414f59)',

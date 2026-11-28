@@ -3,6 +3,7 @@ export interface LastSession {
 	name: string
 	format: 'epub' | 'zip'
 	updatedAt: number
+	progress?: number
 }
 
 export const LAST_SESSION_KEY = 'shiori.reader.last-session.v1'
@@ -15,6 +16,11 @@ const validFormat = (value: unknown): value is LastSession['format'] =>
 	value === 'epub' || value === 'zip'
 const validUpdatedAt = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) >= 0
+
+const toProgress = (value: unknown): number | undefined =>
+	typeof value === 'number' && Number.isFinite(value)
+		? Math.min(100, Math.max(0, Math.round(value)))
+		: undefined
 
 const normalize = (value: unknown): LastSession | undefined => {
 	if (!value || typeof value !== 'object') return undefined
@@ -31,6 +37,7 @@ const normalize = (value: unknown): LastSession | undefined => {
 		name: row.name,
 		format: row.format,
 		updatedAt: row.updatedAt,
+		progress: toProgress(row.progress),
 	}
 }
 
@@ -48,6 +55,7 @@ export const writeLastSession = (value: {
 	name: string
 	format: LastSession['format']
 	atEnd?: boolean
+	progress?: number
 }): void => {
 	if (!validBookId(value.bookId) || !validName(value.name)) return
 	if (!validFormat(value.format)) return
@@ -63,6 +71,7 @@ export const writeLastSession = (value: {
 				name: value.name,
 				format: value.format,
 				updatedAt: Date.now(),
+				progress: toProgress(value.progress),
 			}),
 		)
 	} catch {

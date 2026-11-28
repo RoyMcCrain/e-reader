@@ -107,6 +107,7 @@ test('the local resume appears while the cloud lookup is still pending', async (
 	await expect(
 		resumeSection(page).getByRole('button', { name: 'ファイルを選んで再開' }),
 	).toBeVisible()
+	await expect(resumeSection(page).getByRole('progressbar')).toHaveCount(0)
 })
 
 test('an EPUB position survives a reload and reselection', async ({ page }) => {
@@ -199,6 +200,10 @@ test('a cloud book resumes with 続きを読む until its final page is read', a
 	await page.reload()
 	const resume = resumeSection(page).getByRole('button', { name: '続きを読む' })
 	await expect(resume).toBeVisible()
+	await expect(resumeSection(page).getByTitle('comic.zip')).toBeVisible()
+	await expect(
+		resumeSection(page).getByRole('progressbar', { name: '前回の進捗' }),
+	).toHaveAttribute('aria-valuenow', '67')
 	await resume.click()
 	await expect(page.getByRole('img', { name: '画像 2 / 3' })).toBeVisible()
 	await turnPage(page, true)
