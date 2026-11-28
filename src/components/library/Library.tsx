@@ -6,8 +6,13 @@ import { Bookshelf, BookshelfBook } from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
-import { latestReadBook, sortBooks } from '#lib/library/bookshelf'
-import { parseAuthorName, validBookMetadata } from '#lib/library/metadata'
+import {
+	latestReadBook,
+	selectRelatedSeries,
+	seriesAuthors,
+	sortBooks,
+} from '#lib/library/bookshelf'
+import { validBookMetadata } from '#lib/library/metadata'
 import {
 	listOfflineSaves,
 	loadOfflineFile,
@@ -310,16 +315,6 @@ const SeriesBookList = ({
 	)
 }
 
-// Authors are de-duplicated in first-seen order across the series volumes.
-const authorLabel = (books: CloudBook[]) =>
-	[
-		...new Set(
-			books
-				.map((book) => parseAuthorName(book.author))
-				.filter((author) => author !== undefined),
-		),
-	].join('、')
-
 type SeriesFrom = '/' | '/bookshelf' | '/history'
 
 const SeriesBackLink = ({ from, name }: { from?: SeriesFrom; name?: string }) =>
@@ -390,6 +385,40 @@ const SeriesProgress = ({
 	)
 }
 
+const RelatedSeries = ({
+	ready,
+	books,
+	seriesName,
+	authors,
+	seriesFrom,
+}: {
+	ready: boolean
+	books: CloudBook[]
+	seriesName?: string
+	authors: string[]
+	seriesFrom?: SeriesFrom
+}) => {
+	const names = ready ? selectRelatedSeries(books, seriesName, authors) : []
+	if (names.length === 0) return null
+	return (
+		<section
+			className={styles.related}
+			aria-labelledby="related-series-heading"
+		>
+			<h2 id="related-series-heading">同じ著者の別シリーズ</h2>
+			<ul>
+				{names.map((name) => (
+					<li key={name}>
+						<Link to="/bookshelf/series" search={{ name, from: seriesFrom }}>
+							{name}
+						</Link>
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}
+
 const SeriesDetails = (props: SeriesDetailsProps) => {
 	const {
 		books,
@@ -404,7 +433,8 @@ const SeriesDetails = (props: SeriesDetailsProps) => {
 
 	const title = seriesName ?? 'シリーズ未設定'
 	const selected = books.filter((book) => book.series === seriesName)
-	const authors = seriesName === undefined ? '' : authorLabel(selected)
+	const authorNames = seriesName === undefined ? [] : seriesAuthors(selected)
+	const authors = authorNames.join('、')
 	const ready = !loading && !listError
 	const latest = useLatestRead(selected, ready)
 	return (
@@ -425,6 +455,13 @@ const SeriesDetails = (props: SeriesDetailsProps) => {
 				retry={retry}
 			/>
 			<SeriesBookList {...props} books={selected} latest={latest} />
+			<RelatedSeries
+				ready={ready}
+				books={books}
+				seriesName={seriesName}
+				authors={authorNames}
+				seriesFrom={seriesFrom}
+			/>
 			{busyId && <output>本をダウンロードしています…</output>}
 			{downloadError && (
 				<p role="alert" className={styles.error}>

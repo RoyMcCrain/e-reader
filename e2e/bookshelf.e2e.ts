@@ -520,6 +520,109 @@ test('series detail keeps exact names, volumes and reader return through direct 
 	)
 })
 
+test('same-author series section lists related series after volumes at phone width', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const longName = `長い${'X'.repeat(120)}`
+	const shelf = [
+		{
+			id: '1'.repeat(64),
+			name: '巻1.epub',
+			format: 'epub',
+			size: 10,
+			series: '星の旅',
+			author: '星野 文',
+		},
+		{
+			id: '2'.repeat(64),
+			name: '巻2.epub',
+			format: 'epub',
+			size: 10,
+			series: '星の旅',
+			author: '別の著者',
+		},
+		{
+			id: '3'.repeat(64),
+			name: '別1.epub',
+			format: 'epub',
+			size: 10,
+			series: longName,
+			author: '星野 文',
+		},
+		{
+			id: '4'.repeat(64),
+			name: '海1.epub',
+			format: 'epub',
+			size: 10,
+			series: '海の話',
+			author: '星野 文',
+		},
+		{
+			id: '5'.repeat(64),
+			name: '月1.epub',
+			format: 'epub',
+			size: 10,
+			series: '月の森',
+			author: 'ほかの人',
+		},
+		{
+			id: '6'.repeat(64),
+			name: '未分類.epub',
+			format: 'epub',
+			size: 10,
+			author: '星野 文',
+		},
+	]
+	await mockLibrary(page, shelf)
+	await page.goto(
+		'/bookshelf/series?name=' +
+			encodeURIComponent('星の旅') +
+			'&from=%2Fbookshelf',
+	)
+	const list = page.getByRole('list', { name: '星の旅の収録本' })
+	const related = page.getByRole('region', { name: '同じ著者の別シリーズ' })
+	await expect(related).toBeVisible()
+	const listBox = await list.boundingBox()
+	const relatedBox = await related.boundingBox()
+	expect(listBox!.y + listBox!.height).toBeLessThanOrEqual(relatedBox!.y)
+	const links = related.getByRole('link')
+	await expect(links).toHaveCount(2)
+	await expect(
+		related.getByRole('link', { name: '海の話', exact: true }),
+	).toBeVisible()
+	await expect(
+		related.getByRole('link', { name: longName, exact: true }),
+	).toBeVisible()
+	expect(
+		await related.evaluate(
+			(element) => element.scrollWidth <= element.clientWidth,
+		),
+	).toBe(true)
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBe(true)
+
+	await related.getByRole('link', { name: '海の話', exact: true }).click()
+	await expect(page).toHaveURL(
+		(url) =>
+			url.pathname === '/bookshelf/series' &&
+			url.searchParams.get('name') === '海の話' &&
+			url.searchParams.get('from') === '/bookshelf',
+	)
+	await expect(
+		page.getByRole('heading', { level: 1, name: '海の話', exact: true }),
+	).toBeVisible()
+
+	await page.goto('/bookshelf/series?name=' + encodeURIComponent('月の森'))
+	await expect(page.getByRole('list', { name: '月の森の収録本' })).toBeVisible()
+	await expect(
+		page.getByRole('region', { name: '同じ著者の別シリーズ' }),
+	).toHaveCount(0)
+})
+
 test('bookshelf omits the recently-read shelf and links to the history page', async ({
 	page,
 }) => {

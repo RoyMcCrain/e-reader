@@ -1,3 +1,4 @@
+import { parseAuthorName } from './metadata'
 import type { CloudBook } from './types'
 
 export type BookSort = 'series' | 'newest' | 'title'
@@ -150,6 +151,38 @@ export const formatReadAt = (readAt: number) => {
 	const date = new Date(readAt)
 	if (!Number.isFinite(date.getTime())) return ''
 	return readAtFormatter.format(date)
+}
+
+// Valid author names in first-seen order, de-duplicated.
+export const seriesAuthors = (books: readonly CloudBook[]) => [
+	...new Set(
+		books
+			.map((book) => parseAuthorName(book.author))
+			.filter((author): author is string => author !== undefined),
+	),
+]
+
+// Other named series that share any of the given authors, in natural order.
+export const selectRelatedSeries = (
+	books: readonly CloudBook[],
+	seriesName: string | undefined,
+	authors: readonly string[],
+) => {
+	if (seriesName === undefined || authors.length === 0) return []
+	const authorSet = new Set(authors)
+	const names = new Set<string>()
+	for (const book of books) {
+		const author = parseAuthorName(book.author)
+		if (
+			book.series === undefined ||
+			book.series === seriesName ||
+			author === undefined ||
+			!authorSet.has(author)
+		)
+			continue
+		names.add(book.series)
+	}
+	return [...names].sort(compareSeries)
 }
 
 export const groupBooks = (books: CloudBook[]) => {
