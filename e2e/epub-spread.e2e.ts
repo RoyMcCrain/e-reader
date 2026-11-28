@@ -765,3 +765,29 @@ test('RTL fixed-layout EPUB places explicit left and right pages in their physic
 	expect(left.x).toBeLessThan(450)
 	expect(right.x).toBeGreaterThan(450)
 })
+
+test('a selected fixed-layout EPUB page does not tint the page image', async ({
+	page,
+}) => {
+	const view = await openFixedEpub(page)
+	const box = (await page
+		.locator('[data-reader-page="primary"]')
+		.boundingBox())!
+	const clip = {
+		x: box.x + box.width / 2 - 10,
+		y: box.y + box.height / 2 - 10,
+		width: 20,
+		height: 20,
+	}
+	const before = await page.screenshot({ clip })
+	// Repeated page-turn clicks can select the whole page document in real browsers.
+	await view.evaluate((element) => {
+		const doc = (
+			element as HTMLElement & {
+				renderer: { getContents(): { doc: Document }[] }
+			}
+		).renderer.getContents()[0].doc
+		doc.getSelection()!.selectAllChildren(doc.body)
+	})
+	await expect.poll(() => page.screenshot({ clip })).toEqual(before)
+})

@@ -92,3 +92,41 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 		'4–5/6、83%、あと1ページ',
 	)
 })
+
+test('rapid clicks around ZIP pages never select the reading stage', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 800, height: 900 })
+	await page.addInitScript(() => {
+		localStorage.setItem(
+			'shiori.reader.settings.v1',
+			JSON.stringify({ spread: 'single' }),
+		)
+	})
+	const pixel = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZt8AAAAASUVORK5CYII=',
+		'base64',
+	)
+	const writer = new ZipWriter(new BlobWriter())
+	for (let index = 1; index <= 3; index++)
+		await writer.add(`${index}.png`, new Uint8ArrayReader(pixel))
+	await page.goto('/bookshelf')
+	await page.waitForLoadState('networkidle')
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'select.zip',
+		mimeType: 'application/zip',
+		buffer: Buffer.from(await (await writer.close()).arrayBuffer()),
+	})
+	await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()
+	const stage = (await page
+		.getByRole('main', { name: '読書ページ' })
+		.boundingBox())!
+	// The stage padding beside the image is where repeated clicks used to start a selection.
+	for (const clickCount of [1, 2, 3])
+		await page.mouse.click(stage.x + 4, stage.y + stage.height / 2, {
+			clickCount,
+		})
+	expect(
+		await page.evaluate(() => document.getSelection()?.isCollapsed ?? true),
+	).toBe(true)
+})
