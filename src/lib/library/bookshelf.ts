@@ -142,7 +142,6 @@ export const selectHistoryEntries = (
 
 const readAtFormatter = new Intl.DateTimeFormat('ja-JP', {
 	dateStyle: 'medium',
-	timeStyle: 'short',
 })
 
 export const formatReadAt = (readAt: number) => {

@@ -212,11 +212,9 @@ describe('bookshelf helpers', () => {
 		expect(latestReadBook(series, {})).toBeUndefined()
 	})
 
-	test('formats the read time for Japanese display and rejects invalid input', () => {
-		const timestamp = Date.UTC(2026, 4, 1, 12, 30)
-		const formatted = formatReadAt(timestamp)
-		expect(formatted).toContain(String(new Date(timestamp).getFullYear()))
-		expect(formatted).toMatch(/\d{1,4}\/\d{1,2}\/\d{1,2}/)
+	test('formats only the Japanese read date and rejects invalid input', () => {
+		const timestamp = new Date(2026, 4, 1, 12, 30).getTime()
+		expect(formatReadAt(timestamp)).toBe('2026/05/01')
 		expect(formatReadAt(0)).toBe('')
 		expect(formatReadAt(-1)).toBe('')
 		expect(formatReadAt(Number.NaN)).toBe('')
