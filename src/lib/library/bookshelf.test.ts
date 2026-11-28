@@ -6,6 +6,8 @@ import {
 	groupBooks,
 	latestReadBook,
 	selectHistoryEntries,
+	selectRelatedSeries,
+	seriesAuthors,
 	sortBooks,
 } from './bookshelf'
 import type { CloudBook } from './types'
@@ -235,5 +237,65 @@ describe('bookshelf helpers', () => {
 			['星の旅', ['b', 'a']],
 			[undefined, ['e']],
 		])
+	})
+})
+
+describe('same-author series', () => {
+	const volume = (
+		id: string,
+		series: string | undefined,
+		author: string | undefined,
+	): CloudBook => ({
+		id,
+		name: `${id}.epub`,
+		format: 'epub',
+		size: 1,
+		series,
+		author,
+	})
+
+	test('lists each other named series once when any volume shares a valid author', () => {
+		const shelf = [
+			volume('1', 'Current', ' 星野 文 '),
+			volume('2', 'Current', '別の著者'),
+			volume('3', 'Alpha 10', '別の著者'),
+			volume('4', 'Alpha 10', '星野 文'),
+			volume('5', 'Alpha 2', '星野 文'),
+			volume('6', 'Other', '星野'),
+		]
+		const authors = seriesAuthors(shelf.slice(0, 2))
+		expect(selectRelatedSeries(shelf, 'Current', authors)).toEqual([
+			'Alpha 2',
+			'Alpha 10',
+		])
+	})
+
+	test('ignores unassigned volumes, the current series and nonmatching authors', () => {
+		const shelf = [
+			volume('1', 'Current', 'Author'),
+			volume('2', undefined, 'Author'),
+			volume('3', 'Current', 'Author'),
+			volume('4', 'Lower', 'author'),
+			volume('5', 'Blank', '   '),
+			volume('6', 'Control', 'Author\u0007'),
+		]
+		expect(selectRelatedSeries(shelf, 'Current', ['Author'])).toEqual([])
+	})
+
+	test('collects valid authors in first-seen order without duplicates', () => {
+		const shelf = [
+			volume('1', 'Current', ' 星野 文 '),
+			volume('2', 'Current', undefined),
+			volume('3', 'Current', ''),
+			volume('4', 'Current', 'A'),
+			volume('5', 'Current', '星野 文'),
+		]
+		expect(seriesAuthors(shelf)).toEqual(['星野 文', 'A'])
+	})
+
+	test('returns nothing without a named series or authors', () => {
+		const shelf = [volume('1', 'Current', 'Author'), volume('2', 'Other', 'B')]
+		expect(selectRelatedSeries(shelf, undefined, ['Author'])).toEqual([])
+		expect(selectRelatedSeries(shelf, 'Current', [])).toEqual([])
 	})
 })
