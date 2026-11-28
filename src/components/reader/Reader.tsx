@@ -13,9 +13,13 @@ import {
 	type SetStateAction,
 } from 'react'
 
+import { booksFromResponse } from '#components/library/Library'
 import { Icon } from '#components/reader/Icon'
 import { ReaderProgress } from '#components/reader/ReaderProgress'
 import { useReaderChrome } from '#components/reader/useReaderChrome'
+import { downloadBookFile } from '#lib/library/book-file'
+import { findNextBook } from '#lib/library/next-book'
+import type { CloudBook } from '#lib/library/types'
 import { openImageArchive } from '#lib/reader/archive'
 import { openEpub } from '#lib/reader/epub'
 import {
@@ -63,6 +67,7 @@ interface ReaderProps {
 	active: boolean
 	onClose: () => void
 	onSettings: () => void
+	onNextFile: (file: File) => void
 }
 
 const messageFor = (cause: unknown) =>
@@ -230,6 +235,64 @@ const scheduleTurn = (
 		})
 }
 
+interface NextBookCardProps {
+	nextBook: CloudBook
+	busy: boolean
+	error: string
+	onOpen: () => void
+}
+
+const NextBookCard = ({ nextBook, busy, error, onOpen }: NextBookCardProps) => (
+	<div className={styles.nextBook}>
+		<p>次の巻</p>
+		<p>{nextBook.name.replace(/\.(epub|zip)$/i, '')}</p>
+		<button disabled={busy} onClick={onOpen}>
+			{busy ? '開いています…' : '次の巻を読む'}
+		</button>
+		{error && <p role="alert">{error}</p>}
+	</div>
+)
+
+interface FinishOverlayProps {
+	atEnd: boolean
+	nextBook: CloudBook | undefined
+	nextBusy: boolean
+	nextError: string
+	onNextBook: () => void
+	nextChecked: boolean
+	onClose: () => void
+}
+
+// 最終ページの overlay 選択。次巻があれば次巻カード、
+// 照会済みで次巻がなければおわりカードを出す。
+const FinishOverlay = ({
+	atEnd,
+	nextBook,
+	nextBusy,
+	nextError,
+	onNextBook,
+	nextChecked,
+	onClose,
+}: FinishOverlayProps) => {
+	if (!atEnd) return null
+	if (nextBook)
+		return (
+			<NextBookCard
+				nextBook={nextBook}
+				busy={nextBusy}
+				error={nextError}
+				onOpen={onNextBook}
+			/>
+		)
+	if (!nextChecked) return null
+	return (
+		<div className={styles.nextBook}>
+			<p>おわり</p>
+			<button onClick={onClose}>閉じる</button>
+		</div>
+	)
+}
+
 interface ReaderStageProps {
 	archive: Archive | null
 	indices: number[]
@@ -242,6 +305,13 @@ interface ReaderStageProps {
 	error: string
 	setError: Dispatch<SetStateAction<string>>
 	cover: boolean
+	atEnd: boolean
+	nextBook: CloudBook | undefined
+	nextBusy: boolean
+	nextError: string
+	onNextBook: () => void
+	nextChecked: boolean
+	onClose: () => void
 }
 
 const ReaderStage = ({
@@ -256,6 +326,13 @@ const ReaderStage = ({
 	error,
 	setError,
 	cover,
+	atEnd,
+	nextBook,
+	nextBusy,
+	nextError,
+	onNextBook,
+	nextChecked,
+	onClose,
 }: ReaderStageProps) => (
 	<main
 		className={styles.pages}
@@ -288,6 +365,15 @@ const ReaderStage = ({
 				{error}
 			</p>
 		)}
+		<FinishOverlay
+			atEnd={atEnd}
+			nextBook={nextBook}
+			nextBusy={nextBusy}
+			nextError={nextError}
+			onNextBook={onNextBook}
+			nextChecked={nextChecked}
+			onClose={onClose}
+		/>
 	</main>
 )
 
@@ -858,6 +944,7 @@ export const Reader = ({
 	active,
 	onClose,
 	onSettings,
+	onNextFile,
 }: ReaderProps) => {
 	const host = useRef<HTMLDivElement>(null)
 	const tocDialog = useRef<HTMLDialogElement>(null)
@@ -885,6 +972,11 @@ export const Reader = ({
 	const [error, setError] = useState('')
 	const [loading, setLoading] = useState(true)
 	const [hasSession, setHasSession] = useState(false)
+	const [nextBook, setNextBook] = useState<CloudBook | undefined>()
+	const [nextBusy, setNextBusy] = useState(false)
+	const [nextError, setNextError] = useState('')
+	const [nextChecked, setNextChecked] = useState(false)
+	const nextRequest = useRef<AbortController | null>(null)
 	const pinned = loading || Boolean(error) || showToc
 	const { headerVisible, footerVisible } = useReaderChrome({
 		active,
@@ -1178,6 +1270,60 @@ export const Reader = ({
 		})()
 	}
 
+	useEffect(() => {
+		if (!atEnd) return
+		let cancelled = false
+		const loadNext = async () => {
+			try {
+				const response = await fetch('/api/books', {
+					credentials: 'same-origin',
+				})
+				if (!response.ok) throw new Error('library unavailable')
+				const books = booksFromResponse(await response.json())
+				if (cancelled) return
+				setNextBook(findNextBook(books, file.name))
+				setNextChecked(true)
+			} catch {
+				if (cancelled) return
+				setNextBook(undefined)
+				setNextChecked(true)
+			}
+		}
+		void loadNext()
+		return () => {
+			cancelled = true
+			nextRequest.current?.abort()
+			nextRequest.current = null
+			setNextBook(undefined)
+			setNextError('')
+			setNextChecked(false)
+		}
+	}, [atEnd, file])
+
+	const openNext = async () => {
+		if (nextBusy || !nextBook) return
+		nextRequest.current?.abort()
+		const controller = new AbortController()
+		nextRequest.current = controller
+		setNextBusy(true)
+		setNextError('')
+		try {
+			const file = await downloadBookFile(nextBook, controller.signal)
+			if (controller.signal.aborted) return
+			onNextFile(file)
+		} catch {
+			if (controller.signal.aborted) return
+			setNextError(
+				'次の巻を開けませんでした。通信状況を確認して、もう一度お試しください。',
+			)
+		} finally {
+			if (nextRequest.current === controller) {
+				nextRequest.current = null
+				setNextBusy(false)
+			}
+		}
+	}
+
 	const currentIndex = indices[0] ?? 0
 	const count = archive?.names.length ?? 0
 	const title = file.name.replace(/\.(epub|zip)$/i, '')
@@ -1224,6 +1370,13 @@ export const Reader = ({
 					loading={loading}
 					error={error}
 					setError={setError}
+					atEnd={atEnd}
+					nextBook={nextBook}
+					nextBusy={nextBusy}
+					nextError={nextError}
+					onNextBook={() => void openNext()}
+					nextChecked={nextChecked}
+					onClose={onClose}
 					cover={
 						settings.firstPageSingle && columns === 2 && currentIndex === 0
 					}
