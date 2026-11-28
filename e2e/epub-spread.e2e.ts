@@ -594,6 +594,21 @@ test('fixed-layout EPUB navigates real pages and clamps the final spread', async
 		.poll(async () => `${await text('primary')}|${await text('secondary')}`)
 		.toContain('P1|P2')
 
+	// Right-clicking a page goes back one spread.
+	await turnPage(page, true)
+	await expect.poll(() => text('primary')).toContain('P3')
+	const primaryPage = await page
+		.locator('[data-reader-page="primary"]')
+		.boundingBox()
+	await page.mouse.click(
+		primaryPage!.x + primaryPage!.width / 2,
+		primaryPage!.y + primaryPage!.height / 2,
+		{ button: 'right' },
+	)
+	await expect
+		.poll(async () => `${await text('primary')}|${await text('secondary')}`)
+		.toContain('P1|P2')
+
 	await turnPage(page, true)
 	await expect.poll(() => text('primary')).toContain('P3')
 	await revealReader(page)
