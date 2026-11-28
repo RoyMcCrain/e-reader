@@ -93,6 +93,11 @@
 	background: #f6f3eb;
 	transition: opacity 180ms ease;
 }
+@media (min-width: 1024px) {
+	.footer {
+		grid-template-columns: minmax(0, 480px);
+	}
+}
 .hidden {
 	opacity: 0;
 	pointer-events: none;

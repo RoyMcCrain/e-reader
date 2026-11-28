@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { READER_ACTIVITY_EVENT, READER_TURN_EVENT } from '#lib/reader/input'
 
-const FOOTER_IDLE_DELAY = 1000
-const HEADER_IDLE_DELAY = 30_000
+const IDLE_DELAY = 30_000
 
 interface ReaderChromeOptions {
 	active: boolean
@@ -24,36 +23,24 @@ export const useReaderChrome = ({
 	file,
 	pinned,
 }: ReaderChromeOptions) => {
-	const [headerVisible, setHeaderVisible] = useState(true)
-	const [footerVisible, setFooterVisible] = useState(true)
+	const [chromeVisible, setChromeVisible] = useState(true)
 
 	useEffect(() => {
 		if (!active) return
 		let initialTimer: number | undefined
-		let headerTimer: number | undefined
-		let footerTimer: number | undefined
+		let idleTimer: number | undefined
 		let focused = isToolbarFocus(document.activeElement)
 		const clearTimers = () => {
 			if (initialTimer !== undefined) window.clearTimeout(initialTimer)
-			if (headerTimer !== undefined) window.clearTimeout(headerTimer)
-			if (footerTimer !== undefined) window.clearTimeout(footerTimer)
+			if (idleTimer !== undefined) window.clearTimeout(idleTimer)
 			initialTimer = undefined
-			headerTimer = undefined
-			footerTimer = undefined
+			idleTimer = undefined
 		}
 		const reveal = () => {
 			clearTimers()
-			setHeaderVisible(true)
-			setFooterVisible(true)
+			setChromeVisible(true)
 			if (!pinned && !focused) {
-				footerTimer = window.setTimeout(
-					() => setFooterVisible(false),
-					FOOTER_IDLE_DELAY,
-				)
-				headerTimer = window.setTimeout(
-					() => setHeaderVisible(false),
-					HEADER_IDLE_DELAY,
-				)
+				idleTimer = window.setTimeout(() => setChromeVisible(false), IDLE_DELAY)
 			}
 		}
 		const focusin = (event: FocusEvent) => {
@@ -83,8 +70,7 @@ export const useReaderChrome = ({
 				return
 			}
 			clearTimers()
-			setHeaderVisible(false)
-			setFooterVisible(false)
+			setChromeVisible(false)
 		}
 		document.addEventListener(READER_TURN_EVENT, hideForTurn)
 		initialTimer = window.setTimeout(() => {
@@ -103,8 +89,5 @@ export const useReaderChrome = ({
 		}
 	}, [active, file, pinned])
 
-	return {
-		headerVisible: headerVisible || pinned || !active,
-		footerVisible: footerVisible || pinned || !active,
-	}
+	return chromeVisible || pinned || !active
 }

@@ -87,12 +87,6 @@ const opacity = (page: import('@playwright/test').Page, selector: string) =>
 		.locator(selector)
 		.evaluate((element) => getComputedStyle(element).opacity)
 
-const waitForFooterHidden = async (page: import('@playwright/test').Page) => {
-	await expect
-		.poll(() => opacity(page, 'footer'), { timeout: 1600, intervals: [20] })
-		.toBe('0')
-}
-
 const waitForHiddenChrome = async (page: import('@playwright/test').Page) => {
 	await page.clock.fastForward(30_000)
 	await expect
@@ -229,10 +223,7 @@ test('EPUB chrome fades without moving the stage and document pointer activity r
 	const stage = page.getByRole('main', { name: '読書ページ' })
 	const bounds = await stage.boundingBox()
 	expect(bounds).toEqual({ x: 0, y: 0, ...page.viewportSize() })
-	await waitForFooterHidden(page)
-	await expect(header).toHaveCSS('opacity', '1')
-	await expect(footer).toHaveCSS('opacity', '0')
-	await expect(footer).toHaveCSS('pointer-events', 'none')
+	await waitForHiddenChrome(page)
 	expect(await stage.boundingBox()).toEqual(bounds)
 	const content = await epubContent(page)
 	const pane = (await page
@@ -241,13 +232,16 @@ test('EPUB chrome fades without moving the stage and document pointer activity r
 	await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2)
 	await expect(header).toHaveCSS('opacity', '1')
 	await expect(footer).toHaveCSS('opacity', '1')
-	await page.clock.fastForward(2_500)
-	await expect(footer).toHaveCSS('opacity', '0')
-	await expect(header).toHaveCSS('opacity', '1')
-	await page.clock.fastForward(25_000)
-	await expect(header).toHaveCSS('opacity', '1')
+	await page.clock.fastForward(27_500)
+	await expect(header).toHaveCSS('pointer-events', 'auto')
+	await expect(footer).toHaveCSS('pointer-events', 'auto')
+	await expect(
+		footer.getByRole('progressbar', { name: '読書の進捗' }),
+	).toHaveCSS('width', '480px')
 	await page.clock.fastForward(5_000)
 	await expect(header).toHaveCSS('opacity', '0')
+	await expect(footer).toHaveCSS('opacity', '0')
+	await expect(footer).toHaveCSS('pointer-events', 'none')
 	await expect.poll(() => epubContent(page)).toBe(content)
 	expect(await stage.boundingBox()).toEqual(bounds)
 
@@ -366,11 +360,13 @@ test.describe('touch chrome', () => {
 				has: page.getByRole('button', { name: '本を閉じる' }),
 			}),
 		).toHaveCSS('opacity', '1')
+		const footer = page.locator('footer', {
+			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+		})
+		await expect(footer).toHaveCSS('opacity', '1')
 		await expect(
-			page.locator('footer', {
-				has: page.getByRole('progressbar', { name: '読書の進捗' }),
-			}),
-		).toHaveCSS('opacity', '1')
+			footer.getByRole('progressbar', { name: '読書の進捗' }),
+		).toHaveCSS('width', '320px')
 		const cdp = await page.context().newCDPSession(page)
 		await cdp.send('Input.dispatchTouchEvent', {
 			type: 'touchStart',
