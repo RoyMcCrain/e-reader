@@ -5,8 +5,8 @@
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
-	background: #f6f3eb;
-	color: #292d27;
+	background: var(--reader-bg);
+	color: var(--text);
 	padding: env(safe-area-inset-top) env(safe-area-inset-right)
 		env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -22,8 +22,8 @@
 	align-items: center;
 	padding: 0 8px;
 	gap: 8px;
-	border-bottom: 1px solid #e2dfd5;
-	background: #f6f3eb;
+	border-bottom: 1px solid var(--reader-line);
+	background: var(--reader-bg);
 	transition: opacity 180ms ease;
 }
 .toolbar > button {
@@ -46,13 +46,13 @@
 	border: 0;
 	border-radius: 8px;
 	background: transparent;
-	color: #3b4b39;
+	color: var(--reader-accent);
 	cursor: pointer;
 	font: inherit;
 }
 .toolbar button:hover:not(:disabled),
 .tocDialog button:hover {
-	background: #e9ecdf;
+	background: var(--reader-hover);
 }
 .toolbar button:disabled {
 	opacity: 0.35;
@@ -60,7 +60,7 @@
 }
 .toolbar button:focus-visible,
 .tocDialog button:focus-visible {
-	outline: 2px solid #52694e;
+	outline: 2px solid var(--brand);
 	outline-offset: 2px;
 }
 .bookTitle {
@@ -69,10 +69,10 @@
 	max-block-size: min(10rem, 55dvh);
 	overflow: auto;
 	overflow-wrap: anywhere;
-	color: #3b4b39;
+	color: var(--reader-accent);
 }
 .bookTitle:focus-visible {
-	outline: 2px solid #52694e;
+	outline: 2px solid var(--brand);
 	outline-offset: 2px;
 }
 .footer {
@@ -89,8 +89,8 @@
 	justify-content: center;
 	align-items: center;
 	padding: 4px 8px;
-	border-top: 1px solid #e2dfd5;
-	background: #f6f3eb;
+	border-top: 1px solid var(--reader-line);
+	background: var(--reader-bg);
 	transition: opacity 180ms ease;
 }
 @media (min-width: 1024px) {
@@ -111,14 +111,14 @@
 	direction: ltr;
 	gap: 8px;
 	min-height: 18px;
-	color: #465541;
+	color: var(--reader-accent-strong);
 	font-size: 0.875rem;
 }
 .positionStatus button {
-	border: 1px solid #3b4b39;
+	border: 1px solid var(--reader-accent);
 	border-radius: 999px;
 	background: transparent;
-	color: #3b4b39;
+	color: var(--reader-accent);
 	padding: 0 12px;
 	min-height: 36px;
 	text-decoration: none;
@@ -128,14 +128,14 @@
 	font-weight: 600;
 }
 .positionStatus button:hover:not(:disabled) {
-	background: #e9ecdf;
+	background: var(--reader-hover);
 }
 .positionStatus button:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
 .positionStatus button:focus-visible {
-	outline: 2px solid #52694e;
+	outline: 2px solid var(--brand);
 	outline-offset: 2px;
 }
 .syncSpinner {
@@ -143,8 +143,8 @@
 	height: 16px;
 	flex: none;
 	border-radius: 50%;
-	border: 2px solid #d8d5c8;
-	border-top-color: #3b4b39;
+	border: 2px solid var(--reader-bezel);
+	border-top-color: var(--reader-accent);
 	animation: sync-spin 0.9s linear infinite;
 }
 @keyframes sync-spin {
@@ -159,7 +159,7 @@
 	grid-template-columns: auto minmax(0, 1fr);
 	align-items: center;
 	gap: 8px;
-	color: #465541;
+	color: var(--reader-accent-strong);
 	font-size: 0.875rem;
 	font-variant-numeric: tabular-nums;
 }
@@ -169,7 +169,7 @@
 	height: 4px;
 	overflow: hidden;
 	border-radius: 999px;
-	background: #e2dfd5;
+	background: var(--reader-line);
 }
 .progressTrack:only-child {
 	grid-column: 1 / -1;
@@ -178,7 +178,7 @@
 	display: block;
 	height: 100%;
 	border-radius: inherit;
-	background: #718365;
+	background: var(--reader-progress);
 	transition: width 160ms ease;
 }
 .progressLabel {
@@ -226,10 +226,10 @@
 	left: 50%;
 	transform: translate(-50%, -50%);
 	padding: 15px;
-	background: #f6f3ebdd;
+	background: var(--reader-bg-glass);
 }
 .error {
-	color: #a6372c;
+	color: var(--error);
 	z-index: 2;
 }
 .nextBook {
@@ -245,17 +245,17 @@
 	gap: 8px 12px;
 	max-width: calc(100% - 32px);
 	padding: 12px 15px;
-	border: 1px solid #e2dfd5;
+	border: 1px solid var(--reader-line);
 	border-radius: 12px;
-	background: #f6f3ebdd;
+	background: var(--reader-bg-glass);
 	text-align: center;
 	overflow-wrap: anywhere;
 }
 .nextBook button {
-	border: 1px solid #3b4b39;
+	border: 1px solid var(--reader-accent);
 	border-radius: 999px;
 	background: transparent;
-	color: #3b4b39;
+	color: var(--reader-accent);
 	padding: 0 12px;
 	min-height: 36px;
 	white-space: nowrap;
@@ -264,14 +264,14 @@
 	font-weight: 600;
 }
 .nextBook button:hover:not(:disabled) {
-	background: #e9ecdf;
+	background: var(--reader-hover);
 }
 .nextBook button:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
 .nextBook button:focus-visible {
-	outline: 2px solid #52694e;
+	outline: 2px solid var(--brand);
 	outline-offset: 2px;
 }
 .tocDialog {
@@ -280,14 +280,14 @@
 	box-sizing: border-box;
 	overflow: auto;
 	padding: 12px;
-	border: 1px solid #e2dfd5;
+	border: 1px solid var(--reader-line);
 	border-radius: 12px;
-	background: #faf9f5;
-	color: #292d27;
-	box-shadow: 0 8px 32px #0003;
+	background: var(--panel);
+	color: var(--text);
+	box-shadow: 0 8px 32px var(--shadow-lg);
 }
 .tocDialog::backdrop {
-	background: #20251f66;
+	background: var(--overlay);
 }
 .tocHeading {
 	display: flex;
@@ -297,7 +297,7 @@
 	position: sticky;
 	top: -12px;
 	padding: 4px 0;
-	background: #faf9f5;
+	background: var(--panel);
 }
 .tocHeading h2 {
 	margin: 0;

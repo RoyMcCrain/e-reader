@@ -32,11 +32,11 @@ export interface BookshelfSaveProps {
 }
 
 export const coverPalette = [
-	'linear-gradient(145deg,#576f58,#385441)',
-	'linear-gradient(145deg,#866448,#6d5038)',
-	'linear-gradient(145deg,#5d6770,#414f59)',
-	'linear-gradient(145deg,#825a5f,#694c54)',
-	'linear-gradient(145deg,#716d40,#5f613c)',
+	'linear-gradient(145deg,var(--cover-1a),var(--cover-1b))',
+	'linear-gradient(145deg,var(--cover-2a),var(--cover-2b))',
+	'linear-gradient(145deg,var(--cover-3a),var(--cover-3b))',
+	'linear-gradient(145deg,var(--cover-4a),var(--cover-4b))',
+	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
 ]
 
 interface BookActions {

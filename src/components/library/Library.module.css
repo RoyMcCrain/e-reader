@@ -1,9 +1,9 @@
 .library {
 	margin: 0 auto 28px;
 	padding: 18px;
-	border: 1px solid #e1dfd5;
+	border: 1px solid var(--glass-border);
 	border-radius: 16px;
-	background: #ffffffa1;
+	background: var(--glass);
 	text-align: left;
 }
 .series {
@@ -19,16 +19,16 @@
 }
 .library h2 {
 	margin: 0 0 12px;
-	color: #52694e;
+	color: var(--brand);
 	font-size: 15px;
 }
 .library p {
 	margin: 8px 0;
-	color: #676a63;
+	color: var(--text-sub);
 	font-size: 13px;
 }
 .library a {
-	color: #52694e;
+	color: var(--brand);
 }
 .books {
 	display: grid;
@@ -48,10 +48,10 @@
 	flex-direction: column;
 	gap: 5px;
 	padding: 11px 13px;
-	border: 1px solid #e5e4dc;
+	border: 1px solid var(--field-border);
 	border-radius: 10px;
-	background: #fff;
-	color: #282c25;
+	background: var(--white);
+	color: var(--text-strong);
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
@@ -75,9 +75,9 @@
 	gap: 8px;
 	margin: 4px 0 16px;
 	padding: 9px 16px;
-	border-color: #52694e;
-	background: #52694e;
-	color: #fff;
+	border-color: var(--brand);
+	background: var(--brand);
+	color: var(--white);
 	font-weight: 600;
 }
 .resume span {
@@ -95,8 +95,8 @@
 	position: relative;
 }
 .library .latest button {
-	border-color: #52694e;
-	box-shadow: 0 0 0 2px #52694e;
+	border-color: var(--brand);
+	box-shadow: 0 0 0 2px var(--brand);
 }
 /* Bookmark ribbon hanging over the last-read cover. */
 .latest::after {
@@ -106,23 +106,23 @@
 	right: 14px;
 	width: 14px;
 	height: 28px;
-	background: #c0563f;
+	background: var(--danger);
 	clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
 	pointer-events: none;
 }
 .metadata {
-	color: #777a72;
+	color: var(--text-disabled);
 	font-size: 11px;
 }
 .library button:not(.book) {
 	padding: 7px 12px;
-	border: 1px solid #aab4a4;
+	border: 1px solid var(--border-soft);
 	border-radius: 8px;
 	background: transparent;
-	color: #52694e;
+	color: var(--brand);
 	font: inherit;
 	cursor: pointer;
 }
 .error {
-	color: #a6372c !important;
+	color: var(--error) !important;
 }

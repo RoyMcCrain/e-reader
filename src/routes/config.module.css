@@ -8,8 +8,8 @@
 	padding: max(18px, env(safe-area-inset-top))
 		max(18px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom))
 		max(18px, env(safe-area-inset-left));
-	background: #f7f6f1;
-	color: #292d27;
+	background: var(--page-bg);
+	color: var(--text);
 }
 .header {
 	display: flex;
@@ -23,7 +23,7 @@
 	align-items: center;
 	gap: 7px;
 	min-height: 44px;
-	color: #52694e;
+	color: var(--brand);
 	text-decoration: none;
 	font-weight: 600;
 }
@@ -39,8 +39,8 @@
 	margin: 0 auto 16px;
 	padding: 16px;
 	border-radius: 14px;
-	background: white;
-	box-shadow: 0 2px 12px #353b2810;
+	background: var(--white);
+	box-shadow: 0 2px 12px var(--shadow-soft);
 }
 .group h2 {
 	margin: 0 0 12px;
@@ -54,18 +54,18 @@
 	justify-content: space-between;
 	gap: 12px;
 	min-height: 48px;
-	border-top: 1px solid #eeeeea;
+	border-top: 1px solid var(--divider);
 	font-size: 14px;
 }
 .checkSetting {
 	justify-content: flex-start;
-	border-top: 1px solid #eeeeea;
+	border-top: 1px solid var(--divider);
 	font-size: 14px;
 }
 .checkSetting input {
 	width: 20px;
 	height: 20px;
-	accent-color: #52694e;
+	accent-color: var(--brand);
 }
 .checkSetting span {
 	display: flex;
@@ -73,16 +73,16 @@
 	gap: 3px;
 }
 .checkSetting small {
-	color: #686e64;
+	color: var(--text-muted);
 	font-size: 12px;
 }
 .selectSetting select {
 	max-width: 58%;
 	min-width: 0;
 	padding: 7px 25px 7px 8px;
-	border: 1px solid #d8dbd3;
+	border: 1px solid var(--config-border);
 	border-radius: 7px;
-	background: white;
+	background: var(--white);
 	color: inherit;
 }
 .control {
@@ -102,12 +102,12 @@
 	align-items: center;
 	gap: 4px;
 	white-space: nowrap;
-	color: #686e64;
+	color: var(--text-muted);
 }
 .value input {
 	width: 58px;
 	padding: 6px 4px;
-	border: 1px solid #d8dbd3;
+	border: 1px solid var(--config-border);
 	border-radius: 6px;
 	text-align: right;
 	color: inherit;
@@ -116,10 +116,10 @@
 	display: block;
 	margin: 20px auto 0;
 	padding: 11px 20px;
-	border: 1px solid #9ba995;
+	border: 1px solid var(--config-border-strong);
 	border-radius: 9px;
 	background: transparent;
-	color: #52694e;
+	color: var(--brand);
 	font: inherit;
 	cursor: pointer;
 }
