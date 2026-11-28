@@ -794,8 +794,7 @@ interface ReaderControlsProps {
 	indices: number[]
 	progress: number
 	direction: 'ltr' | 'rtl'
-	headerVisible: boolean
-	footerVisible: boolean
+	chromeVisible: boolean
 	title: string
 	dialog: React.RefObject<HTMLDialogElement | null>
 	closeToc: () => void
@@ -834,12 +833,11 @@ const ReaderControls = ({
 	indices,
 	progress,
 	direction,
-	headerVisible,
-	footerVisible,
+	chromeVisible,
 }: ReaderControlsProps) => (
 	<>
 		<header
-			className={`${styles.toolbar} ${headerVisible ? '' : styles.hidden}`}
+			className={`${styles.toolbar} ${chromeVisible ? '' : styles.hidden}`}
 		>
 			<button aria-label="本を閉じる" title="本を閉じる" onClick={onClose}>
 				<Icon name="close" />
@@ -878,7 +876,7 @@ const ReaderControls = ({
 		</header>
 		{children}
 		<footer
-			className={`${styles.footer} ${footerVisible ? '' : styles.hidden}`}
+			className={`${styles.footer} ${chromeVisible ? '' : styles.hidden}`}
 			dir={direction}
 		>
 			<PositionStatus
@@ -978,7 +976,7 @@ export const Reader = ({
 	const [nextChecked, setNextChecked] = useState(false)
 	const nextRequest = useRef<AbortController | null>(null)
 	const pinned = loading || Boolean(error) || showToc
-	const { headerVisible, footerVisible } = useReaderChrome({
+	const chromeVisible = useReaderChrome({
 		active,
 		file,
 		pinned,
@@ -1347,8 +1345,7 @@ export const Reader = ({
 				indices={indices}
 				progress={progress}
 				direction={direction}
-				headerVisible={headerVisible}
-				footerVisible={footerVisible}
+				chromeVisible={chromeVisible}
 				title={title}
 				positionStatus={positionStatus}
 				remoteAvailable={Boolean(remotePosition)}
