@@ -250,14 +250,19 @@ interface NextBookCardProps {
 }
 
 const NextBookCard = ({ nextBook, busy, error, onOpen }: NextBookCardProps) => (
-	<div className={styles.nextBook}>
-		<p>次の巻</p>
-		<p>{nextBook.name.replace(/\.(epub|zip)$/i, '')}</p>
+	<section
+		className={styles.finishCard}
+		aria-labelledby="reader-next-book-heading"
+	>
+		<p id="reader-next-book-heading">次の巻</p>
+		<p className={styles.finishCardTitle}>
+			{nextBook.name.replace(/\.(epub|zip)$/i, '')}
+		</p>
+		{error && <p role="alert">{error}</p>}
 		<button disabled={busy} onClick={onOpen}>
 			{busy ? '開いています…' : '次の巻を読む'}
 		</button>
-		{error && <p role="alert">{error}</p>}
-	</div>
+	</section>
 )
 
 interface FinishOverlayProps {
@@ -293,10 +298,15 @@ const FinishOverlay = ({
 		)
 	if (!nextChecked) return null
 	return (
-		<div className={styles.nextBook}>
-			<p>おわり</p>
+		<section
+			className={styles.finishCard}
+			aria-labelledby="reader-finish-heading"
+		>
+			<p id="reader-finish-heading" className={styles.finishCardTitle}>
+				おわり
+			</p>
 			<button onClick={onClose}>閉じる</button>
-		</div>
+		</section>
 	)
 }
 

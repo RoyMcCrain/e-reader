@@ -232,45 +232,59 @@
 	color: var(--error);
 	z-index: 2;
 }
-.nextBook {
+.finishCard {
 	position: absolute;
+	top: 50%;
 	left: 50%;
-	bottom: calc(60px + env(safe-area-inset-bottom));
-	transform: translateX(-50%);
+	transform: translate(-50%, -50%);
 	z-index: 2;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: center;
-	gap: 8px 12px;
+	width: 360px;
 	max-width: calc(100% - 32px);
-	padding: 12px 15px;
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: center;
+	gap: 12px;
+	padding: 32px 20px 16px;
 	border: 1px solid var(--reader-line);
 	border-radius: 12px;
 	background: var(--reader-bg-glass);
+	box-shadow: 0 6px 18px var(--shadow-card);
+	min-height: 0;
+	max-height: calc(100% - 112px);
+	overflow-y: auto;
 	text-align: center;
 	overflow-wrap: anywhere;
 }
-.nextBook button {
+.finishCard p {
+	margin: 0;
+}
+.finishCardTitle {
+	font-size: 1.25rem;
+	font-weight: 600;
+}
+.finishCard button {
+	/* Leave room for touch hit-target adjustment around center taps. */
+	margin-block-start: 40px;
 	border: 1px solid var(--reader-accent);
 	border-radius: 999px;
 	background: transparent;
 	color: var(--reader-accent);
-	padding: 0 12px;
-	min-height: 36px;
+	min-height: 44px;
+	padding: 0 16px;
 	white-space: nowrap;
 	cursor: pointer;
 	font: inherit;
 	font-weight: 600;
 }
-.nextBook button:hover:not(:disabled) {
+.finishCard button:hover:not(:disabled) {
 	background: var(--reader-hover);
 }
-.nextBook button:disabled {
+.finishCard button:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
-.nextBook button:focus-visible {
+.finishCard button:focus-visible {
 	outline: 2px solid var(--brand);
 	outline-offset: 2px;
 }

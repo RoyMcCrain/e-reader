@@ -57,7 +57,10 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 		'6/6、100%、最終ページ',
 	)
 	// A mouse right-click goes back one spread; a touch long-press does not.
-	await page.getByRole('img', { name: '画像 6 / 6' }).click({ button: 'right' })
+	await expect(page.getByRole('region', { name: 'おわり' })).toBeVisible()
+	await page
+		.getByRole('main', { name: '読書ページ' })
+		.click({ button: 'right' })
 	await expect(progress).toHaveAttribute(
 		'aria-valuetext',
 		'4–5/6、83%、あと1ページ',

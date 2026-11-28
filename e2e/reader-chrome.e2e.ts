@@ -382,6 +382,7 @@ test.describe('touch chrome', () => {
 		})
 		await expectChromeHiddenImmediately(page)
 		await expect.poll(() => epubContent(page)).toContain('Ending content')
+		await expect(page.getByRole('region', { name: 'おわり' })).toBeVisible()
 		await page.touchscreen.tap(195, 422)
 		await expect(
 			page.locator('header', {
