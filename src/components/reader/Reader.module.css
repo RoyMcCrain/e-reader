@@ -196,6 +196,9 @@
 	align-items: stretch;
 	justify-content: center;
 	touch-action: pinch-zoom;
+	/* Repeated page-turn clicks would otherwise select the stage around ZIP images. */
+	-webkit-user-select: none;
+	user-select: none;
 }
 .pages :global(foliate-view) {
 	height: 100%;

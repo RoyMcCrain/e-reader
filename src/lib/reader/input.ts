@@ -178,6 +178,15 @@ const ignoredClick = (event: MouseEvent) =>
 		),
 	)
 
+// Page-turn clicks build multi-click selections that tint whole manga pages.
+// Only image elements opt out: an svg rule would also block its <text>.
+const preventImageSelection = (doc: Document) => {
+	const style = doc.createElement('style')
+	style.textContent =
+		'img, image { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }'
+	;(doc.head ?? doc.documentElement).append(style)
+}
+
 const hasSelection = (doc: Document) => {
 	const selection = doc.getSelection()
 	return Boolean(selection && !selection.isCollapsed)
@@ -275,6 +284,7 @@ export const bindEpubInput = (
 		// The parent touch-action does not apply inside the EPUB iframe.
 		doc.documentElement.style.touchAction = 'pinch-zoom'
 		doc.body.style.touchAction = 'pinch-zoom'
+		preventImageSelection(doc)
 		const activity = () =>
 			host.dispatchEvent(new Event(READER_ACTIVITY_EVENT, { bubbles: true }))
 		const pointerMove = (event: PointerEvent) => {

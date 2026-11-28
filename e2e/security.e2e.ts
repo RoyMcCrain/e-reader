@@ -124,6 +124,12 @@ test('EPUB keeps publisher layout and illustration while blocking active content
 					text: [...doc.querySelectorAll('svg text')].find(
 						(element) => element.textContent === '絵',
 					)?.textContent,
+					// Images opt out of selection, SVG text stays copyable.
+					selectable: ['svg text', 'svg image'].map(
+						(selector) =>
+							doc.defaultView?.getComputedStyle(doc.querySelector(selector)!)
+								.userSelect,
+					),
 					active: doc.querySelectorAll(
 						'script, foreignObject, animate, animateMotion, animateTransform, set, discard, [onclick], [onerror], meta[http-equiv="refresh"], [ping]',
 					).length,
@@ -156,6 +162,7 @@ test('EPUB keeps publisher layout and illustration while blocking active content
 			xmlBase: false,
 			svgCssSafe: true,
 			text: '絵',
+			selectable: ['auto', 'none'],
 			active: 0,
 			dangerous: false,
 			publisherStyle: 'rgb(1, 2, 3)',
