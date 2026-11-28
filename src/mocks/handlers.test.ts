@@ -9,7 +9,11 @@ import {
 import { setupServer } from 'msw/node'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { handlers, resetMockPositions } from '#mocks/handlers'
+import {
+	handlers,
+	resetMockPositions,
+	resetMockReadLater,
+} from '#mocks/handlers'
 
 const server = setupServer(...handlers)
 const origin = 'http://localhost'
@@ -70,7 +74,10 @@ const putPosition = (bookId: string, payload: unknown) =>
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterAll(() => server.close())
-beforeEach(() => resetMockPositions())
+beforeEach(async () => {
+	await resetMockPositions()
+	resetMockReadLater()
+})
 
 describe('mock library books', () => {
 	it('serves bytes whose hash and size match each listed book', async () => {
@@ -216,5 +223,32 @@ describe('mock reading positions', () => {
 		expect(response.status).toBe(409)
 		expect(position.revision).toBe(1)
 		expect(position.cfi).toBe(chapterCfi)
+	})
+})
+
+describe('mock read later', () => {
+	it('saves, lists newest first, and removes a book idempotently', async () => {
+		const [first, second] = await listBooks()
+		await fetch(`${origin}/api/read-later/${first!.id}`, { method: 'PUT' })
+		await fetch(`${origin}/api/read-later/${second!.id}`, { method: 'PUT' })
+
+		const listed = await getJson<{ saves: { bookId: string }[] }>(
+			'/api/read-later',
+		)
+		expect(listed.body.saves.map((save) => save.bookId)).toEqual([
+			second!.id,
+			first!.id,
+		])
+
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const removed = await fetch(`${origin}/api/read-later/${first!.id}`, {
+				method: 'DELETE',
+			})
+			expect(removed.status).toBe(200)
+		}
+		const after = await getJson<{ saves: { bookId: string }[] }>(
+			'/api/read-later',
+		)
+		expect(after.body.saves.map((save) => save.bookId)).toEqual([second!.id])
 	})
 })

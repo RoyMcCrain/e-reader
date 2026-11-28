@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
 	BookCover,
@@ -15,8 +15,9 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
-import { listOfflineSaves, loadOfflineFile } from '#lib/library/offline-books'
-import type { OfflineSave } from '#lib/library/offline-books'
+import { loadOfflineFile, removeOfflineBook } from '#lib/library/offline-books'
+import { fetchMergedSaves, removeReadLater } from '#lib/library/read-later'
+import type { SavedBook } from '#lib/library/read-later'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -152,25 +153,51 @@ const RecentBooksPreview = ({ books }: { books: CloudBook[] }) => {
 const offlineOpenFailed =
 	'本をダウンロードできませんでした。通信状況を確認して、もう一度お試しください。'
 
-const OfflinePreview = () => {
+const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 	const { setFile } = useReaderApp()
-	const [saves, setSaves] = useState<OfflineSave[]>([])
+	const [saves, setSaves] = useState<SavedBook[]>([])
 	const [busyId, setBusyId] = useState('')
 	const [openError, setOpenError] = useState('')
 	const alive = useRef(true)
 	const pending = useRef<AbortController | null>(null)
+	const reloadId = useRef(0)
+	const reloadSaves = useCallback(() => {
+		reloadId.current += 1
+		const current = reloadId.current
+		void fetchMergedSaves(books).then(
+			(list) => {
+				if (alive.current && reloadId.current === current) setSaves(list)
+			},
+			() => {},
+		)
+	}, [books])
 	useEffect(() => {
 		alive.current = true
-		void listOfflineSaves()
-			.catch(() => [])
-			.then((list) => {
-				if (alive.current) setSaves(list)
-			})
 		return () => {
 			alive.current = false
 			pending.current?.abort()
 		}
 	}, [])
+	useEffect(() => {
+		reloadSaves()
+	}, [reloadSaves])
+	// Server removal is best-effort: offline removes only this device, while an
+	// online failure keeps the local copy and reports an error instead of
+	// resurrecting the entry on the next reload.
+	const removeSave = async (bookId: string) => {
+		try {
+			await removeReadLater(bookId)
+		} catch (error) {
+			if (!(error instanceof TypeError)) {
+				setOpenError(
+					'後で読むの削除に失敗しました。通信状況を確認して、もう一度お試しください。',
+				)
+				return
+			}
+		}
+		await removeOfflineBook(bookId)
+		reloadSaves()
+	}
 	const openSaved = async (book: CloudBook, signal: AbortSignal) => {
 		const saved = await loadOfflineFile(book.id).catch(() => undefined)
 		if (!alive.current || signal.aborted) return
@@ -216,6 +243,13 @@ const OfflinePreview = () => {
 							busyId={busyId}
 							openBook={(book) => void openBook(book)}
 						/>
+						<button
+							className={styles.removeButton}
+							aria-label={`${save.name}を後で読むから削除`}
+							onClick={() => void removeSave(save.bookId)}
+						>
+							削除
+						</button>
 					</li>
 				))}
 			</ul>
@@ -293,7 +327,7 @@ function Home() {
 					</Link>
 				</p>
 			</section>
-			<OfflinePreview />
+			<OfflinePreview books={books} />
 			{loading ? (
 				<p>本を確認しています…</p>
 			) : listError === 'auth' ? (

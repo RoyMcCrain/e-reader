@@ -12,3 +12,13 @@ export const readingPositions = sqliteTable(
 	},
 	(table) => [primaryKey({ columns: [table.userId, table.bookId] })],
 )
+
+export const readLater = sqliteTable(
+	'read_later',
+	{
+		userId: text('user_id').notNull(),
+		bookId: text('book_id').notNull(),
+		savedAt: integer('saved_at').notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.bookId] })],
+)

@@ -13,7 +13,7 @@
 		"lint": "vp lint",
 		"preview": "vp preview --host 0.0.0.0",
 		"test": "vp test --config vitest.config.ts",
-		"test:d1": "node --test src/server/reading-positions-d1.test.ts",
+		"test:d1": "node --test src/server/*-d1.test.ts",
 		"test:e2e": "playwright test",
 		"test:mutator": "mutator",
 		"test:mutator:e2e": "mutator --config-file mutator.playwright.config.json",

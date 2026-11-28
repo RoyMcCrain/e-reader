@@ -124,6 +124,20 @@ const mockLibrary = async (
 			body: archive,
 		})
 	})
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ saves: [] }),
+		}),
+	)
+	await page.route('**/api/read-later/*', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		}),
+	)
 	return requests
 }
 
