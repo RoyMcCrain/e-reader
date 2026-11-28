@@ -183,6 +183,28 @@ const hasSelection = (doc: Document) => {
 	return Boolean(selection && !selection.isCollapsed)
 }
 
+// Touch long-press also fires contextmenu; keep it for text selection.
+const isMouseContextMenu = (event: Event) => {
+	const { pointerType } = event as PointerEvent
+	return pointerType === undefined || pointerType === 'mouse'
+}
+
+// Right-click turns back; links, controls and selected text keep the native menu.
+const bindContextMenu = (
+	target: Document | HTMLElement,
+	doc: Document,
+	turn: Turn,
+) => {
+	const contextMenu = (event: Event) => {
+		if (!isMouseContextMenu(event)) return
+		if (ignoredClick(event as MouseEvent) || hasSelection(doc)) return
+		event.preventDefault()
+		void turn(false)
+	}
+	target.addEventListener('contextmenu', contextMenu)
+	return () => target.removeEventListener('contextmenu', contextMenu)
+}
+
 const bindEpubClick = (
 	doc: Document,
 	host: HTMLElement,
@@ -230,10 +252,12 @@ export const bindHostInput = (
 		}
 	}
 	host.addEventListener('click', click)
+	const removeContextMenu = bindContextMenu(host, host.ownerDocument, notify)
 	return () => {
 		removeSwipe()
 		removeKeys()
 		host.removeEventListener('click', click)
+		removeContextMenu()
 	}
 }
 
@@ -263,6 +287,7 @@ export const bindEpubInput = (
 		doc.addEventListener('keydown', activity, true)
 		const removeKeys = bindKeys(doc, direction, notify)
 		const removeClick = bindEpubClick(doc, host, direction, notify)
+		const removeContextMenu = bindContextMenu(doc, doc, notify)
 		const clickActivity = (event: MouseEvent) => {
 			if (!event.defaultPrevented) activity()
 		}
@@ -274,6 +299,7 @@ export const bindEpubInput = (
 			doc.removeEventListener('click', clickActivity)
 			removeKeys()
 			removeClick()
+			removeContextMenu()
 			removeSwipe()
 		})
 	}

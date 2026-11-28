@@ -56,11 +56,25 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 		'aria-valuetext',
 		'6/6、100%、最終ページ',
 	)
-	await turnPage(page, false)
+	// A mouse right-click goes back one spread; a touch long-press does not.
+	await page.getByRole('img', { name: '画像 6 / 6' }).click({ button: 'right' })
 	await expect(progress).toHaveAttribute(
 		'aria-valuetext',
 		'4–5/6、83%、あと1ページ',
 	)
+	const touchMenuDefaultPrevented = await page
+		.getByRole('img', { name: '画像 4 / 6' })
+		.evaluate(
+			(element) =>
+				!element.dispatchEvent(
+					new PointerEvent('contextmenu', {
+						bubbles: true,
+						cancelable: true,
+						pointerType: 'touch',
+					}),
+				),
+		)
+	expect(touchMenuDefaultPrevented).toBe(false)
 	await revealReader(page)
 	await page.getByRole('button', { name: '本を閉じる' }).click()
 	await page
