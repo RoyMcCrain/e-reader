@@ -867,6 +867,25 @@ test('long shelf returns to the top with a back-to-top button at phone width', a
 	expect(page.url()).toBe(url)
 })
 
+const expectCenteredCard = async (page: Page, card: Locator) => {
+	const cardBox = await card.boundingBox()
+	const readerBox = await page
+		.getByRole('main', { name: '読書ページ' })
+		.boundingBox()
+	expect(cardBox).not.toBeNull()
+	expect(readerBox).not.toBeNull()
+	expect(
+		Math.abs(
+			cardBox!.y + cardBox!.height / 2 - (readerBox!.y + readerBox!.height / 2),
+		),
+	).toBeLessThanOrEqual(1)
+	expect(cardBox!.x + cardBox!.width / 2).toBeCloseTo(
+		readerBox!.x + readerBox!.width / 2,
+		0,
+	)
+	expect(cardBox!.width).toBe(360)
+}
+
 test('reads the next series volume after the last page', async ({ page }) => {
 	const first = await makeZip(1)
 	const second = await makeZip(2)
@@ -925,7 +944,10 @@ test('reads the next series volume after the last page', async ({ page }) => {
 		.getByRole('button', { name: '01_星の旅.zip、ZIP' })
 		.click()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
-	await page.getByRole('button', { name: '次の巻を読む' }).click()
+	const nextCard = page.getByRole('region', { name: '次の巻', exact: true })
+	await expect(nextCard).toBeVisible()
+	await expectCenteredCard(page, nextCard)
+	await nextCard.getByRole('button', { name: '次の巻を読む' }).click()
 	await expect(page.getByRole('img', { name: '画像 1 / 2' })).toBeVisible()
 	await turnPage(page, true)
 	await expect(page.getByRole('img', { name: '画像 2 / 2' })).toBeVisible()
@@ -1013,6 +1035,7 @@ test('a stale next-volume download does not reopen the reader', async ({
 test('shows an error when the next volume fails to download', async ({
 	page,
 }) => {
+	await page.setViewportSize({ width: 320, height: 568 })
 	await mockNextVolumePair(page, (route) =>
 		route.fulfill({ status: 500, body: 'unexpected book request' }),
 	)
@@ -1020,6 +1043,14 @@ test('shows an error when the next volume fails to download', async ({
 		'次の巻を開けませんでした。通信状況を確認して、もう一度お試しください。',
 	)
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+	const card = await page
+		.getByRole('region', { name: '次の巻', exact: true })
+		.boundingBox()
+	expect(card).not.toBeNull()
+	expect(card!.x).toBeGreaterThanOrEqual(15)
+	expect(card!.x + card!.width).toBeLessThanOrEqual(305)
+	expect(card!.y).toBeGreaterThanOrEqual(0)
+	expect(card!.y + card!.height).toBeLessThanOrEqual(568)
 })
 
 test('shows a close card at the end when there is no next volume', async ({
@@ -1064,8 +1095,10 @@ test('shows a close card at the end when there is no next volume', async ({
 		.getByRole('button', { name: '読み切り.zip、ZIP' })
 		.click()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
-	await expect(page.getByText('おわり', { exact: true })).toBeVisible()
-	await page.getByRole('button', { name: '閉じる', exact: true }).click()
+	const finishCard = page.getByRole('region', { name: 'おわり', exact: true })
+	await expect(finishCard).toBeVisible()
+	await expectCenteredCard(page, finishCard)
+	await finishCard.getByRole('button', { name: '閉じる', exact: true }).click()
 	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
 })
 
