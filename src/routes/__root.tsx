@@ -46,6 +46,7 @@ const AppShell = () => {
 							setFile(undefined)
 							if (pathname !== '/' && !from) void navigate({ to: '/' })
 						}}
+						onNextFile={setFile}
 						onSettings={() =>
 							void navigate({
 								to: '/config',

@@ -1,6 +1,8 @@
 import { expect, test } from '@mizchi/mutator-playwright'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { BlobWriter, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js'
+
+import { revealReader, turnPage } from './reader-actions'
 
 const coverWebp = Buffer.from(
 	'UklGRiwAAABXRUJQVlA4ICAAAABQAQCdASoCAAMAAgA0JQBOgC6gAP7w6MQh1VpbmxIAAA==',
@@ -37,13 +39,14 @@ const books = [
 	{ id: 'd'.repeat(64), name: '未分類.epub', format: 'epub', size: 10 },
 ]
 
-const makeZip = async () => {
+const makeZip = async (pages = 1) => {
 	const pixel = Buffer.from(
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZt8AAAAASUVORK5CYII=',
 		'base64',
 	)
 	const writer = new ZipWriter(new BlobWriter())
-	await writer.add('page.png', new Uint8ArrayReader(pixel))
+	for (let index = 1; index <= pages; index += 1)
+		await writer.add(`page${index}.png`, new Uint8ArrayReader(pixel))
 	return Buffer.from(await (await writer.close()).arrayBuffer())
 }
 
@@ -862,6 +865,208 @@ test('long shelf returns to the top with a back-to-top button at phone width', a
 	await expect(backToTop).toBeHidden()
 	await expect(scroller).toBeFocused()
 	expect(page.url()).toBe(url)
+})
+
+test('reads the next series volume after the last page', async ({ page }) => {
+	const first = await makeZip(1)
+	const second = await makeZip(2)
+	const volumes = [
+		{
+			id: '1'.repeat(64),
+			name: '01_星の旅.zip',
+			format: 'zip',
+			size: first.length,
+			series: '星の旅',
+			uploadedAt: '2024-02-01T00:00:00Z',
+		},
+		{
+			id: '2'.repeat(64),
+			name: '02_星の旅.zip',
+			format: 'zip',
+			size: second.length,
+			series: '星の旅',
+			uploadedAt: '2024-01-01T00:00:00Z',
+		},
+	]
+	const archives = new Map([
+		['1'.repeat(64), first],
+		['2'.repeat(64), second],
+	])
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ positions: [] }),
+		}),
+	)
+	await page.route('**/api/books', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: volumes }),
+		}),
+	)
+	await page.route('**/api/books/*', (route) => {
+		const id = new URL(route.request().url()).pathname.split('/')[3]!
+		const archive = archives.get(id)
+		if (!archive) return route.fulfill({ status: 404, body: 'Not found' })
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/zip',
+			body: archive,
+		})
+	})
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('region', { name: '最近アップロードされた本' })
+		.getByRole('button', { name: '01_星の旅.zip、ZIP' })
+		.click()
+	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+	await page.getByRole('button', { name: '次の巻を読む' }).click()
+	await expect(page.getByRole('img', { name: '画像 1 / 2' })).toBeVisible()
+	await turnPage(page, true)
+	await expect(page.getByRole('img', { name: '画像 2 / 2' })).toBeVisible()
+})
+
+const mockNextVolumePair = async (
+	page: Page,
+	serveSecond: (route: Route, archive: Buffer) => Promise<void>,
+) => {
+	const first = await makeZip(1)
+	const second = await makeZip(2)
+	const volumes = [
+		{
+			id: '1'.repeat(64),
+			name: '01_星の旅.zip',
+			format: 'zip',
+			size: first.length,
+			series: '星の旅',
+			uploadedAt: '2024-02-01T00:00:00Z',
+		},
+		{
+			id: '2'.repeat(64),
+			name: '02_星の旅.zip',
+			format: 'zip',
+			size: second.length,
+			series: '星の旅',
+			uploadedAt: '2024-01-01T00:00:00Z',
+		},
+	]
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ positions: [] }),
+		}),
+	)
+	await page.route('**/api/books', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: volumes }),
+		}),
+	)
+	await page.route('**/api/books/*', (route) => {
+		const id = new URL(route.request().url()).pathname.split('/')[3]
+		if (id === '1'.repeat(64))
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/zip',
+				body: first,
+			})
+		return serveSecond(route, second)
+	})
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('region', { name: '最近アップロードされた本' })
+		.getByRole('button', { name: '01_星の旅.zip、ZIP' })
+		.click()
+	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+	await page.getByRole('button', { name: '次の巻を読む' }).click()
+}
+
+test('a stale next-volume download does not reopen the reader', async ({
+	page,
+}) => {
+	await mockNextVolumePair(page, async (route, archive) => {
+		await new Promise((resolve) => setTimeout(resolve, 1500))
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/zip',
+			body: archive,
+		})
+	})
+	await revealReader(page)
+	await page.getByRole('button', { name: '本を閉じる' }).click()
+	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
+	await page.waitForTimeout(2500)
+	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
+	await expect(page.getByRole('img', { name: '画像 1 / 2' })).toHaveCount(0)
+})
+
+test('shows an error when the next volume fails to download', async ({
+	page,
+}) => {
+	await mockNextVolumePair(page, (route) =>
+		route.fulfill({ status: 500, body: 'unexpected book request' }),
+	)
+	await expect(page.getByRole('alert')).toHaveText(
+		'次の巻を開けませんでした。通信状況を確認して、もう一度お試しください。',
+	)
+	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+})
+
+test('shows a close card at the end when there is no next volume', async ({
+	page,
+}) => {
+	const archive = await makeZip(1)
+	const book = {
+		id: '3'.repeat(64),
+		name: '読み切り.zip',
+		format: 'zip',
+		size: archive.length,
+		series: '短編集',
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ positions: [] }),
+		}),
+	)
+	await page.route('**/api/books', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: [book] }),
+		}),
+	)
+	await page.route('**/api/books/*', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/zip',
+			body: archive,
+		}),
+	)
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('region', { name: '最近アップロードされた本' })
+		.getByRole('button', { name: '読み切り.zip、ZIP' })
+		.click()
+	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+	await expect(page.getByText('おわり', { exact: true })).toBeVisible()
+	await page.getByRole('button', { name: '閉じる', exact: true }).click()
+	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
 })
 
 test('offline saves open from the shelf without network', async ({ page }) => {
