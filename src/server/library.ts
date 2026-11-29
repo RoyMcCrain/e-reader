@@ -1,4 +1,8 @@
-import { parseAuthorName, validBookMetadata } from '#lib/library/metadata.ts'
+import {
+	parseAuthorList,
+	parseAuthorName,
+	validBookMetadata,
+} from '#lib/library/metadata.ts'
 import type { LibraryResponse, CloudBook } from '#lib/library/types'
 import { checkAccess, type AccessEnv } from '#server/access.ts'
 import { extractCover, type CoverImage } from '#server/cover.ts'
@@ -57,7 +61,10 @@ const validName = (book: Record<string, unknown>) =>
 const validSize = (size: unknown) =>
 	typeof size === 'number' && Number.isSafeInteger(size) && size > 0
 
-type ManifestBook = Omit<CloudBook, 'author'> & { author?: unknown }
+type ManifestBook = Omit<CloudBook, 'author' | 'authors'> & {
+	author?: unknown
+	authors?: unknown
+}
 
 const validBook = (value: unknown): value is ManifestBook => {
 	if (!value || typeof value !== 'object') return false
@@ -89,8 +96,10 @@ const parseManifest = (text: string): LibraryResponse | null => {
 						uploadedAt,
 						hasCover,
 						author,
+						authors,
 					} = book
 					const authorName = parseAuthorName(author)
+					const authorNames = parseAuthorList(authors)
 					return {
 						id,
 						name,
@@ -100,6 +109,7 @@ const parseManifest = (text: string): LibraryResponse | null => {
 						...(uploadedAt === undefined ? {} : { uploadedAt }),
 						...(hasCover === undefined ? {} : { hasCover }),
 						...(authorName === undefined ? {} : { author: authorName }),
+						...(authorNames.length === 0 ? {} : { authors: authorNames }),
 					}
 				}),
 			}

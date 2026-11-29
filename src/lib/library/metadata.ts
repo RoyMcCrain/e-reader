@@ -14,6 +14,15 @@ export const parseSeriesName = (value: unknown) =>
 export const parseAuthorName = (value: unknown) =>
 	validSingleLine(value) ? value.trim() : undefined
 
+export const parseAuthorList = (value: unknown) => {
+	if (!Array.isArray(value)) return []
+	return [
+		...new Set(
+			value.map(parseAuthorName).filter((author) => author !== undefined),
+		),
+	]
+}
+
 const validUploadedAt = (value: unknown) => {
 	if (typeof value !== 'string') return false
 	const match = timestampPattern.exec(value)
