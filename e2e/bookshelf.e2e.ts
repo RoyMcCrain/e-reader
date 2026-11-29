@@ -538,7 +538,7 @@ test('same-author series section lists related series after volumes at phone wid
 			format: 'epub',
 			size: 10,
 			series: '星の旅',
-			author: '星野 文',
+			authors: ['星野 文', '共同 著者'],
 		},
 		{
 			id: '2'.repeat(64),
@@ -562,7 +562,7 @@ test('same-author series section lists related series after volumes at phone wid
 			format: 'epub',
 			size: 10,
 			series: '海の話',
-			author: '星野 文',
+			authors: ['海の人', '共同 著者'],
 		},
 		{
 			id: '5'.repeat(64),
@@ -589,6 +589,9 @@ test('same-author series section lists related series after volumes at phone wid
 	const list = page.getByRole('list', { name: '星の旅の収録本' })
 	const related = page.getByRole('region', { name: '同じ著者の別シリーズ' })
 	await expect(related).toBeVisible()
+	await expect(
+		page.getByText('著者: 星野 文、共同 著者、別の著者', { exact: true }),
+	).toBeVisible()
 	const listBox = await list.boundingBox()
 	const relatedBox = await related.boundingBox()
 	expect(listBox!.y + listBox!.height).toBeLessThanOrEqual(relatedBox!.y)

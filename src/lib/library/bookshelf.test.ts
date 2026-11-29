@@ -279,6 +279,20 @@ describe('same-author series', () => {
 		expect(entry?.book.id).toBe('2')
 	})
 
+	test('matches a series through a coauthor that is not the first author', () => {
+		const shelf = [
+			{ ...volume('1', 'Current', '星野 文'), authors: ['共同 著者'] },
+			{ ...volume('2', 'Alpha', 'ほかの人'), authors: ['共同 著者'] },
+			volume('3', 'Beta', '共同 著者 '),
+		]
+		const authors = seriesAuthors(shelf.slice(0, 1))
+		expect(authors).toEqual(['星野 文', '共同 著者'])
+		expect(selectRelatedSeries(shelf, 'Current', authors)).toEqual([
+			{ series: 'Alpha', book: shelf[1] },
+			{ series: 'Beta', book: shelf[2] },
+		])
+	})
+
 	test('ignores unassigned volumes, the current series and nonmatching authors', () => {
 		const shelf = [
 			volume('1', 'Current', 'Author'),
@@ -293,13 +307,16 @@ describe('same-author series', () => {
 
 	test('collects valid authors in first-seen order without duplicates', () => {
 		const shelf = [
-			volume('1', 'Current', ' 星野 文 '),
+			{ ...volume('1', 'Current', ' 星野 文 '), authors: ['A', '星野 文'] },
 			volume('2', 'Current', undefined),
 			volume('3', 'Current', ''),
 			volume('4', 'Current', 'A'),
-			volume('5', 'Current', '星野 文'),
+			{
+				...volume('5', 'Current', '星野 文'),
+				authors: ['B', 'A'],
+			},
 		]
-		expect(seriesAuthors(shelf)).toEqual(['星野 文', 'A'])
+		expect(seriesAuthors(shelf)).toEqual(['星野 文', 'A', 'B'])
 	})
 
 	test('returns nothing without a named series or authors', () => {

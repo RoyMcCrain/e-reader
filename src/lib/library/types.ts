@@ -5,6 +5,7 @@ export interface CloudBook {
 	size: number
 	series?: string
 	author?: string
+	authors?: string[]
 	uploadedAt?: string
 	hasCover?: boolean
 }

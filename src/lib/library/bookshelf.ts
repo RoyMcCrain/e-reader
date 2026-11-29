@@ -1,4 +1,4 @@
-import { parseAuthorName } from './metadata'
+import { parseAuthorList, parseAuthorName } from './metadata'
 import type { CloudBook } from './types'
 
 export type BookSort = 'series' | 'newest' | 'title'
@@ -152,13 +152,17 @@ export const formatReadAt = (readAt: number) => {
 	return readAtFormatter.format(date)
 }
 
+const bookAuthors = (book: CloudBook) => {
+	const author = parseAuthorName(book.author)
+	return [
+		...(author === undefined ? [] : [author]),
+		...parseAuthorList(book.authors),
+	]
+}
+
 // Valid author names in first-seen order, de-duplicated.
 export const seriesAuthors = (books: readonly CloudBook[]) => [
-	...new Set(
-		books
-			.map((book) => parseAuthorName(book.author))
-			.filter((author): author is string => author !== undefined),
-	),
+	...new Set(books.flatMap(bookAuthors)),
 ]
 
 export interface RelatedSeriesEntry {
@@ -170,15 +174,10 @@ const isRelatedVolume = (
 	book: CloudBook,
 	seriesName: string,
 	authors: Set<string>,
-) => {
-	const author = parseAuthorName(book.author)
-	return (
-		book.series !== undefined &&
-		book.series !== seriesName &&
-		author !== undefined &&
-		authors.has(author)
-	)
-}
+) =>
+	book.series !== undefined &&
+	book.series !== seriesName &&
+	bookAuthors(book).some((author) => authors.has(author))
 
 // Other named series that share any of the given authors, in natural order.
 // Each series is represented by its first matching volume in title order.

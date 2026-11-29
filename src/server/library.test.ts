@@ -134,6 +134,55 @@ describe('handleLibrary', () => {
 		expect(await legacy.json()).toEqual({ books: [record] })
 	})
 
+	test('lists valid unique authors beside the legacy author and omits an unusable list', async () => {
+		const coauthored = {
+			...record,
+			id: 'c'.repeat(64),
+			author: '  星野 文  ',
+			authors: [
+				'  佐藤 凛 ',
+				'星野 文',
+				'',
+				42,
+				'bad\u0007',
+				'佐藤 凛',
+				'  高橋  ',
+			],
+		}
+		const unusable = {
+			...record,
+			id: 'd'.repeat(64),
+			authors: [' ', 7],
+		}
+		const delimited = {
+			...record,
+			id: 'e'.repeat(64),
+			author: '別の人',
+			authors: '佐藤、高橋',
+		}
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({
+				books: [coauthored, unusable, delimited],
+			}),
+		})
+		const listed = await handleLibrary(
+			await authorized('/api/books'),
+			envFor(fixture.bucket),
+		)
+		expect(await listed.json()).toEqual({
+			books: [
+				{
+					...record,
+					id: 'c'.repeat(64),
+					author: '星野 文',
+					authors: ['佐藤 凛', '星野 文', '高橋'],
+				},
+				{ ...record, id: 'd'.repeat(64) },
+				{ ...record, id: 'e'.repeat(64), author: '別の人' },
+			],
+		})
+	})
+
 	test('streams listed ZIP and EPUB objects with format-specific headers', async () => {
 		const bytes = new Uint8Array([9, 8, 7])
 		const epub = {
