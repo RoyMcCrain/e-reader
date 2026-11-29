@@ -14,12 +14,16 @@ import {
 } from '#lib/library/bookshelf'
 import { validBookMetadata } from '#lib/library/metadata'
 import {
-	listOfflineSaves,
 	loadOfflineFile,
 	removeOfflineBook,
 	saveOfflineBook,
 } from '#lib/library/offline-books'
-import type { OfflineSave } from '#lib/library/offline-books'
+import {
+	fetchMergedSaves,
+	removeReadLater,
+	saveReadLater,
+} from '#lib/library/read-later'
+import type { SavedBook } from '#lib/library/read-later'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -190,6 +194,8 @@ const downloadFailed =
 	'本をダウンロードできませんでした。通信状況を確認して、もう一度お試しください。'
 const offlineSaveFailed =
 	'オフライン保存に失敗しました。通信状況を確認して、もう一度お試しください。'
+const removeSaveFailed =
+	'後で読むの削除に失敗しました。通信状況を確認して、もう一度お試しください。'
 
 const openSavedOrFail = async (
 	book: CloudBook,
@@ -221,24 +227,25 @@ const openCloudBook = async (
 	}
 }
 
-// Saved state lives in IndexedDB; this hook keeps the shelf's view in step with it.
-const useOfflineSaves = (setDownloadError: (message: string) => void) => {
-	const [savedBooks, setSavedBooks] = useState<OfflineSave[]>([])
+// Saves are the union of the server list and IndexedDB; this hook keeps the shelf in step.
+const useOfflineSaves = (
+	books: CloudBook[],
+	setDownloadError: (message: string) => void,
+) => {
+	const [savedBooks, setSavedBooks] = useState<SavedBook[]>([])
 	const [saveBusyId, setSaveBusyId] = useState('')
 	const inFlight = useRef(new Set<string>())
 	const reloadId = useRef(0)
 	const reloadSaves = useCallback(() => {
 		reloadId.current += 1
 		const current = reloadId.current
-		void listOfflineSaves().then(
+		void fetchMergedSaves(books).then(
 			(saves) => {
 				if (reloadId.current === current) setSavedBooks(saves)
 			},
-			() => {
-				if (reloadId.current === current) setSavedBooks([])
-			},
+			() => {},
 		)
-	}, [])
+	}, [books])
 	useEffect(() => {
 		reloadSaves()
 	}, [reloadSaves])
@@ -257,15 +264,28 @@ const useOfflineSaves = (setDownloadError: (message: string) => void) => {
 			reloadSaves()
 		}
 	}
+	// Server sync is best-effort: offline removes only this device; online
+	// failures keep the local copy and report an error instead of resurrecting.
 	const removeSave = (bookId: string) =>
-		void settle(bookId, () => removeOfflineBook(bookId))
+		void settle(bookId, async () => {
+			try {
+				await removeReadLater(bookId)
+			} catch (error) {
+				if (!(error instanceof TypeError)) {
+					setDownloadError(removeSaveFailed)
+					return
+				}
+			}
+			await removeOfflineBook(bookId)
+		})
 	const saveBook = (book: CloudBook) =>
-		void settle(book.id, async () =>
-			saveOfflineBook(
+		void settle(book.id, async () => {
+			await saveReadLater(book.id).catch(() => undefined)
+			await saveOfflineBook(
 				book,
 				await downloadBookFile(book, new AbortController().signal),
-			),
-		)
+			)
+		})
 	const toggleSave = (book: CloudBook) => {
 		if (savedBooks.some((save) => save.bookId === book.id)) {
 			removeSave(book.id)
@@ -488,8 +508,10 @@ export const Library = ({
 	const [busyId, setBusyId] = useState('')
 	const [downloadError, setDownloadError] = useState('')
 	const listController = useRef<AbortController | null>(null)
-	const { savedBooks, saveBusyId, toggleSave, removeSave } =
-		useOfflineSaves(setDownloadError)
+	const { savedBooks, saveBusyId, toggleSave, removeSave } = useOfflineSaves(
+		books,
+		setDownloadError,
+	)
 	const savedIds = new Set(savedBooks.map((save) => save.bookId))
 
 	useEffect(() => {

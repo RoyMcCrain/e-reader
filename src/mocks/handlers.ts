@@ -29,6 +29,7 @@ const seedCfi = 'epubcfi(/6/2!/4/2/1:0)'
 const seedMutationId = '00000000-0000-4000-8000-000000000001'
 
 const positions = new Map<string, StoredPosition>()
+const readLater = new Map<string, number>()
 
 // Resolves once the seeded positions exist; handlers await it so a request
 // arriving during the async seed never sees an empty or half-built store.
@@ -56,6 +57,13 @@ const seed = async () => {
 export const resetMockPositions = () => {
 	seeded = seed()
 	return seeded
+}
+
+let readLaterNow = 1_700_000_000
+
+export const resetMockReadLater = () => {
+	readLater.clear()
+	readLaterNow = 1_700_000_000
 }
 
 seeded = seed()
@@ -130,6 +138,25 @@ const bookFile = async (id: string) => {
 	return files.get(id)
 }
 
+const listReadLater = () =>
+	HttpResponse.json({
+		saves: [...readLater.entries()]
+			.map(([bookId, savedAt]) => ({ bookId, savedAt }))
+			.sort(
+				(left, right) =>
+					right.savedAt - left.savedAt ||
+					left.bookId.localeCompare(right.bookId),
+			),
+	})
+
+const putReadLater = (bookId: string) => {
+	// Monotonic counter instead of wall time so listing order stays deterministic.
+	readLaterNow += 1
+	const savedAt = readLaterNow
+	readLater.set(bookId, savedAt)
+	return HttpResponse.json({ saved: { bookId, savedAt } })
+}
+
 export const handlers = [
 	http.get('*/api/books', async () =>
 		HttpResponse.json({ books: (await loadMockLibrary()).books }),
@@ -151,4 +178,10 @@ export const handlers = [
 	http.put('*/api/reading-positions/:id', ({ params, request }) =>
 		putPosition(idOf(params), request),
 	),
+	http.get('*/api/read-later', listReadLater),
+	http.put('*/api/read-later/:id', ({ params }) => putReadLater(idOf(params))),
+	http.delete('*/api/read-later/:id', ({ params }) => {
+		readLater.delete(idOf(params))
+		return HttpResponse.json({ deleted: true })
+	}),
 ]

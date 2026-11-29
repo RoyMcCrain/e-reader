@@ -191,3 +191,153 @@ test('top opens a saved book offline from the later-read section', async ({
 		await page.context().setOffline(false)
 	}
 })
+
+test('top removes a later-read book from the server and the device', async ({
+	page,
+}) => {
+	const archive = Buffer.from(
+		await (await new ZipWriter(new BlobWriter()).close()).arrayBuffer(),
+	)
+	const saved = {
+		id: 'd'.repeat(64),
+		name: 'TOP削除.zip',
+		format: 'zip',
+		size: archive.length,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	const remote = new Map<string, number>()
+	await page.route('**/api/books', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: [saved] }),
+		}),
+	)
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	await page.route('**/api/books/*', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/zip',
+			body: archive,
+		}),
+	)
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: [...remote].map(([bookId, savedAt]) => ({ bookId, savedAt })),
+			}),
+		}),
+	)
+	await page.route(`**/api/read-later/${saved.id}`, (route) => {
+		if (route.request().method() === 'DELETE') remote.delete(saved.id)
+		else remote.set(saved.id, Math.floor(Date.now() / 1000))
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('button', { name: `${saved.name}を後で読むために保存` })
+		.first()
+		.click()
+	await expect(
+		page
+			.getByRole('button', { name: `${saved.name}の保存済みを取り消す` })
+			.first(),
+	).toBeVisible()
+	expect(remote.has(saved.id)).toBe(true)
+
+	await page.goto('/')
+	const offline = page.getByRole('region', { name: '後で読む' })
+	await expect(
+		offline.getByRole('button', { name: `${saved.name}、ZIP` }),
+	).toBeVisible()
+	await offline
+		.getByRole('button', { name: `${saved.name}を後で読むから削除` })
+		.click()
+	await expect(offline).toHaveCount(0)
+	expect(remote.has(saved.id)).toBe(false)
+
+	await page.goto('/bookshelf')
+	await expect(page.getByRole('region', { name: '後で読む' })).toHaveCount(0)
+})
+
+test('top keeps the book and shows an error when server deletion fails', async ({
+	page,
+}) => {
+	const archive = Buffer.from(
+		await (await new ZipWriter(new BlobWriter()).close()).arrayBuffer(),
+	)
+	const saved = {
+		id: 'e'.repeat(64),
+		name: 'TOP削除失敗.zip',
+		format: 'zip',
+		size: archive.length,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	const remote = new Map<string, number>()
+	await page.route('**/api/books', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: [saved] }),
+		}),
+	)
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	await page.route('**/api/books/*', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/zip',
+			body: archive,
+		}),
+	)
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: [...remote].map(([bookId, savedAt]) => ({ bookId, savedAt })),
+			}),
+		}),
+	)
+	await page.route(`**/api/read-later/${saved.id}`, (route) => {
+		if (route.request().method() === 'DELETE')
+			return route.fulfill({ status: 500, body: 'unavailable' })
+		remote.set(saved.id, Math.floor(Date.now() / 1000))
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('button', { name: `${saved.name}を後で読むために保存` })
+		.first()
+		.click()
+	await expect(
+		page
+			.getByRole('button', { name: `${saved.name}の保存済みを取り消す` })
+			.first(),
+	).toBeVisible()
+
+	await page.goto('/')
+	const offline = page.getByRole('region', { name: '後で読む' })
+	await offline
+		.getByRole('button', { name: `${saved.name}を後で読むから削除` })
+		.click()
+	await expect(page.getByRole('alert')).toHaveText(
+		'後で読むの削除に失敗しました。通信状況を確認して、もう一度お試しください。',
+	)
+	await expect(
+		offline.getByRole('button', { name: `${saved.name}、ZIP` }),
+	).toBeVisible()
+})

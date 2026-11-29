@@ -6,7 +6,7 @@ import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { filterBooks, groupBooks, sortBooks } from '#lib/library/bookshelf'
 import type { BookSort } from '#lib/library/bookshelf'
-import type { OfflineSave } from '#lib/library/offline-books'
+import type { SavedBook } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
@@ -26,9 +26,9 @@ export interface BookshelfSaveProps {
 	savedIds: Set<string>
 	saveBusyId: string
 	onToggleSave: (book: CloudBook) => void
-	savedBooks: OfflineSave[]
+	savedBooks: SavedBook[]
 	onRemoveSave: (id: string) => void
-	onOpenSave: (save: OfflineSave) => void
+	onOpenSave: (save: SavedBook) => void
 }
 
 export const coverPalette = [
@@ -480,7 +480,7 @@ export const LibraryStateMessage = ({
 	)
 }
 
-const toCloudBook = (save: OfflineSave): CloudBook => ({
+const toCloudBook = (save: SavedBook): CloudBook => ({
 	id: save.bookId,
 	name: save.name,
 	format: save.format,
