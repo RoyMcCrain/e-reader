@@ -431,18 +431,13 @@ const AllBooksContent = ({
 	if (sort !== 'series') {
 		const sorted = sortBooks(filtered, sort)
 		return (
-			<Carousel
-				listLabel="すべての本の一覧"
-				prevLabel="すべての本を前へ"
-				nextLabel="すべての本を次へ"
-				itemCount={sorted.length}
-			>
+			<ul className={styles.grid} aria-label="すべての本の一覧">
 				{sorted.map((book) => (
 					<ShelfItem key={book.id} book={book} {...save}>
 						<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
 					</ShelfItem>
 				))}
-			</Carousel>
+			</ul>
 		)
 	}
 
