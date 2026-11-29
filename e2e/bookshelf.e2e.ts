@@ -332,10 +332,13 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		await expect(recent.getByRole('button', { name })).toBeVisible()
 		await expect(recent.getByRole('button', { name })).toBeDisabled()
 	}
+	// タイトル順・新しい順のすべての本はグリッド表示で、前へ／次へは無い。
 	for (const name of ['すべての本を前へ', 'すべての本を次へ'] as const) {
-		await expect(all.getByRole('button', { name })).toBeVisible()
-		await expect(all.getByRole('button', { name })).toBeDisabled()
+		await expect(all.getByRole('button', { name })).toHaveCount(0)
 	}
+	await expect(
+		all.getByRole('list', { name: 'すべての本の一覧' }),
+	).toBeVisible()
 	await expect(coverButtons(all)).toHaveCount(2)
 	const firstResult = await ordered.nth(0).boundingBox()
 	const secondResult = await ordered.nth(1).boundingBox()
