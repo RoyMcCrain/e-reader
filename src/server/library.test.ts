@@ -85,6 +85,7 @@ describe('handleLibrary', () => {
 			uploadedAt: '2025-03-04T05:06:07.08Z',
 			hasCover: true,
 			author: '  星野 文  ',
+			genre: 'manga',
 			secret: 'omit',
 		}
 		const secondBook = {
@@ -95,7 +96,7 @@ describe('handleLibrary', () => {
 		}
 		const fixture = bucketFor({
 			'library.json': JSON.stringify({
-				books: [metadataBook, { ...secondBook, author: 42 }],
+				books: [metadataBook, { ...secondBook, author: 42, genre: 'poetry' }],
 			}),
 		})
 		const listed = await handleLibrary(
@@ -112,6 +113,7 @@ describe('handleLibrary', () => {
 					uploadedAt: '2025-03-04T05:06:07.08Z',
 					hasCover: true,
 					author: '星野 文',
+					genre: 'manga',
 				},
 				secondBook,
 			],

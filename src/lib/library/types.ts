@@ -1,3 +1,5 @@
+import type { BookGenre } from './genres'
+
 export interface CloudBook {
 	id: string
 	name: string
@@ -8,6 +10,7 @@ export interface CloudBook {
 	authors?: string[]
 	uploadedAt?: string
 	hasCover?: boolean
+	genre?: BookGenre
 }
 
 export interface LibraryResponse {

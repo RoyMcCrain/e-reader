@@ -25,18 +25,21 @@ const bookSpecs: BookSpec[] = [
 		format: 'zip',
 		uploadedAt: '2024-03-01T09:00:00.000Z',
 		series: '星の旅',
+		genre: 'light-novel',
 	},
 	{
 		name: '巻2.zip',
 		format: 'zip',
 		uploadedAt: '2024-03-01T09:05:00.000Z',
 		series: '星の旅',
+		genre: 'light-novel',
 	},
 	{
 		name: '巻3.zip',
 		format: 'zip',
 		uploadedAt: '2025-01-12T18:30:00.000Z',
 		series: '星の旅',
+		genre: 'light-novel',
 	},
 	{
 		name: '上.epub',
@@ -44,6 +47,7 @@ const bookSpecs: BookSpec[] = [
 		uploadedAt: '2024-06-20T12:00:00.000Z',
 		series: '霧の城',
 		author: '水野 透',
+		genre: 'novel',
 	},
 	{
 		name: '下.epub',
@@ -51,23 +55,27 @@ const bookSpecs: BookSpec[] = [
 		uploadedAt: '2024-06-20T12:10:00.000Z',
 		series: '霧の城',
 		author: '水野 透',
+		genre: 'novel',
 	},
 	{
 		name: '海辺の図書館.epub',
 		format: 'epub',
 		uploadedAt: '2024-09-05T07:45:00.000Z',
 		author: '藤井 さくら',
+		genre: 'novel',
 	},
 	{
 		name: '小さな庭.zip',
 		format: 'zip',
 		uploadedAt: '2024-11-18T21:10:00.000Z',
+		genre: 'manga',
 	},
 	{
 		name: '風の手紙.epub',
 		format: 'epub',
 		uploadedAt: '2025-02-03T08:00:00.000Z',
 		author: '高橋 直人',
+		genre: 'practical',
 	},
 	{
 		name: '月明かりの市場.zip',
@@ -79,17 +87,20 @@ const bookSpecs: BookSpec[] = [
 		format: 'epub',
 		uploadedAt: '2025-05-30T16:40:00.000Z',
 		author: '森 志乃',
+		genre: 'novel',
 	},
 	{
 		name: '雨の日の喫茶店.zip',
 		format: 'zip',
 		uploadedAt: '2025-07-14T13:00:00.000Z',
+		genre: 'manga',
 	},
 	{
 		name: '午後の散歩道.epub',
 		format: 'epub',
 		uploadedAt: '2025-09-09T19:25:00.000Z',
 		author: '白石 健',
+		genre: 'practical',
 	},
 ]
 

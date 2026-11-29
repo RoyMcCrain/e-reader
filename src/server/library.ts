@@ -1,3 +1,4 @@
+import { parseBookGenre } from '#lib/library/genres.ts'
 import {
 	parseAuthorList,
 	parseAuthorName,
@@ -61,9 +62,10 @@ const validName = (book: Record<string, unknown>) =>
 const validSize = (size: unknown) =>
 	typeof size === 'number' && Number.isSafeInteger(size) && size > 0
 
-type ManifestBook = Omit<CloudBook, 'author' | 'authors'> & {
+type ManifestBook = Omit<CloudBook, 'author' | 'authors' | 'genre'> & {
 	author?: unknown
 	authors?: unknown
+	genre?: unknown
 }
 
 const validBook = (value: unknown): value is ManifestBook => {
@@ -77,6 +79,37 @@ const validBook = (value: unknown): value is ManifestBook => {
 	)
 }
 
+// Unsupported genres are dropped here; the book itself stays listed.
+const toPublicBook = (book: ManifestBook): CloudBook => {
+	const {
+		id,
+		name,
+		format,
+		size,
+		series,
+		uploadedAt,
+		hasCover,
+		author,
+		authors,
+		genre,
+	} = book
+	const authorName = parseAuthorName(author)
+	const authorNames = parseAuthorList(authors)
+	const bookGenre = parseBookGenre(genre)
+	return {
+		id,
+		name,
+		format,
+		size,
+		...(series === undefined ? {} : { series: series.trim() }),
+		...(uploadedAt === undefined ? {} : { uploadedAt }),
+		...(hasCover === undefined ? {} : { hasCover }),
+		...(authorName === undefined ? {} : { author: authorName }),
+		...(authorNames.length === 0 ? {} : { authors: authorNames }),
+		...(bookGenre === undefined ? {} : { genre: bookGenre }),
+	}
+}
+
 const parseManifest = (text: string): LibraryResponse | null => {
 	const manifest: unknown = JSON.parse(text)
 	if (!manifest || typeof manifest !== 'object') return null
@@ -85,34 +118,7 @@ const parseManifest = (text: string): LibraryResponse | null => {
 		return null
 	const ids = books.map((book) => book.id)
 	return new Set(ids).size === books.length
-		? {
-				books: books.map((book) => {
-					const {
-						id,
-						name,
-						format,
-						size,
-						series,
-						uploadedAt,
-						hasCover,
-						author,
-						authors,
-					} = book
-					const authorName = parseAuthorName(author)
-					const authorNames = parseAuthorList(authors)
-					return {
-						id,
-						name,
-						format,
-						size,
-						...(series === undefined ? {} : { series: series.trim() }),
-						...(uploadedAt === undefined ? {} : { uploadedAt }),
-						...(hasCover === undefined ? {} : { hasCover }),
-						...(authorName === undefined ? {} : { author: authorName }),
-						...(authorNames.length === 0 ? {} : { authors: authorNames }),
-					}
-				}),
-			}
+		? { books: books.map(toPublicBook) }
 		: null
 }
 

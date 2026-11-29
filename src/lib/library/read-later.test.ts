@@ -69,7 +69,7 @@ describe('mergeSavedBooks', () => {
 
 	test('prefers book list metadata and drops ids that have no metadata anywhere', () => {
 		const merged = mergeSavedBooks(
-			[book(1, 'Cloud.epub')],
+			[{ ...book(1, 'Cloud.epub'), genre: 'manga' }],
 			[local(1, 1_000), local(2, 1_000)],
 			[
 				{ bookId: id(1), savedAt: 1 },
@@ -81,6 +81,8 @@ describe('mergeSavedBooks', () => {
 		expect(merged.find((save) => save.bookId === id(1))?.name).toBe(
 			'Cloud.epub',
 		)
+		expect(merged.find((save) => save.bookId === id(1))?.genre).toBe('manga')
+		expect(merged.find((save) => save.bookId === id(2))?.genre).toBeUndefined()
 		expect(merged.some((save) => save.bookId === id(3))).toBe(false)
 	})
 
