@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { filterBooks, groupBooks, sortBooks } from '#lib/library/bookshelf'
-import type { BookSort } from '#lib/library/bookshelf'
+import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
 import type { SavedBook } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
@@ -44,7 +44,13 @@ interface BookActions {
 	openBook: (book: CloudBook) => void
 }
 
-export const BookCover = ({ book }: { book: CloudBook }) => {
+export const BookCover = ({
+	book,
+	title = book.name,
+}: {
+	book: CloudBook
+	title?: string
+}) => {
 	const [coverLoaded, setCoverLoaded] = useState(false)
 	return (
 		<>
@@ -69,7 +75,7 @@ export const BookCover = ({ book }: { book: CloudBook }) => {
 				</span>
 				<span className={styles.badge}>{book.format.toUpperCase()}</span>
 			</span>
-			<span className={styles.cardTitle}>{book.name}</span>
+			<span className={styles.cardTitle}>{title}</span>
 		</>
 	)
 }
@@ -357,6 +363,34 @@ const Carousel = ({
 		</div>
 	)
 }
+
+export const RelatedSeriesCarousel = ({
+	entries,
+	from,
+}: {
+	entries: RelatedSeriesEntry[]
+	from?: '/' | '/bookshelf' | '/history'
+}) => (
+	<Carousel
+		listLabel="同じ著者の別シリーズの一覧"
+		prevLabel="同じ著者の別シリーズを前へ"
+		nextLabel="同じ著者の別シリーズを次へ"
+		itemCount={entries.length}
+	>
+		{entries.map(({ series, book }) => (
+			<li key={series}>
+				<Link
+					className={styles.book}
+					to="/bookshelf/series"
+					search={{ name: series, from }}
+					aria-label={series}
+				>
+					<BookCover book={book} title={series} />
+				</Link>
+			</li>
+		))}
+	</Carousel>
+)
 
 const SeriesCarousel = ({
 	name,

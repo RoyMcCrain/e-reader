@@ -2,7 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 
-import { Bookshelf, BookshelfBook } from '#components/library/Bookshelf'
+import {
+	Bookshelf,
+	BookshelfBook,
+	RelatedSeriesCarousel,
+} from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import type { PendingBook } from '#components/providers/ReaderProvider'
@@ -448,23 +452,15 @@ const RelatedSeries = ({
 	authors: string[]
 	seriesFrom?: SeriesFrom
 }) => {
-	const names = ready ? selectRelatedSeries(books, seriesName, authors) : []
-	if (names.length === 0) return null
+	const entries = ready ? selectRelatedSeries(books, seriesName, authors) : []
+	if (entries.length === 0) return null
 	return (
 		<section
 			className={styles.related}
 			aria-labelledby="related-series-heading"
 		>
 			<h2 id="related-series-heading">同じ著者の別シリーズ</h2>
-			<ul>
-				{names.map((name) => (
-					<li key={name}>
-						<Link to="/bookshelf/series" search={{ name, from: seriesFrom }}>
-							{name}
-						</Link>
-					</li>
-				))}
-			</ul>
+			<RelatedSeriesCarousel entries={entries} from={seriesFrom} />
 		</section>
 	)
 }

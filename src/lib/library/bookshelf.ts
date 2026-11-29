@@ -161,27 +161,47 @@ export const seriesAuthors = (books: readonly CloudBook[]) => [
 	),
 ]
 
+export interface RelatedSeriesEntry {
+	series: string
+	book: CloudBook
+}
+
+const isRelatedVolume = (
+	book: CloudBook,
+	seriesName: string,
+	authors: Set<string>,
+) => {
+	const author = parseAuthorName(book.author)
+	return (
+		book.series !== undefined &&
+		book.series !== seriesName &&
+		author !== undefined &&
+		authors.has(author)
+	)
+}
+
 // Other named series that share any of the given authors, in natural order.
+// Each series is represented by its first matching volume in title order.
 export const selectRelatedSeries = (
 	books: readonly CloudBook[],
 	seriesName: string | undefined,
 	authors: readonly string[],
-) => {
+): RelatedSeriesEntry[] => {
 	if (seriesName === undefined || authors.length === 0) return []
 	const authorSet = new Set(authors)
-	const names = new Set<string>()
-	for (const book of books) {
-		const author = parseAuthorName(book.author)
+	const representatives = new Map<string, CloudBook>()
+	for (const book of sortBooks([...books], 'title')) {
+		const series = book.series
 		if (
-			book.series === undefined ||
-			book.series === seriesName ||
-			author === undefined ||
-			!authorSet.has(author)
+			series !== undefined &&
+			!representatives.has(series) &&
+			isRelatedVolume(book, seriesName, authorSet)
 		)
-			continue
-		names.add(book.series)
+			representatives.set(series, book)
 	}
-	return [...names].sort(compareSeries)
+	return [...representatives]
+		.map(([series, book]) => ({ series, book }))
+		.sort((left, right) => compareSeries(left.series, right.series))
 }
 
 export const groupBooks = (books: CloudBook[]) => {
