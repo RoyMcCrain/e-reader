@@ -14,22 +14,26 @@ import {
 	useReaderApp,
 } from '#components/providers/ReaderProvider'
 import { Reader } from '#components/reader/Reader'
+import { ReaderLoading } from '#components/reader/ReaderLoading'
 import { parseSeriesName } from '#lib/library/metadata'
 
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
 
+const readerOrigin = (pathname: string) =>
+	pathname === '/bookshelf' ||
+	pathname === '/bookshelf/series' ||
+	pathname === '/history'
+		? pathname
+		: undefined
+
 const AppShell = () => {
-	const { file, setFile, settings } = useReaderApp()
+	const { file, setFile, settings, pendingBook } = useReaderApp()
 	const navigate = useNavigate()
 	const { pathname, search } = useLocation()
 	const active = pathname !== '/config'
-	const from =
-		pathname === '/bookshelf' ||
-		pathname === '/bookshelf/series' ||
-		pathname === '/history'
-			? pathname
-			: undefined
+	const reading = Boolean(file || pendingBook)
+	const from = readerOrigin(pathname)
 	return (
 		<div className={shellStyles.shell}>
 			{file && (
@@ -69,8 +73,17 @@ const AppShell = () => {
 					/>
 				</div>
 			)}
-			{!file && active && <LastSessionResume onOpen={setFile} />}
-			<div hidden={Boolean(file && from)} className={shellStyles.shellBody}>
+			{pendingBook && !file && (
+				<div
+					className={shellStyles.readerShell}
+					inert={!active}
+					aria-hidden={!active}
+				>
+					<ReaderLoading book={pendingBook} onClose={pendingBook.cancel} />
+				</div>
+			)}
+			{!reading && active && <LastSessionResume onOpen={setFile} />}
+			<div hidden={Boolean(reading && from)} className={shellStyles.shellBody}>
 				<Outlet />
 			</div>
 		</div>

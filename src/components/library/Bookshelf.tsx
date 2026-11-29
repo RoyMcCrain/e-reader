@@ -293,7 +293,7 @@ const RecentBooks = ({
 	)
 }
 
-interface AllBooksProps extends SaveProps {
+interface AllBooksProps extends SaveProps, BookActions {
 	books: CloudBook[]
 	filtered: CloudBook[]
 	sort: BookSort
@@ -372,11 +372,14 @@ const Carousel = ({
 const SeriesCarousel = ({
 	name,
 	books,
+	busyId,
+	openBook,
 	...save
-}: SaveProps & {
-	name: string
-	books: CloudBook[]
-}) => (
+}: SaveProps &
+	BookActions & {
+		name: string
+		books: CloudBook[]
+	}) => (
 	<Carousel
 		listLabel={`${name}の本`}
 		prevLabel={`${name}を前へ`}
@@ -385,13 +388,20 @@ const SeriesCarousel = ({
 	>
 		{books.map((book) => (
 			<ShelfItem key={book.id} book={book} {...save}>
-				<SeriesBook book={book} />
+				<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
 			</ShelfItem>
 		))}
 	</Carousel>
 )
 
-const AllBooksContent = ({ books, filtered, sort, ...save }: AllBooksProps) => {
+const AllBooksContent = ({
+	books,
+	filtered,
+	sort,
+	busyId,
+	openBook,
+	...save
+}: AllBooksProps) => {
 	if (books.length === 0) return <p>本はありません。</p>
 	if (filtered.length === 0) return <p>条件に合う本はありません。</p>
 
@@ -406,7 +416,7 @@ const AllBooksContent = ({ books, filtered, sort, ...save }: AllBooksProps) => {
 			>
 				{sorted.map((book) => (
 					<ShelfItem key={book.id} book={book} {...save}>
-						<SeriesBook book={book} />
+						<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
 					</ShelfItem>
 				))}
 			</Carousel>
@@ -431,6 +441,8 @@ const AllBooksContent = ({ books, filtered, sort, ...save }: AllBooksProps) => {
 			<SeriesCarousel
 				name={group.series ?? 'シリーズ未設定'}
 				books={group.books}
+				busyId={busyId}
+				openBook={openBook}
 				{...save}
 			/>
 		</section>
@@ -586,7 +598,14 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 			{!loading && !listError && (
 				<>
 					<div className={styles.shelves}>
-						<AllBooks books={books} filtered={filtered} sort={sort} {...save} />
+						<AllBooks
+							books={books}
+							filtered={filtered}
+							sort={sort}
+							busyId={busyId}
+							openBook={openBook}
+							{...save}
+						/>
 						<RecentBooks
 							books={filtered}
 							busyId={busyId}

@@ -1,10 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
 
 import { Bookshelf, BookshelfBook } from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
 import { useReaderApp } from '#components/providers/ReaderProvider'
+import type { PendingBook } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
 	latestReadBook,
@@ -188,6 +189,7 @@ interface DownloadActions {
 	setBusyId: (id: string) => void
 	setDownloadError: (message: string) => void
 	setFile: (file: File) => void
+	setPendingBook?: Dispatch<SetStateAction<PendingBook | undefined>>
 }
 
 const downloadFailed =
@@ -208,22 +210,50 @@ const openSavedOrFail = async (
 	else actions.setDownloadError(downloadFailed)
 }
 
+// Only the bookshelf and series presentations show the pending reader.
+const pendingReaderFor = (
+	presentation: NonNullable<LibraryProps['presentation']>,
+	setPendingBook: DownloadActions['setPendingBook'],
+) =>
+	presentation === 'bookshelf' || presentation === 'series'
+		? setPendingBook
+		: undefined
+
+// Clears the pending reader only while it still belongs to this activation.
+const clearPendingBook = (actions: DownloadActions, cancel: () => void) =>
+	actions.setPendingBook?.((current) =>
+		current?.cancel === cancel ? undefined : current,
+	)
+
 const openCloudBook = async (
 	book: CloudBook,
 	actions: DownloadActions,
 	cancelPending: LibraryProps['cancelPending'],
 ) => {
 	const controller = new AbortController()
-	cancelPending.current = () => controller.abort()
+	const cancel = () => {
+		if (cancelPending.current !== cancel) return
+		cancelPending.current = null
+		controller.abort()
+		actions.setBusyId('')
+		clearPendingBook(actions, cancel)
+	}
+	// Claim synchronously so a second activation sees the claim before any await.
+	cancelPending.current = cancel
 	actions.setBusyId(book.id)
 	actions.setDownloadError('')
+	actions.setPendingBook?.({ name: book.name, cancel })
 	try {
 		await downloadBook(book, controller, actions.setFile)
 	} catch {
 		if (!controller.signal.aborted)
 			await openSavedOrFail(book, actions, controller.signal)
 	} finally {
-		if (!controller.signal.aborted) actions.setBusyId('')
+		if (cancelPending.current === cancel) cancelPending.current = null
+		if (!controller.signal.aborted) {
+			actions.setBusyId('')
+			clearPendingBook(actions, cancel)
+		}
 	}
 }
 
@@ -499,7 +529,7 @@ export const Library = ({
 	seriesTarget,
 	seriesFrom,
 }: LibraryProps) => {
-	const { setFile } = useReaderApp()
+	const { setFile, setPendingBook } = useReaderApp()
 	const [books, setBooks] = useState<CloudBook[]>([])
 	const [loading, setLoading] = useState(true)
 	const [listError, setListError] = useState<
@@ -525,9 +555,14 @@ export const Library = ({
 		}
 	}, [cancelPending])
 
-	const actions = { setBusyId, setDownloadError, setFile }
+	const actions: DownloadActions = {
+		setBusyId,
+		setDownloadError,
+		setFile,
+		setPendingBook: pendingReaderFor(presentation, setPendingBook),
+	}
 	const openBook = (book: CloudBook) => {
-		if (!busyId) void openCloudBook(book, actions, cancelPending)
+		if (!cancelPending.current) void openCloudBook(book, actions, cancelPending)
 	}
 
 	const retry = () => {

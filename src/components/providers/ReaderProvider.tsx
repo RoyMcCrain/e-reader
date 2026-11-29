@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
 
 import { flushPendingPositions } from '#lib/reader/positions'
 import {
@@ -10,9 +10,16 @@ import {
 	type ReaderSettings,
 } from '#lib/reader/preferences'
 
+export interface PendingBook {
+	name: string
+	cancel: () => void
+}
+
 interface ReaderApp {
 	file: File | undefined
 	setFile: (file: File | undefined) => void
+	pendingBook: PendingBook | undefined
+	setPendingBook: Dispatch<SetStateAction<PendingBook | undefined>>
 	settings: ReaderSettings
 	updateSettings: (patch: Partial<ReaderSettings>) => void
 	resetSettings: () => void
@@ -26,6 +33,7 @@ const ReaderContext = createContext<ReaderApp | undefined>(undefined)
 
 export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 	const [file, setFile] = useState<File | undefined>()
+	const [pendingBook, setPendingBook] = useState<PendingBook | undefined>()
 	const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS)
 	const [hydrated, setHydrated] = useState(false)
 
@@ -60,12 +68,14 @@ export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 		() => ({
 			file,
 			setFile,
+			pendingBook,
+			setPendingBook,
 			settings,
 			updateSettings: (patch) =>
 				setSettings((current) => normalizeSettings({ ...current, ...patch })),
 			resetSettings: () => setSettings(DEFAULT_SETTINGS),
 		}),
-		[file, settings],
+		[file, pendingBook, settings],
 	)
 	return (
 		<ReaderContext.Provider value={value}>{children}</ReaderContext.Provider>
