@@ -12,7 +12,8 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
-import type { SavedBook } from '#lib/library/read-later'
+import { parseReadLaterSeriesName } from '#lib/library/metadata'
+import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
@@ -33,6 +34,10 @@ export interface BookshelfSaveProps {
 	saveBusyId: string
 	onToggleSave: (book: CloudBook) => void
 	savedBooks: SavedBook[]
+	savedSeries: SavedSeries[]
+	seriesBusy: Set<string>
+	onToggleSeries: (series: string) => void
+	onRemoveSeries: (series: string) => void
 	onRemoveSave: (id: string) => void
 	onOpenSave: (save: SavedBook) => void
 }
@@ -105,6 +110,9 @@ interface SaveProps {
 	savedIds?: Set<string>
 	saveBusyId?: string
 	onToggleSave?: (book: CloudBook) => void
+	savedSeries?: SavedSeries[]
+	seriesBusy?: Set<string>
+	onToggleSeries?: (series: string) => void
 }
 
 const saveName = (book: CloudBook, saved: boolean) =>
@@ -112,7 +120,7 @@ const saveName = (book: CloudBook, saved: boolean) =>
 		? `${book.name}の保存済みを取り消す`
 		: `${book.name}を後で読むために保存`
 
-const SaveButton = ({
+export const SaveButton = ({
 	book,
 	saved,
 	busy,
@@ -133,6 +141,34 @@ const SaveButton = ({
 		aria-label={saveName(book, saved)}
 		disabled={busy}
 		onClick={() => onToggle(book)}
+	>
+		<Icon name="bookmark" />
+	</button>
+)
+
+export const SeriesSaveButton = ({
+	series,
+	saved,
+	busy,
+	onToggle,
+	className,
+}: {
+	series: string
+	saved: boolean
+	busy: boolean
+	onToggle: (series: string) => void
+	className?: string
+}) => (
+	<button
+		type="button"
+		className={`${saved ? `${styles.saveButton} ${styles.saveButtonSaved}` : styles.saveButton} ${className ?? ''}`}
+		aria-label={
+			saved
+				? `${series}シリーズの保存済みを取り消す`
+				: `${series}シリーズを後で読むために保存`
+		}
+		disabled={busy}
+		onClick={() => onToggle(series)}
 	>
 		<Icon name="bookmark" />
 	</button>
@@ -478,30 +514,49 @@ const AllBooksContent = ({
 		)
 	}
 
-	return groupBooks(filtered).map((group) => (
-		<section
-			className={styles.group}
-			data-series-shelf={group.series ?? ''}
-			key={group.series === undefined ? 'unassigned' : `series:${group.series}`}
-		>
-			<h3>
-				<Link
-					to="/bookshelf/series"
-					search={{ name: group.series, from: '/bookshelf' }}
-				>
-					{group.series ?? 'シリーズ未設定'}
-				</Link>{' '}
-				<small>{group.books.length} 冊</small>
-			</h3>
-			<SeriesCarousel
-				name={group.series ?? 'シリーズ未設定'}
-				books={group.books}
-				busyId={busyId}
-				openBook={openBook}
-				{...save}
-			/>
-		</section>
-	))
+	return groupBooks(filtered).map((group) => {
+		const saveSeries = parseReadLaterSeriesName(group.series)
+		return (
+			<section
+				className={styles.group}
+				data-series-shelf={group.series ?? ''}
+				key={
+					group.series === undefined ? 'unassigned' : `series:${group.series}`
+				}
+			>
+				<div className={styles.groupHeading}>
+					<h3 className={styles.groupTitle}>
+						<Link
+							to="/bookshelf/series"
+							search={{ name: group.series, from: '/bookshelf' }}
+						>
+							{group.series ?? 'シリーズ未設定'}
+						</Link>{' '}
+						<small>{group.books.length} 冊</small>
+					</h3>
+					{saveSeries !== undefined && save.onToggleSeries && (
+						<SeriesSaveButton
+							series={saveSeries}
+							saved={
+								save.savedSeries?.some(
+									(entry) => entry.series === saveSeries,
+								) ?? false
+							}
+							busy={save.seriesBusy?.has(saveSeries) ?? false}
+							onToggle={save.onToggleSeries}
+						/>
+					)}
+				</div>
+				<SeriesCarousel
+					name={group.series ?? 'シリーズ未設定'}
+					books={group.books}
+					busyId={busyId}
+					openBook={openBook}
+					{...save}
+				/>
+			</section>
+		)
+	})
 }
 
 const AllBooks = (props: AllBooksProps) => (
@@ -554,13 +609,22 @@ const toCloudBook = (save: SavedBook): CloudBook => ({
 
 const OfflineShelf = ({
 	savedBooks,
+	savedSeries,
 	busyId,
+	seriesBusy,
 	onOpenSave,
 	onRemoveSave,
+	onRemoveSeries,
 	query,
 }: Pick<
 	BookshelfContentProps,
-	'savedBooks' | 'busyId' | 'onOpenSave' | 'onRemoveSave'
+	| 'savedBooks'
+	| 'savedSeries'
+	| 'busyId'
+	| 'seriesBusy'
+	| 'onOpenSave'
+	| 'onRemoveSave'
+	| 'onRemoveSeries'
 > &
 	Pick<BookshelfContentProps, 'query'>) => {
 	const matchedIds = new Set(
@@ -569,11 +633,45 @@ const OfflineShelf = ({
 		),
 	)
 	const visibleSaves = savedBooks.filter((save) => matchedIds.has(save.bookId))
-	if (visibleSaves.length === 0) return null
+	const normalizedQuery = query.trim().toLocaleLowerCase('ja')
+	const visibleSeries = savedSeries.filter(
+		(entry) =>
+			!normalizedQuery ||
+			entry.series.toLocaleLowerCase('ja').includes(normalizedQuery) ||
+			entry.books.some((book) =>
+				book.name.toLocaleLowerCase('ja').includes(normalizedQuery),
+			),
+	)
+	if (visibleSaves.length === 0 && visibleSeries.length === 0) return null
 	return (
 		<section className={styles.section} aria-labelledby="offline-heading">
 			<h2 id="offline-heading">後で読む</h2>
 			<ul className={styles.grid}>
+				{visibleSeries.map((entry) => (
+					<li key={`series:${entry.series}`}>
+						<Link
+							className={styles.book}
+							to="/bookshelf/series"
+							search={{ name: entry.series, from: '/bookshelf' }}
+							aria-label={entry.series}
+						>
+							{entry.books[0] ? (
+								<BookCover book={entry.books[0]} title={entry.series} />
+							) : (
+								<span className={styles.cardTitle}>{entry.series}</span>
+							)}
+						</Link>
+						<button
+							type="button"
+							className={styles.removeButton}
+							aria-label={`${entry.series}シリーズを後で読むから削除`}
+							disabled={seriesBusy.size > 0}
+							onClick={() => onRemoveSeries(entry.series)}
+						>
+							削除
+						</button>
+					</li>
+				))}
 				{visibleSaves.map((save) => (
 					<li key={save.bookId}>
 						<button
@@ -620,14 +718,20 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 		filtered,
 		sort,
 		savedBooks,
+		savedSeries,
+		seriesBusy,
 		onOpenSave,
 		onRemoveSave,
+		onRemoveSeries,
 		query,
 	} = props
 	const save = {
 		savedIds: props.savedIds,
 		saveBusyId: props.saveBusyId,
 		onToggleSave: props.onToggleSave,
+		savedSeries: props.savedSeries,
+		seriesBusy: props.seriesBusy,
+		onToggleSeries: props.onToggleSeries,
 	}
 	return (
 		<>
@@ -636,12 +740,15 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 				listError={listError}
 				retry={retry}
 			/>
-			{!loading && savedBooks.length > 0 && (
+			{!loading && (savedBooks.length > 0 || savedSeries.length > 0) && (
 				<OfflineShelf
 					savedBooks={savedBooks}
+					savedSeries={savedSeries}
+					seriesBusy={seriesBusy}
 					busyId={busyId}
 					onOpenSave={onOpenSave}
 					onRemoveSave={onRemoveSave}
+					onRemoveSeries={onRemoveSeries}
 					query={query}
 				/>
 			)}

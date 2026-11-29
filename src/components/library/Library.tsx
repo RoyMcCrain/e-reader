@@ -6,6 +6,8 @@ import {
 	Bookshelf,
 	BookshelfBook,
 	RelatedSeriesCarousel,
+	SaveButton,
+	SeriesSaveButton,
 } from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
 import { useReaderApp } from '#components/providers/ReaderProvider'
@@ -17,18 +19,23 @@ import {
 	seriesAuthors,
 	sortBooks,
 } from '#lib/library/bookshelf'
-import { validBookMetadata } from '#lib/library/metadata'
+import {
+	parseReadLaterSeriesName,
+	validBookMetadata,
+} from '#lib/library/metadata'
 import {
 	loadOfflineFile,
 	removeOfflineBook,
 	saveOfflineBook,
 } from '#lib/library/offline-books'
 import {
-	fetchMergedSaves,
+	fetchMergedReadLater,
 	removeReadLater,
+	removeReadLaterSeries,
 	saveReadLater,
+	saveReadLaterSeries,
 } from '#lib/library/read-later'
-import type { SavedBook } from '#lib/library/read-later'
+import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -267,21 +274,29 @@ const useOfflineSaves = (
 	setDownloadError: (message: string) => void,
 ) => {
 	const [savedBooks, setSavedBooks] = useState<SavedBook[]>([])
+	const [savedSeries, setSavedSeries] = useState<SavedSeries[]>([])
+	const [seriesBusy, setSeriesBusy] = useState<Set<string>>(new Set())
 	const [saveBusyId, setSaveBusyId] = useState('')
 	const inFlight = useRef(new Set<string>())
 	const reloadId = useRef(0)
+	const latestReload = useRef(Promise.resolve())
 	const reloadSaves = useCallback(() => {
 		reloadId.current += 1
 		const current = reloadId.current
-		void fetchMergedSaves(books).then(
+		const reload: Promise<void> = fetchMergedReadLater(books).then(
 			(saves) => {
-				if (reloadId.current === current) setSavedBooks(saves)
+				// A newer reload owns state; wait so series locks follow the latest state.
+				if (reloadId.current !== current) return latestReload.current
+				setSavedBooks(saves.books)
+				setSavedSeries(saves.series)
 			},
 			() => {},
 		)
+		latestReload.current = reload
+		return reload
 	}, [books])
 	useEffect(() => {
-		reloadSaves()
+		void reloadSaves()
 	}, [reloadSaves])
 	const settle = async (bookId: string, action: () => Promise<void>) => {
 		if (inFlight.current.has(bookId)) return
@@ -295,7 +310,7 @@ const useOfflineSaves = (
 		} finally {
 			inFlight.current.delete(bookId)
 			setSaveBusyId((current) => (current === bookId ? '' : current))
-			reloadSaves()
+			void reloadSaves()
 		}
 	}
 	// Server sync is best-effort: offline removes only this device; online
@@ -320,14 +335,70 @@ const useOfflineSaves = (
 				await downloadBookFile(book, new AbortController().signal),
 			)
 		})
-	const toggleSave = (book: CloudBook) => {
-		if (savedBooks.some((save) => save.bookId === book.id)) {
-			removeSave(book.id)
-		} else {
-			saveBook(book)
+	const settleSeries = async (
+		series: string,
+		action: () => Promise<void>,
+		failure: string,
+	) => {
+		const key = `series:${series}`
+		if (inFlight.current.has(key)) return
+		inFlight.current.add(key)
+		setSeriesBusy((current) => new Set(current).add(series))
+		setDownloadError('')
+		try {
+			await action()
+		} catch {
+			setDownloadError(failure)
+		} finally {
+			// Keep the toggle locked until its saved/unsaved state is reloaded.
+			await reloadSaves()
+			inFlight.current.delete(key)
+			setSeriesBusy((current) => {
+				const next = new Set(current)
+				next.delete(series)
+				return next
+			})
 		}
 	}
-	return { savedBooks, saveBusyId, toggleSave, removeSave }
+	const seriesSaveFailed =
+		'シリーズを後で読むに保存できませんでした。通信状況を確認して、もう一度お試しください。'
+	const seriesRemoveFailed =
+		'シリーズを後で読むから削除できませんでした。通信状況を確認して、もう一度お試しください。'
+	const toggleSeries = (name: string) => {
+		const series = parseReadLaterSeriesName(name)
+		if (series === undefined) return
+		const saved = savedSeries.some((entry) => entry.series === series)
+		void settleSeries(
+			series,
+			saved
+				? () => removeReadLaterSeries(series)
+				: () => saveReadLaterSeries(series),
+			saved ? seriesRemoveFailed : seriesSaveFailed,
+		)
+	}
+	const removeSeries = (name: string) => {
+		const series = parseReadLaterSeriesName(name)
+		if (series === undefined) return
+		void settleSeries(
+			series,
+			() => removeReadLaterSeries(series),
+			seriesRemoveFailed,
+		)
+	}
+	const toggleSave = (book: CloudBook) => {
+		if (savedBooks.some((save) => save.bookId === book.id)) removeSave(book.id)
+		else saveBook(book)
+	}
+	return {
+		savedBooks,
+		savedSeries,
+		seriesBusy,
+		saveBusyId,
+		toggleSave,
+		removeSave,
+		toggleSeries,
+		removeSeries,
+	}
 }
 
 interface SeriesDetailsProps {
@@ -340,6 +411,12 @@ interface SeriesDetailsProps {
 	busyId: string
 	openBook: (book: CloudBook) => void
 	downloadError: string
+	savedSeries: SavedSeries[]
+	seriesBusy: Set<string>
+	toggleSeries: (series: string) => void
+	savedIds: Set<string>
+	saveBusyId: string
+	toggleBookSave: (book: CloudBook) => void
 }
 
 const SeriesBookList = ({
@@ -350,6 +427,9 @@ const SeriesBookList = ({
 	busyId,
 	openBook,
 	latest,
+	savedIds,
+	saveBusyId,
+	toggleBookSave,
 }: SeriesDetailsProps & { latest?: ReturnType<typeof latestReadBook> }) => {
 	const title = seriesName ?? 'シリーズ未設定'
 	if (loading || listError) return null
@@ -362,7 +442,15 @@ const SeriesBookList = ({
 					className={book.id === latest?.book.id ? styles.latest : undefined}
 					aria-current={book.id === latest?.book.id ? 'true' : undefined}
 				>
-					<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
+					<div className={styles.seriesBook}>
+						<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
+						<SaveButton
+							book={book}
+							saved={savedIds.has(book.id)}
+							busy={saveBusyId === book.id}
+							onToggle={toggleBookSave}
+						/>
+					</div>
 				</li>
 			))}
 		</ul>
@@ -465,6 +553,33 @@ const RelatedSeries = ({
 	)
 }
 
+const SeriesHeading = ({
+	title,
+	seriesName,
+	savedSeries,
+	seriesBusy,
+	toggleSeries,
+}: Pick<
+	SeriesDetailsProps,
+	'seriesName' | 'savedSeries' | 'seriesBusy' | 'toggleSeries'
+> & { title: string }) => {
+	const series = parseReadLaterSeriesName(seriesName)
+	return (
+		<div className={styles.seriesHeading}>
+			<h1>{title}</h1>
+			{series !== undefined && (
+				<SeriesSaveButton
+					series={series}
+					className={styles.seriesSaveButton}
+					saved={savedSeries.some((entry) => entry.series === series)}
+					busy={seriesBusy.has(series)}
+					onToggle={toggleSeries}
+				/>
+			)}
+		</div>
+	)
+}
+
 const SeriesDetails = (props: SeriesDetailsProps) => {
 	const {
 		books,
@@ -486,7 +601,13 @@ const SeriesDetails = (props: SeriesDetailsProps) => {
 	return (
 		<main className={`${styles.library} ${styles.series}`}>
 			<SeriesBackLink from={seriesFrom} name={seriesName} />
-			<h1>{title}</h1>
+			<SeriesHeading
+				title={title}
+				seriesName={seriesName}
+				savedSeries={props.savedSeries}
+				seriesBusy={props.seriesBusy}
+				toggleSeries={props.toggleSeries}
+			/>
 			{authors && <p>著者: {authors}</p>}
 			{ready && <p>{selected.length} 冊</p>}
 			<SeriesProgress
@@ -534,10 +655,16 @@ export const Library = ({
 	const [busyId, setBusyId] = useState('')
 	const [downloadError, setDownloadError] = useState('')
 	const listController = useRef<AbortController | null>(null)
-	const { savedBooks, saveBusyId, toggleSave, removeSave } = useOfflineSaves(
-		books,
-		setDownloadError,
-	)
+	const {
+		savedBooks,
+		savedSeries,
+		seriesBusy,
+		saveBusyId,
+		toggleSave,
+		removeSave,
+		toggleSeries,
+		removeSeries,
+	} = useOfflineSaves(books, setDownloadError)
 	const savedIds = new Set(savedBooks.map((save) => save.bookId))
 
 	useEffect(() => {
@@ -580,6 +707,10 @@ export const Library = ({
 				downloadError={downloadError}
 				seriesTarget={seriesTarget}
 				savedIds={savedIds}
+				savedSeries={savedSeries}
+				seriesBusy={seriesBusy}
+				onToggleSeries={toggleSeries}
+				onRemoveSeries={removeSeries}
 				saveBusyId={saveBusyId}
 				onToggleSave={toggleSave}
 				savedBooks={savedBooks}
@@ -620,6 +751,12 @@ export const Library = ({
 				busyId={busyId}
 				openBook={openBook}
 				downloadError={downloadError}
+				savedSeries={savedSeries}
+				seriesBusy={seriesBusy}
+				toggleSeries={toggleSeries}
+				savedIds={savedIds}
+				saveBusyId={saveBusyId}
+				toggleBookSave={toggleSave}
 			/>
 		)
 	return (

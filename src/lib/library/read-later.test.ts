@@ -3,11 +3,16 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 
 import { saveOfflineBook, removeOfflineBook } from './offline-books'
 import {
+	fetchMergedReadLater,
 	fetchMergedSaves,
 	listReadLater,
+	listReadLaterState,
 	mergeSavedBooks,
+	mergeSavedSeries,
 	removeReadLater,
+	removeReadLaterSeries,
 	saveReadLater,
+	saveReadLaterSeries,
 } from './read-later'
 import type { CloudBook } from './types'
 
@@ -17,6 +22,10 @@ const book = (index: number, name = `B${index}.epub`): CloudBook => ({
 	name,
 	format: 'epub',
 	size: 10,
+})
+const seriesBook = (index: number, series: string): CloudBook => ({
+	...book(index),
+	series,
 })
 const local = (index: number, savedAt: number, name = `L${index}.epub`) => ({
 	bookId: id(index),
@@ -91,6 +100,93 @@ describe('mergeSavedBooks', () => {
 	})
 })
 
+describe('mergeSavedSeries', () => {
+	test('attaches current books, drops series without books, and sorts newest first', () => {
+		const books = [
+			seriesBook(1, 'Saga'),
+			seriesBook(2, 'Saga'),
+			seriesBook(3, 'Other'),
+		]
+
+		const merged = mergeSavedSeries(books, [
+			{ series: 'Saga', savedAt: 5 },
+			{ series: 'Gone', savedAt: 9 },
+			{ series: 'Other', savedAt: 7 },
+		])
+
+		expect(merged).toEqual([
+			{ series: 'Other', savedAt: 7_000, books: [books[2]] },
+			{ series: 'Saga', savedAt: 5_000, books: [books[0], books[1]] },
+		])
+	})
+
+	test('orders equal savedAt values by natural series order', () => {
+		const merged = mergeSavedSeries(
+			[seriesBook(1, 'Saga 10'), seriesBook(2, 'Saga 2')],
+			[
+				{ series: 'Saga 10', savedAt: 4 },
+				{ series: 'Saga 2', savedAt: 4 },
+			],
+		)
+
+		expect(merged.map((item) => item.series)).toEqual(['Saga 2', 'Saga 10'])
+	})
+
+	test('matches series names exactly', () => {
+		const merged = mergeSavedSeries(
+			[seriesBook(1, 'Saga ')],
+			[{ series: 'Saga', savedAt: 1 }],
+		)
+
+		expect(merged).toEqual([])
+	})
+})
+
+describe('listReadLaterState', () => {
+	test('parses book and series saves and skips malformed series rows', async () => {
+		globalThis.fetch = (async () =>
+			jsonResponse(200, {
+				saves: [{ bookId: id(1), savedAt: 10 }],
+				seriesSaves: [
+					{ series: 'Saga/Part 1', savedAt: 20 },
+					{ series: '', savedAt: 20 },
+					{ series: '..', savedAt: 20 },
+					{ series: 'bad\u0001', savedAt: 20 },
+					{ series: 'x'.repeat(241), savedAt: 20 },
+					{ series: 'Ok', savedAt: 0 },
+					'not a row',
+				],
+			})) as typeof fetch
+
+		expect(await listReadLaterState()).toEqual({
+			books: [{ bookId: id(1), savedAt: 10 }],
+			series: [{ series: 'Saga/Part 1', savedAt: 20 }],
+		})
+	})
+
+	test('treats a missing seriesSaves list from an older server as empty', async () => {
+		globalThis.fetch = (async () =>
+			jsonResponse(200, {
+				saves: [{ bookId: id(1), savedAt: 10 }],
+			})) as typeof fetch
+
+		expect(await listReadLaterState()).toEqual({
+			books: [{ bookId: id(1), savedAt: 10 }],
+			series: [],
+		})
+	})
+
+	test('returns undefined for a non-ok response or a malformed body', async () => {
+		globalThis.fetch = (async () =>
+			jsonResponse(503, { error: 'x' })) as typeof fetch
+		expect(await listReadLaterState()).toBeUndefined()
+
+		globalThis.fetch = (async () =>
+			jsonResponse(200, { seriesSaves: [] })) as typeof fetch
+		expect(await listReadLaterState()).toBeUndefined()
+	})
+})
+
 describe('listReadLater', () => {
 	test('returns parsed server entries and skips malformed rows', async () => {
 		globalThis.fetch = (async () =>
@@ -142,6 +238,29 @@ describe('saveReadLater and removeReadLater', () => {
 	})
 })
 
+describe('saveReadLaterSeries and removeReadLaterSeries', () => {
+	test('send PUT and DELETE to the encoded series route and throw on a non-ok response', async () => {
+		const series = 'Saga/Part 1 猫'
+		const calls: { url: string; method?: string }[] = []
+		globalThis.fetch = (async (
+			input: RequestInfo | URL,
+			init?: RequestInit,
+		) => {
+			const url = input instanceof Request ? input.url : input.toString()
+			calls.push({ url, method: init?.method })
+			return new Response(null, { status: calls.length === 2 ? 500 : 200 })
+		}) as typeof fetch
+
+		await saveReadLaterSeries(series)
+		await expect(removeReadLaterSeries(series)).rejects.toThrow('HTTP 500')
+		const encoded = `/api/read-later-series/${encodeURIComponent(series)}`
+		expect(calls).toEqual([
+			{ url: encoded, method: 'PUT' },
+			{ url: encoded, method: 'DELETE' },
+		])
+	})
+})
+
 describe('fetchMergedSaves', () => {
 	test('combines device saves with server entries when the server answers', async () => {
 		await saveOfflineBook(book(1), new Blob(['x']))
@@ -170,5 +289,34 @@ describe('fetchMergedSaves', () => {
 			name: 'B1.epub',
 			local: true,
 		})
+	})
+})
+
+describe('fetchMergedReadLater', () => {
+	test('returns book saves and series with current books when the server answers', async () => {
+		const saga = seriesBook(1, 'Saga')
+		globalThis.fetch = (async () =>
+			jsonResponse(200, {
+				saves: [],
+				seriesSaves: [{ series: 'Saga', savedAt: 3 }],
+			})) as typeof fetch
+
+		const merged = await fetchMergedReadLater([saga])
+
+		expect(merged.books).toEqual([])
+		expect(merged.series).toEqual([
+			{ series: 'Saga', savedAt: 3_000, books: [saga] },
+		])
+	})
+
+	test('falls back to local books and no series when the server fails', async () => {
+		await saveOfflineBook(book(1), new Blob(['x']))
+		globalThis.fetch = (async () => jsonResponse(503, {})) as typeof fetch
+
+		const merged = await fetchMergedReadLater([seriesBook(1, 'Saga')])
+
+		expect(merged.books).toHaveLength(1)
+		expect(merged.books[0]).toMatchObject({ bookId: id(1), local: true })
+		expect(merged.series).toEqual([])
 	})
 })

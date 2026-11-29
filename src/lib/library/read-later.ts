@@ -1,3 +1,4 @@
+import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { listOfflineSaves } from '#lib/library/offline-books'
 import type { OfflineSave } from '#lib/library/offline-books'
 import type { CloudBook } from '#lib/library/types'
@@ -7,6 +8,16 @@ export interface ReadLaterEntry {
 	savedAt: number
 }
 
+export interface ReadLaterSeriesEntry {
+	series: string
+	savedAt: number
+}
+
+export interface ReadLaterState {
+	books: ReadLaterEntry[]
+	series: ReadLaterSeriesEntry[]
+}
+
 export interface SavedBook {
 	bookId: string
 	name: string
@@ -14,6 +25,17 @@ export interface SavedBook {
 	size: number
 	savedAt: number
 	local: boolean
+}
+
+export interface SavedSeries {
+	series: string
+	savedAt: number
+	books: CloudBook[]
+}
+
+export interface MergedReadLater {
+	books: SavedBook[]
+	series: SavedSeries[]
 }
 
 type LocalSave = Pick<
@@ -27,26 +49,43 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const validId = (value: unknown): value is string =>
 	typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)
 
+const validSavedAt = (value: unknown): value is number =>
+	Number.isSafeInteger(value) && (value as number) > 0
+
 const parseEntry = (item: unknown): ReadLaterEntry | undefined => {
 	if (!isRecord(item)) return undefined
 	const { bookId, savedAt } = item
-	if (!validId(bookId)) return undefined
-	if (!Number.isSafeInteger(savedAt) || (savedAt as number) <= 0)
-		return undefined
+	if (!validId(bookId) || !validSavedAt(savedAt)) return undefined
 	return { bookId, savedAt: savedAt as number }
 }
 
+const parseSeriesEntry = (item: unknown): ReadLaterSeriesEntry | undefined => {
+	if (!isRecord(item)) return undefined
+	const { series, savedAt } = item
+	const name = parseReadLaterSeriesName(series)
+	if (name === undefined || !validSavedAt(savedAt)) return undefined
+	return { series: name, savedAt: savedAt as number }
+}
+
 // Server rows are Unix seconds; invalid rows are skipped like parseRecency does.
-const parseEntries = (data: unknown): ReadLaterEntry[] | undefined => {
+const parseRows = <T>(
+	rows: unknown[],
+	parse: (item: unknown) => T | undefined,
+): T[] => rows.map(parse).filter((entry): entry is T => entry !== undefined)
+
+// Older servers omit seriesSaves, which reads as no series saves.
+const parseState = (data: unknown): ReadLaterState | undefined => {
 	if (!isRecord(data) || !Array.isArray(data.saves)) return undefined
-	return (data.saves as unknown[])
-		.map(parseEntry)
-		.filter((entry): entry is ReadLaterEntry => entry !== undefined)
+	const seriesRows = Array.isArray(data.seriesSaves) ? data.seriesSaves : []
+	return {
+		books: parseRows(data.saves as unknown[], parseEntry),
+		series: parseRows(seriesRows, parseSeriesEntry),
+	}
 }
 
 // Best-effort: any failure yields undefined so the caller falls back to local saves.
-export const listReadLater = async (): Promise<
-	ReadLaterEntry[] | undefined
+export const listReadLaterState = async (): Promise<
+	ReadLaterState | undefined
 > => {
 	try {
 		const response = await fetch('/api/read-later', {
@@ -56,14 +95,17 @@ export const listReadLater = async (): Promise<
 			await response.body?.cancel()
 			return undefined
 		}
-		return parseEntries(await response.json())
+		return parseState(await response.json())
 	} catch {
 		return undefined
 	}
 }
 
-const writeReadLater = async (bookId: string, method: 'PUT' | 'DELETE') => {
-	const response = await fetch(`/api/read-later/${bookId}`, {
+export const listReadLater = async (): Promise<ReadLaterEntry[] | undefined> =>
+	(await listReadLaterState())?.books
+
+const writeAt = async (path: string, method: 'PUT' | 'DELETE') => {
+	const response = await fetch(path, {
 		method,
 		credentials: 'same-origin',
 	})
@@ -73,11 +115,23 @@ const writeReadLater = async (bookId: string, method: 'PUT' | 'DELETE') => {
 	}
 }
 
+const writeReadLater = (bookId: string, method: 'PUT' | 'DELETE') =>
+	writeAt(`/api/read-later/${bookId}`, method)
+
+const writeReadLaterSeries = (series: string, method: 'PUT' | 'DELETE') =>
+	writeAt(`/api/read-later-series/${encodeURIComponent(series)}`, method)
+
 export const saveReadLater = (bookId: string): Promise<void> =>
 	writeReadLater(bookId, 'PUT')
 
 export const removeReadLater = (bookId: string): Promise<void> =>
 	writeReadLater(bookId, 'DELETE')
+
+export const saveReadLaterSeries = (series: string): Promise<void> =>
+	writeReadLaterSeries(series, 'PUT')
+
+export const removeReadLaterSeries = (series: string): Promise<void> =>
+	writeReadLaterSeries(series, 'DELETE')
 
 const metadataOf = (
 	bookId: string,
@@ -124,6 +178,44 @@ export const mergeSavedBooks = (
 	)
 }
 
+// Same order as the bookshelf's series sort: numeric-aware Japanese collation.
+const seriesOrder = new Intl.Collator('ja', {
+	numeric: true,
+	sensitivity: 'base',
+})
+
+// Series saves attach the current books with the exact series name. Saves whose
+// series has no current book are dropped. savedAt is milliseconds.
+export const mergeSavedSeries = (
+	books: CloudBook[],
+	remote: ReadLaterSeriesEntry[],
+): SavedSeries[] => {
+	const booksBySeries = new Map<string, CloudBook[]>()
+	for (const book of books) {
+		if (book.series === undefined) continue
+		const current = booksBySeries.get(book.series)
+		if (current) current.push(book)
+		else booksBySeries.set(book.series, [book])
+	}
+	return remote
+		.flatMap((entry) => {
+			const current = booksBySeries.get(entry.series)
+			if (!current) return []
+			return [
+				{
+					series: entry.series,
+					savedAt: entry.savedAt * 1000,
+					books: current,
+				},
+			]
+		})
+		.sort(
+			(left, right) =>
+				right.savedAt - left.savedAt ||
+				seriesOrder.compare(left.series, right.series),
+		)
+}
+
 // A failed local read or server read degrades to the other source instead of failing.
 export const fetchMergedSaves = async (
 	books: CloudBook[],
@@ -133,4 +225,18 @@ export const fetchMergedSaves = async (
 		listReadLater(),
 	])
 	return mergeSavedBooks(books, local, remote)
+}
+
+// Server failure yields local books and no series, matching fetchMergedSaves.
+export const fetchMergedReadLater = async (
+	books: CloudBook[],
+): Promise<MergedReadLater> => {
+	const [local, state] = await Promise.all([
+		listOfflineSaves().catch((): LocalSave[] => []),
+		listReadLaterState(),
+	])
+	return {
+		books: mergeSavedBooks(books, local, state?.books),
+		series: mergeSavedSeries(books, state?.series ?? []),
+	}
 }
