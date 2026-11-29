@@ -592,6 +592,22 @@ test('same-author series section lists related series after volumes at phone wid
 	const listBox = await list.boundingBox()
 	const relatedBox = await related.boundingBox()
 	expect(listBox!.y + listBox!.height).toBeLessThanOrEqual(relatedBox!.y)
+	const carousel = related.getByRole('list', {
+		name: '同じ著者の別シリーズの一覧',
+	})
+	await expect(carousel).toBeVisible()
+	expect(
+		await carousel.evaluate((track) => track.scrollWidth > track.clientWidth),
+	).toBe(true)
+	await expect(
+		related.getByRole('button', { name: '同じ著者の別シリーズを前へ' }),
+	).toBeVisible()
+	await expect(
+		related.getByRole('button', { name: '同じ著者の別シリーズを次へ' }),
+	).toBeVisible()
+	await expect(
+		related.locator(`img[src="/api/books/${'4'.repeat(64)}/cover"]`),
+	).toHaveCount(1)
 	const links = related.getByRole('link')
 	await expect(links).toHaveCount(2)
 	await expect(

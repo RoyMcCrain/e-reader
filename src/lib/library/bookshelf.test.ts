@@ -263,9 +263,20 @@ describe('same-author series', () => {
 		]
 		const authors = seriesAuthors(shelf.slice(0, 2))
 		expect(selectRelatedSeries(shelf, 'Current', authors)).toEqual([
-			'Alpha 2',
-			'Alpha 10',
+			{ series: 'Alpha 2', book: shelf[4] },
+			{ series: 'Alpha 10', book: shelf[2] },
 		])
+	})
+
+	test('represents each related series with its first matching volume in title order', () => {
+		const shelf = [
+			volume('9', 'Zeta', '星野 文'),
+			volume('2', 'Zeta', '星野 文'),
+			volume('1', 'Zeta', '別の著者'),
+		]
+		const [entry] = selectRelatedSeries(shelf, 'Current', ['星野 文'])
+		expect(entry?.series).toBe('Zeta')
+		expect(entry?.book.id).toBe('2')
 	})
 
 	test('ignores unassigned volumes, the current series and nonmatching authors', () => {
