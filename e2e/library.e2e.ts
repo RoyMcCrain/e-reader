@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { BlobWriter, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js'
 
 const bookId = 'a'.repeat(64)
@@ -13,10 +14,13 @@ const makeZip = async (names: string[]) => {
 	return Buffer.from(await (await writer.close()).arrayBuffer())
 }
 
+// The first download waits on `hold` when given; later downloads are served at once.
 const routeLibrary = async (
-	page: import('@playwright/test').Page,
+	page: Page,
 	archive: Buffer,
+	hold?: Promise<void>,
 ) => {
+	const requests = { book: 0 }
 	await page.route('**/api/books**', async (route) => {
 		const url = new URL(route.request().url())
 		if (url.pathname === '/api/books') {
@@ -34,6 +38,14 @@ const routeLibrary = async (
 					],
 				}),
 			})
+		} else if (url.pathname === `/api/books/${bookId}`) {
+			requests.book += 1
+			if (hold && requests.book === 1) await hold
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/zip',
+				body: archive,
+			})
 		} else {
 			await route.fulfill({
 				status: 200,
@@ -42,21 +54,38 @@ const routeLibrary = async (
 			})
 		}
 	})
+	return requests
 }
 
-test('opens an unassigned private ZIP from its own shelf and keeps settings', async ({
+const deferred = () => {
+	let release = () => {}
+	const promise = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	return { promise, release }
+}
+
+test('opens an unassigned private ZIP from its own cover and keeps settings', async ({
 	page,
 }) => {
 	const archive = await makeZip(['page.png'])
-	await routeLibrary(page, archive)
+	const gate = deferred()
+	await routeLibrary(page, archive, gate.promise)
 	await page.goto('/bookshelf')
 	await page.waitForLoadState('networkidle')
-	await page.getByRole('link', { name: /sample-fixture\.zip/ }).click()
+	const cover = page.getByRole('button', {
+		name: 'sample-fixture.zip、ZIP',
+		exact: true,
+	})
+	await cover.click()
+	const reader = page.getByRole('region', { name: '読書画面' })
+	await expect(reader).toBeVisible()
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'シリーズ未設定' }),
+		reader.getByRole('region', { name: 'sample-fixture' }),
 	).toBeVisible()
-	const seriesUrl = page.url()
-	await page.getByRole('button', { name: /sample-fixture\.zip/ }).click()
+	await expect(reader.getByText('本をダウンロードしています…')).toBeVisible()
+	await expect(page).toHaveURL(/\/bookshelf$/)
+	gate.release()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
 	await page.getByRole('button', { name: '設定' }).click()
 	await expect(
@@ -65,8 +94,34 @@ test('opens an unassigned private ZIP from its own shelf and keeps settings', as
 	await page.getByRole('button', { name: '読書に戻る' }).click()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
 	await page.getByRole('button', { name: '本を閉じる' }).click()
-	await expect(page).toHaveURL(seriesUrl)
-	await expect(
-		page.getByRole('button', { name: /sample-fixture\.zip/ }),
-	).toBeVisible()
+	await expect(page).toHaveURL(/\/bookshelf$/)
+	await expect(cover).toBeVisible()
+})
+
+test('closing a pending book aborts its download and a new open still works', async ({
+	page,
+}) => {
+	const archive = await makeZip(['page.png'])
+	const gate = deferred()
+	const requests = await routeLibrary(page, archive, gate.promise)
+	await page.goto('/bookshelf')
+	await page.waitForLoadState('networkidle')
+	const cover = page.getByRole('button', {
+		name: 'sample-fixture.zip、ZIP',
+		exact: true,
+	})
+	await cover.click()
+	const reader = page.getByRole('region', { name: '読書画面' })
+	await expect(reader).toBeVisible()
+	const aborted = page.waitForEvent(
+		'requestfailed',
+		(request) => new URL(request.url()).pathname === `/api/books/${bookId}`,
+	)
+	await reader.getByRole('button', { name: '本を閉じる' }).click()
+	await expect(reader).toHaveCount(0)
+	await aborted
+	await cover.click()
+	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+	expect(requests.book).toBe(2)
+	gate.release()
 })
