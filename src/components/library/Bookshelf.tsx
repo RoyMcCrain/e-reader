@@ -4,7 +4,13 @@ import type { ReactNode } from 'react'
 
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
-import { filterBooks, groupBooks, sortBooks } from '#lib/library/bookshelf'
+import {
+	filterBooks,
+	formatUploadDay,
+	groupBooks,
+	groupBooksByUploadDate,
+	sortBooks,
+} from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
 import type { SavedBook } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
@@ -427,6 +433,37 @@ const AllBooksContent = ({
 }: AllBooksProps) => {
 	if (books.length === 0) return <p>本はありません。</p>
 	if (filtered.length === 0) return <p>条件に合う本はありません。</p>
+
+	if (sort === 'newest') {
+		return groupBooksByUploadDate(filtered).map((group) => {
+			const label =
+				group.date === undefined
+					? 'アップロード日未登録'
+					: formatUploadDay(group.date)
+			return (
+				<section
+					className={styles.group}
+					data-upload-date={group.date ?? ''}
+					key={group.date ?? 'unassigned'}
+				>
+					<h3>
+						{label} <small>{group.books.length} 冊</small>
+					</h3>
+					<ul className={styles.grid} aria-label={`${label}の本`}>
+						{group.books.map((book) => (
+							<ShelfItem key={book.id} book={book} {...save}>
+								<BookshelfBook
+									book={book}
+									busyId={busyId}
+									openBook={openBook}
+								/>
+							</ShelfItem>
+						))}
+					</ul>
+				</section>
+			)
+		})
+	}
 
 	if (sort !== 'series') {
 		const sorted = sortBooks(filtered, sort)

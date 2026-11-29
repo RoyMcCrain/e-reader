@@ -215,3 +215,40 @@ export const groupBooks = (books: CloudBook[]) => {
 		books: groupBooks,
 	}))
 }
+
+export interface UploadDateGroup {
+	date: string | undefined
+	books: CloudBook[]
+}
+
+const uploadDayOf = (book: CloudBook): string | undefined => {
+	const uploadedAt = book.uploadedAt
+	if (uploadedAt === undefined) return undefined
+	if (!/^\d{4}-\d{2}-\d{2}/.test(uploadedAt)) return undefined
+	const day = uploadedAt.slice(0, 10)
+	return Number.isFinite(Date.parse(uploadedAt)) ? day : undefined
+}
+
+// 'YYYY-MM-DD' -> 'YYYY年M月D日' without Date, so group headings never shift with timezones.
+export const formatUploadDay = (day: string) => {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+	if (!match) return day
+	return `${match[1]}年${Number(match[2])}月${Number(match[3])}日`
+}
+
+// Newest upload day first; books without a valid upload day stay last.
+export const groupBooksByUploadDate = (
+	books: CloudBook[],
+): UploadDateGroup[] => {
+	const groups = new Map<string | undefined, CloudBook[]>()
+	for (const book of sortBooks(books, 'newest')) {
+		const day = uploadDayOf(book)
+		const group = groups.get(day)
+		if (group) group.push(book)
+		else groups.set(day, [book])
+	}
+	return [...groups].map(([date, groupBooks]) => ({
+		date,
+		books: groupBooks,
+	}))
+}

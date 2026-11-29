@@ -3,7 +3,9 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
 	filterBooks,
 	formatReadAt,
+	formatUploadDay,
 	groupBooks,
+	groupBooksByUploadDate,
 	latestReadBook,
 	selectHistoryEntries,
 	selectRelatedSeries,
@@ -221,6 +223,50 @@ describe('bookshelf helpers', () => {
 		expect(formatReadAt(-1)).toBe('')
 		expect(formatReadAt(Number.NaN)).toBe('')
 		expect(formatReadAt(Number.MAX_SAFE_INTEGER)).toBe('')
+	})
+
+	test('groups newest uploads by day with unknown days last without mutation', () => {
+		const dated: CloudBook[] = [
+			{
+				id: 'x',
+				name: '朝.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-02-01T09:00:00Z',
+			},
+			{
+				id: 'y',
+				name: '夜.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-02-01T21:00:00Z',
+			},
+			{
+				id: 'z',
+				name: '旧.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-01-01T00:00:00Z',
+			},
+			{ id: 'w', name: '不明.epub', format: 'epub', size: 1 },
+		]
+		const input = [...dated].reverse()
+		expect(
+			groupBooksByUploadDate(input).map(({ date, books: group }) => [
+				date,
+				group.map(({ id }) => id),
+			]),
+		).toEqual([
+			['2025-02-01', ['y', 'x']],
+			['2025-01-01', ['z']],
+			[undefined, ['w']],
+		])
+		expect(input.map(({ id }) => id)).toEqual(['w', 'z', 'y', 'x'])
+	})
+
+	test('formats upload day headings without timezone shifts', () => {
+		expect(formatUploadDay('2025-02-01')).toBe('2025年2月1日')
+		expect(formatUploadDay('not-a-day')).toBe('not-a-day')
 	})
 
 	test('groups unassigned books separately from a real series with the same display label', () => {
