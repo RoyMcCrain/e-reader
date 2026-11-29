@@ -189,18 +189,14 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	const footer = page.getByRole('contentinfo', {
 		name: '本棚の絞り込みと表示設定',
 	})
-	const searchToggle = page.getByRole('button', { name: '検索', exact: true })
-	const searchInput = page.getByLabel('タイトル・シリーズで検索')
-	await expect(searchToggle).toBeVisible()
-	await expect(searchInput).toBeHidden()
-	await expect(footer.getByLabel('形式')).toBeVisible()
-	await expect(footer.getByLabel('表示順')).toBeVisible()
-	await expect(footer.getByRole('searchbox')).toHaveCount(0)
-	await expect(searchToggle).toHaveAttribute('aria-expanded', 'false')
-	await searchToggle.click()
-	await expect(searchToggle).toHaveAttribute('aria-expanded', 'true')
+	const searchInput = footer.getByLabel('タイトル・シリーズで検索')
+	await expect(
+		page.getByRole('button', { name: '検索', exact: true }),
+	).toHaveCount(0)
 	await expect(searchInput).toBeVisible()
-	await expect(searchInput).toBeFocused()
+	await expect(footer.getByLabel('形式')).toHaveCount(0)
+	await expect(footer.getByLabel('表示順')).toBeVisible()
+	await expect(footer.getByRole('searchbox')).toHaveCount(1)
 	await expect(page.getByRole('region', { name: '最近読んだ本' })).toHaveCount(
 		0,
 	)
@@ -275,10 +271,8 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 
 	await page.getByLabel('タイトル・シリーズで検索').fill('月の')
 	await expect(coverButtons(all)).toHaveCount(1)
-	await page.getByLabel('形式').selectOption('zip')
-	await expect(coverButtons(all)).toHaveCount(1)
 	await expect(coverButtons(all)).toHaveAccessibleName(/別作品/)
-	await page.getByLabel('タイトル・シリーズで検索').fill('星の旅')
+	await page.getByLabel('タイトル・シリーズで検索').fill('星の旅 別作品')
 	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(coverButtons(all)).toHaveCount(4)
@@ -290,27 +284,20 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	await expect(ordered.nth(3)).toHaveAccessibleName(/未分類/)
 	await page.getByLabel('タイトル・シリーズで検索').fill('存在しない本')
 	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
-	await searchToggle.click()
-	await expect(searchInput).toBeHidden()
-	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
-	await searchToggle.click()
-	await expect(searchInput).toHaveValue('存在しない本')
-	await searchToggle.click()
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(coverButtons(all)).toHaveCount(4)
 	await expect(page.getByRole('button', { name: '条件をクリア' })).toBeHidden()
-	await searchToggle.click()
-	await expect(searchInput).toBeVisible()
-	await expect(searchInput).toHaveValue('')
+	await expect(page.getByLabel('タイトル・シリーズで検索')).toHaveValue('')
 
 	await page.setViewportSize({ width: 320, height: 844 })
-	const toggleBox = await searchToggle.boundingBox()
-	expect(toggleBox).not.toBeNull()
-	expect(toggleBox!.x + toggleBox!.width).toBeLessThanOrEqual(320)
+	const searchBox = await footer
+		.getByLabel('タイトル・シリーズで検索')
+		.boundingBox()
+	expect(searchBox).not.toBeNull()
+	expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(320)
 
 	await page.setViewportSize({ width: 390, height: 844 })
-	await expect(searchToggle).toBeVisible()
-	await expect(searchInput).toBeVisible()
+	await expect(footer.getByLabel('タイトル・シリーズで検索')).toBeVisible()
 	const recentCard = await recentBooks.first().boundingBox()
 	expect(recentCard).not.toBeNull()
 	expect(recentCard!.width).toBeGreaterThanOrEqual(140)
@@ -332,7 +319,6 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
 	const searchField = page.getByLabel('タイトル・シリーズで検索')
 	await searchField.fill('巻')
-	await page.getByLabel('形式').selectOption('epub')
 	await page.getByLabel('表示順').selectOption('newest')
 	await page.setViewportSize({ width: 720, height: 748 })
 	await expect(
@@ -359,7 +345,6 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	await expect(searchField).toHaveValue('巻')
 	await page.setViewportSize({ width: 390, height: 844 })
 	await expect(searchField).toHaveValue('巻')
-	await expect(page.getByLabel('形式')).toHaveValue('epub')
 	await expect(page.getByLabel('表示順')).toHaveValue('newest')
 	await expect(coverButtons(all)).toHaveCount(2)
 	await page.getByRole('button', { name: '条件をクリア' }).click()
@@ -466,7 +451,6 @@ test('series detail keeps exact names, volumes and reader return through direct 
 	]
 	const requests = await mockLibrary(page, shelf, archive)
 	await page.goto('/bookshelf')
-	await page.getByRole('button', { name: '検索', exact: true }).click()
 	await page.getByLabel('タイトル・シリーズで検索').fill('巻2')
 	const all = page.getByRole('region', { name: 'すべての本' })
 	await expect(coverButtons(all)).toHaveCount(1)
@@ -1250,7 +1234,6 @@ test('offline saves open from the shelf without network', async ({ page }) => {
 	await expect(shelf).toBeVisible()
 
 	// 本棚の絞り込みは後で読むにも連動する。
-	await page.getByRole('button', { name: '検索', exact: true }).click()
 	await page.getByLabel('タイトル・シリーズで検索').fill('存在しない本')
 	await expect(shelf).toHaveCount(0)
 	await page.getByRole('button', { name: '条件をクリア' }).click()
