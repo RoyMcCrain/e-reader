@@ -148,6 +148,44 @@ describe('extractCover', () => {
 		expect(await extractCover(hugeContainer, 'epub')).toBeNull()
 	})
 
+	test('extracts images at the size limit and rejects one byte over', async () => {
+		const limit = 524_288
+		const atLimit = new Uint8Array(limit)
+		atLimit.set(png.subarray(0, 12))
+		const overLimit = new Uint8Array(limit + 1)
+		overLimit.set(png.subarray(0, 12))
+
+		expect(
+			await extractCover(await zipOf({ 'cover.png': atLimit }), 'zip'),
+		).toEqual({ data: atLimit, contentType: 'image/png', ext: 'png' })
+		expect(
+			await extractCover(await zipOf({ 'cover.png': overLimit }), 'zip'),
+		).toBeNull()
+	})
+
+	test('ZIP falls through to later images past an oversized first image', async () => {
+		const limit = 524_288
+		const barelyOver = new Uint8Array(limit + 1)
+		barelyOver.set(png.subarray(0, 12))
+		const bytes = await zipOf({ '01.png': barelyOver, '02.png': png })
+
+		expect(await extractCover(bytes, 'zip')).toEqual({
+			data: png,
+			contentType: 'image/png',
+			ext: 'png',
+		})
+	})
+
+	test('ZIP falls through to later images past an undetectable first image', async () => {
+		const bytes = await zipOf({ '01.jpg': gif, '02.png': png })
+
+		expect(await extractCover(bytes, 'zip')).toEqual({
+			data: png,
+			contentType: 'image/png',
+			ext: 'png',
+		})
+	})
+
 	test('falls through when the cover id points at a non-image', async () => {
 		const opf = manifest(
 			'<item id="page" href="cover.xhtml" media-type="application/xhtml+xml"/><item id="pic" href="cover.png" media-type="image/png" properties="cover-image"/>',

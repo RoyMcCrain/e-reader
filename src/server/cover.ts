@@ -193,17 +193,21 @@ const epubCover = async (entries: FileEntry[]) => {
 }
 
 const zipCover = async (entries: FileEntry[]) => {
-	const first = entries
+	const ordered = entries
 		.filter(
 			(entry) =>
 				!isHiddenPath(entry.filename) &&
 				imagePattern.test(baseName(entry.filename)),
 		)
 		.sort(byNaturalName)
-		.at(0)
-	if (!first) return undefined
-	const bytes = await readBytes(first, imageSizeLimit)
-	return bytes ? detectImage(bytes) : undefined
+	// Like the EPUB candidates, keep looking past oversized or undetectable images.
+	for (const entry of ordered) {
+		const bytes = await readBytes(entry, imageSizeLimit)
+		if (!bytes) continue
+		const cover = detectImage(bytes)
+		if (cover) return cover
+	}
+	return undefined
 }
 
 export const extractCover = async (
