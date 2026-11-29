@@ -282,6 +282,12 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	await expect(ordered.nth(1)).toHaveAccessibleName(/巻2/)
 	await expect(ordered.nth(2)).toHaveAccessibleName(/巻10/)
 	await expect(ordered.nth(3)).toHaveAccessibleName(/未分類/)
+	await expect(all.getByRole('heading', { level: 3 })).toHaveText([
+		/2024年3月1日/,
+		/2024年2月1日/,
+		/2024年1月1日/,
+		/アップロード日未登録/,
+	])
 	await page.getByLabel('タイトル・シリーズで検索').fill('存在しない本')
 	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
 	await page.getByRole('button', { name: '条件をクリア' }).click()
@@ -332,19 +338,18 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		await expect(recent.getByRole('button', { name })).toBeVisible()
 		await expect(recent.getByRole('button', { name })).toBeDisabled()
 	}
-	// タイトル順・新しい順のすべての本はグリッド表示で、前へ／次へは無い。
+	// タイトル順・新しい順のすべての本はグリッド表示で、前へ／次へは無い（新しい順は年月日グループ）。
 	for (const name of ['すべての本を前へ', 'すべての本を次へ'] as const) {
 		await expect(all.getByRole('button', { name })).toHaveCount(0)
 	}
-	await expect(
-		all.getByRole('list', { name: 'すべての本の一覧' }),
-	).toBeVisible()
+	await expect(all.getByRole('heading', { name: /2024年2月1日/ })).toBeVisible()
+	await expect(all.getByRole('heading', { name: /2024年1月1日/ })).toBeVisible()
 	await expect(coverButtons(all)).toHaveCount(2)
 	const firstResult = await ordered.nth(0).boundingBox()
 	const secondResult = await ordered.nth(1).boundingBox()
 	expect(firstResult).not.toBeNull()
 	expect(secondResult).not.toBeNull()
-	expect(secondResult!.y).toBeCloseTo(firstResult!.y, 0)
+	expect(secondResult!.y).toBeGreaterThan(firstResult!.y)
 	await expect(searchField).toHaveValue('巻')
 	await page.setViewportSize({ width: 390, height: 844 })
 	await expect(searchField).toHaveValue('巻')
