@@ -13,6 +13,20 @@
 .series p {
 	overflow-wrap: anywhere;
 }
+.seriesHeading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	min-width: 0;
+}
+.seriesHeading h1 {
+	min-width: 0;
+}
+.seriesHeading .seriesSaveButton {
+	position: static;
+	flex: 0 0 36px;
+}
 .series .books {
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 	gap: 1rem;
@@ -40,6 +54,10 @@
 .books li {
 	min-width: 0;
 }
+.seriesBook {
+	position: relative;
+}
+
 .book {
 	display: flex;
 	width: 100%;

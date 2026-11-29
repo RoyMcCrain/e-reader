@@ -11,6 +11,12 @@ const validSingleLine = (value: unknown): value is string =>
 export const parseSeriesName = (value: unknown) =>
 	validSingleLine(value) ? value : undefined
 
+// The name is a URL path segment, so dot segments cannot be addressed.
+export const parseReadLaterSeriesName = (value: unknown) => {
+	const name = parseSeriesName(value)?.trim()
+	return name === '.' || name === '..' ? undefined : name
+}
+
 export const parseAuthorName = (value: unknown) =>
 	validSingleLine(value) ? value.trim() : undefined
 

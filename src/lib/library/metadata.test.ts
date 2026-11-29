@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { parseAuthorName, parseSeriesName } from './metadata'
+import {
+	parseAuthorName,
+	parseReadLaterSeriesName,
+	parseSeriesName,
+} from './metadata'
 
 describe('parseSeriesName', () => {
 	test('keeps exact series names including URL-sensitive punctuation', () => {
@@ -14,6 +18,14 @@ describe('parseSeriesName', () => {
 		expect(parseSeriesName('  ')).toBeUndefined()
 		expect(parseSeriesName('星\nの旅')).toBeUndefined()
 		expect(parseSeriesName('あ'.repeat(241))).toBeUndefined()
+	})
+})
+
+describe('parseReadLaterSeriesName', () => {
+	test('uses the trimmed library name and rejects dot path segments', () => {
+		expect(parseReadLaterSeriesName('  星の旅  ')).toBe('星の旅')
+		expect(parseReadLaterSeriesName(' . ')).toBeUndefined()
+		expect(parseReadLaterSeriesName('..')).toBeUndefined()
 	})
 })
 

@@ -18,6 +18,7 @@ import { Route as ApiReadLaterRouteImport } from './routes/api.read-later'
 import { Route as ApiReadingPositionsRouteImport } from './routes/api.reading-positions'
 import { Route as BookshelfSeriesRouteImport } from './routes/bookshelf_.series'
 import { Route as ApiBooksIdRouteImport } from './routes/api.books.$id'
+import { Route as ApiReadLaterSeriesNameRouteImport } from './routes/api.read-later-series.$name'
 import { Route as ApiReadLaterIdRouteImport } from './routes/api.read-later.$id'
 import { Route as ApiReadingPositionsIdRouteImport } from './routes/api.reading-positions.$id'
 import { Route as ApiBooksIdCoverRouteImport } from './routes/api.books.$id.cover'
@@ -67,6 +68,11 @@ const ApiBooksIdRoute = ApiBooksIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiBooksRoute,
 } as any)
+const ApiReadLaterSeriesNameRoute = ApiReadLaterSeriesNameRouteImport.update({
+  id: '/api/read-later-series/$name',
+  path: '/api/read-later-series/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiReadLaterIdRoute = ApiReadLaterIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/api/reading-positions': typeof ApiReadingPositionsRouteWithChildren
   '/bookshelf/series': typeof BookshelfSeriesRoute
   '/api/books/$id': typeof ApiBooksIdRouteWithChildren
+  '/api/read-later-series/$name': typeof ApiReadLaterSeriesNameRoute
   '/api/read-later/$id': typeof ApiReadLaterIdRoute
   '/api/reading-positions/$id': typeof ApiReadingPositionsIdRoute
   '/api/books/$id/cover': typeof ApiBooksIdCoverRoute
@@ -107,6 +114,7 @@ export interface FileRoutesByTo {
   '/api/reading-positions': typeof ApiReadingPositionsRouteWithChildren
   '/bookshelf/series': typeof BookshelfSeriesRoute
   '/api/books/$id': typeof ApiBooksIdRouteWithChildren
+  '/api/read-later-series/$name': typeof ApiReadLaterSeriesNameRoute
   '/api/read-later/$id': typeof ApiReadLaterIdRoute
   '/api/reading-positions/$id': typeof ApiReadingPositionsIdRoute
   '/api/books/$id/cover': typeof ApiBooksIdCoverRoute
@@ -122,6 +130,7 @@ export interface FileRoutesById {
   '/api/reading-positions': typeof ApiReadingPositionsRouteWithChildren
   '/bookshelf_/series': typeof BookshelfSeriesRoute
   '/api/books/$id': typeof ApiBooksIdRouteWithChildren
+  '/api/read-later-series/$name': typeof ApiReadLaterSeriesNameRoute
   '/api/read-later/$id': typeof ApiReadLaterIdRoute
   '/api/reading-positions/$id': typeof ApiReadingPositionsIdRoute
   '/api/books/$id/cover': typeof ApiBooksIdCoverRoute
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/api/reading-positions'
     | '/bookshelf/series'
     | '/api/books/$id'
+    | '/api/read-later-series/$name'
     | '/api/read-later/$id'
     | '/api/reading-positions/$id'
     | '/api/books/$id/cover'
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/api/reading-positions'
     | '/bookshelf/series'
     | '/api/books/$id'
+    | '/api/read-later-series/$name'
     | '/api/read-later/$id'
     | '/api/reading-positions/$id'
     | '/api/books/$id/cover'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/api/reading-positions'
     | '/bookshelf_/series'
     | '/api/books/$id'
+    | '/api/read-later-series/$name'
     | '/api/read-later/$id'
     | '/api/reading-positions/$id'
     | '/api/books/$id/cover'
@@ -180,6 +192,7 @@ export interface RootRouteChildren {
   ApiReadLaterRoute: typeof ApiReadLaterRouteWithChildren
   ApiReadingPositionsRoute: typeof ApiReadingPositionsRouteWithChildren
   BookshelfSeriesRoute: typeof BookshelfSeriesRoute
+  ApiReadLaterSeriesNameRoute: typeof ApiReadLaterSeriesNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -246,6 +259,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/books/$id'
       preLoaderRoute: typeof ApiBooksIdRouteImport
       parentRoute: typeof ApiBooksRoute
+    }
+    '/api/read-later-series/$name': {
+      id: '/api/read-later-series/$name'
+      path: '/api/read-later-series/$name'
+      fullPath: '/api/read-later-series/$name'
+      preLoaderRoute: typeof ApiReadLaterSeriesNameRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/read-later/$id': {
       id: '/api/read-later/$id'
@@ -327,6 +347,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiReadLaterRoute: ApiReadLaterRouteWithChildren,
   ApiReadingPositionsRoute: ApiReadingPositionsRouteWithChildren,
   BookshelfSeriesRoute: BookshelfSeriesRoute,
+  ApiReadLaterSeriesNameRoute: ApiReadLaterSeriesNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

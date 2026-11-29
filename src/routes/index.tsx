@@ -16,8 +16,12 @@ import {
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
 import { loadOfflineFile, removeOfflineBook } from '#lib/library/offline-books'
-import { fetchMergedSaves, removeReadLater } from '#lib/library/read-later'
-import type { SavedBook } from '#lib/library/read-later'
+import {
+	fetchMergedReadLater,
+	removeReadLater,
+	removeReadLaterSeries,
+} from '#lib/library/read-later'
+import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -152,10 +156,48 @@ const RecentBooksPreview = ({ books }: { books: CloudBook[] }) => {
 
 const offlineOpenFailed =
 	'本をダウンロードできませんでした。通信状況を確認して、もう一度お試しください。'
+const seriesRemoveFailed =
+	'シリーズを後で読むから削除できませんでした。通信状況を確認して、もう一度お試しください。'
+
+const SavedSeriesItems = ({
+	series,
+	busy,
+	onRemove,
+}: {
+	series: SavedSeries[]
+	busy: string
+	onRemove: (series: string) => void
+}) =>
+	series.map((entry) => (
+		<li key={`series:${entry.series}`}>
+			<Link
+				className={styles.previewCard}
+				to="/bookshelf/series"
+				search={{ name: entry.series, from: '/' }}
+				aria-label={entry.series}
+			>
+				{entry.books[0] ? (
+					<BookCover book={entry.books[0]} title={entry.series} />
+				) : (
+					<span className={styles.previewName}>{entry.series}</span>
+				)}
+			</Link>
+			<button
+				className={styles.removeButton}
+				aria-label={`${entry.series}シリーズを後で読むから削除`}
+				disabled={busy !== ''}
+				onClick={() => onRemove(entry.series)}
+			>
+				削除
+			</button>
+		</li>
+	))
 
 const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 	const { setFile } = useReaderApp()
 	const [saves, setSaves] = useState<SavedBook[]>([])
+	const [savedSeries, setSavedSeries] = useState<SavedSeries[]>([])
+	const [seriesBusy, setSeriesBusy] = useState('')
 	const [busyId, setBusyId] = useState('')
 	const [openError, setOpenError] = useState('')
 	const alive = useRef(true)
@@ -164,9 +206,11 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 	const reloadSaves = useCallback(() => {
 		reloadId.current += 1
 		const current = reloadId.current
-		void fetchMergedSaves(books).then(
+		void fetchMergedReadLater(books).then(
 			(list) => {
-				if (alive.current && reloadId.current === current) setSaves(list)
+				if (!alive.current || reloadId.current !== current) return
+				setSaves(list.books)
+				setSavedSeries(list.series)
 			},
 			() => {},
 		)
@@ -198,6 +242,19 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 		await removeOfflineBook(bookId)
 		reloadSaves()
 	}
+	const removeSeries = async (series: string) => {
+		if (seriesBusy) return
+		setSeriesBusy(series)
+		setOpenError('')
+		try {
+			await removeReadLaterSeries(series)
+		} catch {
+			if (alive.current) setOpenError(seriesRemoveFailed)
+		} finally {
+			if (alive.current) setSeriesBusy('')
+			reloadSaves()
+		}
+	}
 	const openSaved = async (book: CloudBook, signal: AbortSignal) => {
 		const saved = await loadOfflineFile(book.id).catch(() => undefined)
 		if (!alive.current || signal.aborted) return
@@ -223,14 +280,20 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 			setBusyId((current) => (current === book.id ? '' : current))
 		}
 	}
-	if (saves.length === 0) return null
+	const savedCount = saves.length + savedSeries.length
+	if (savedCount === 0) return null
 	return (
 		<section className={styles.preview} aria-labelledby="top-offline-heading">
 			<div className={styles.previewHead}>
 				<h2 id="top-offline-heading">後で読む</h2>
-				<span>{saves.length}冊</span>
+				<span>{savedCount}件</span>
 			</div>
 			<ul className={styles.previewGrid}>
+				<SavedSeriesItems
+					series={savedSeries}
+					busy={seriesBusy}
+					onRemove={(series) => void removeSeries(series)}
+				/>
 				{saves.map((save) => (
 					<li key={save.bookId}>
 						<BookshelfBook

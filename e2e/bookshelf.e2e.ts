@@ -95,8 +95,12 @@ const mockLibrary = async (
 	list: object[],
 	archive?: Buffer,
 	positions: object[] = [],
+	readLater?: { saves: object[]; seriesSaves: object[] },
+	failSeriesRemove: boolean | (() => boolean) = false,
+	listDelay?: () => Promise<void>,
 ) => {
 	const requests = { books: 0 }
+	const savedState = readLater ?? { saves: [], seriesSaves: [] }
 	await page.route('**/api/reading-positions', (route) =>
 		route.fulfill({
 			status: 200,
@@ -124,20 +128,52 @@ const mockLibrary = async (
 			body: archive,
 		})
 	})
-	await page.route('**/api/read-later', (route) =>
-		route.fulfill({
+	await page.route('**/api/read-later', async (route) => {
+		await listDelay?.()
+		await route.fulfill({
 			status: 200,
 			contentType: 'application/json',
-			body: JSON.stringify({ saves: [] }),
-		}),
-	)
-	await page.route('**/api/read-later/*', (route) =>
-		route.fulfill({
+			body: JSON.stringify(savedState),
+		})
+	})
+	await page.route('**/api/read-later-series/**', async (route) => {
+		if (
+			(typeof failSeriesRemove === 'function'
+				? failSeriesRemove()
+				: failSeriesRemove) &&
+			route.request().method() === 'DELETE'
+		)
+			return route.fulfill({ status: 503, body: 'unavailable' })
+		const name = decodeURIComponent(
+			new URL(route.request().url()).pathname.split('/').at(-1)!,
+		)
+		if (route.request().method() === 'PUT')
+			savedState.seriesSaves = [{ series: name, savedAt: 2_000_000_000 }]
+		else
+			savedState.seriesSaves = savedState.seriesSaves.filter(
+				(entry) => (entry as { series: string }).series !== name,
+			)
+		await route.fulfill({
 			status: 200,
 			contentType: 'application/json',
 			body: '{}',
-		}),
-	)
+		})
+	})
+	await page.route('**/api/read-later/*', async (route) => {
+		const bookId = new URL(route.request().url()).pathname.split('/').at(-1)!
+		const saves = savedState.saves.filter(
+			(entry) => (entry as { bookId: string }).bookId !== bookId,
+		)
+		savedState.saves =
+			route.request().method() === 'PUT'
+				? [...saves, { bookId, savedAt: 2_000_000_001 }]
+				: saves
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
 	return requests
 }
 
@@ -212,7 +248,10 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	expect(allBox).not.toBeNull()
 	expect(uploadBox).not.toBeNull()
 	expect(allBox!.y).toBeLessThan(uploadBox!.y)
-	const seriesHeading = all.getByRole('heading', { name: /星の旅/ })
+	const seriesHeading = all.getByRole('heading', {
+		name: '星の旅 2 冊',
+		exact: true,
+	})
 	await expect(
 		seriesHeading.getByRole('link', { name: /星の旅/ }),
 	).toHaveAttribute(
@@ -475,12 +514,14 @@ test('series detail keeps exact names, volumes and reader return through direct 
 	await expect(page.getByText('著者: 星野 文', { exact: true })).toBeVisible()
 	await expect(page.getByText('別の著者')).toHaveCount(0)
 	const list = page.getByRole('list', { name: `${seriesName}の収録本` })
-	await expect(list.getByRole('button')).toHaveCount(2)
-	await expect(list.getByRole('button').nth(0)).toHaveAccessibleName(/巻2/)
-	await expect(list.getByRole('button').nth(1)).toHaveAccessibleName(/巻10/)
+	const openVolumes = list.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+	await expect(list.getByRole('button')).toHaveCount(4)
+	await expect(openVolumes).toHaveCount(2)
+	await expect(openVolumes.nth(0)).toHaveAccessibleName(/巻2/)
+	await expect(openVolumes.nth(1)).toHaveAccessibleName(/巻10/)
 	await expect.poll(() => requests.books).toBe(0)
 
-	await list.getByRole('button', { name: /巻2/ }).click()
+	await openVolumes.nth(0).click()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
 	await expect(
 		page.getByRole('heading', { level: 1, name: seriesName }),
@@ -503,7 +544,7 @@ test('series detail keeps exact names, volumes and reader return through direct 
 		page
 			.getByRole('list', { name: `${seriesName}の収録本` })
 			.getByRole('button'),
-	).toHaveCount(2)
+	).toHaveCount(4)
 	await page.getByRole('link', { name: '戻る' }).click()
 	await expect(page).toHaveURL((url) => isSeriesReturn(url, seriesName))
 	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
@@ -856,6 +897,306 @@ test('native back scrolls to the series last opened from that shelf entry', asyn
 	await openSeries(page, 'シリーズ09')
 	await page.goBack()
 	await expect(shelfLink(page, 'シリーズ09')).toBeInViewport()
+})
+
+test('bookshelf saves a named series without downloading volumes and removes only the series save', async ({
+	page,
+}) => {
+	const seriesName = '星/旅 シリーズ'
+	const separateBook = { bookId: 'd'.repeat(64), savedAt: 1_900_000_000 }
+	const state = { saves: [separateBook], seriesSaves: [] as object[] }
+	const shelf = [
+		{
+			id: 'a'.repeat(64),
+			name: '巻1.epub',
+			format: 'epub',
+			size: 10,
+			series: seriesName,
+		},
+		{
+			id: separateBook.bookId,
+			name: '別に保存.epub',
+			format: 'epub',
+			size: 10,
+		},
+	]
+	const requests = await mockLibrary(page, shelf, undefined, [], state)
+	const writes: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'PUT' || request.method() === 'DELETE')
+			writes.push(`${request.method()} ${new URL(request.url()).pathname}`)
+	})
+	await page.goto('/bookshelf')
+	const toggleName = `${seriesName}シリーズを後で読むために保存`
+	const toggle = page.getByRole('button', { name: toggleName, exact: true })
+	await expect(toggle).toBeVisible()
+	await toggle.click()
+	await expect(
+		page.getByRole('button', {
+			name: `${seriesName}シリーズの保存済みを取り消す`,
+			exact: true,
+		}),
+	).toBeVisible()
+	await expect
+		.poll(() => writes)
+		.toContain(`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`)
+	expect(writes).toEqual([
+		`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`,
+	])
+	expect(requests.books).toBe(0)
+	const later = page.getByRole('region', { name: '後で読む' })
+	const seriesLink = later.getByRole('link', { name: seriesName, exact: true })
+	const seriesHref = new URL(
+		(await seriesLink.getAttribute('href'))!,
+		page.url(),
+	)
+	expect(seriesHref.pathname).toBe('/bookshelf/series')
+	expect(seriesHref.searchParams.get('name')).toBe(seriesName)
+	expect(seriesHref.searchParams.get('from')).toBe('/bookshelf')
+	await expect(later.getByText(seriesName, { exact: true })).toBeVisible()
+	await expect(
+		later.locator(`img[src="/api/books/${'a'.repeat(64)}/cover"]`),
+	).toHaveAttribute('alt', '')
+	await later
+		.getByRole('button', { name: `${seriesName}シリーズを後で読むから削除` })
+		.click()
+	await expect
+		.poll(() => writes)
+		.toContain(
+			`DELETE /api/read-later-series/${encodeURIComponent(seriesName)}`,
+		)
+	await expect(
+		later.getByRole('button', { name: '別に保存.epubを後で読むから削除' }),
+	).toBeVisible()
+	await expect(
+		later.getByRole('link', { name: seriesName, exact: true }),
+	).toHaveCount(0)
+	expect(writes).toEqual([
+		`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`,
+		`DELETE /api/read-later-series/${encodeURIComponent(seriesName)}`,
+	])
+	expect(state.saves).toEqual([separateBook])
+})
+
+test('series detail toggles the series and saves a volume as a book, preserving failed series removal', async ({
+	page,
+}) => {
+	const archive = await makeZip()
+	const seriesName = '星/旅 シリーズ'
+	const shelf = [
+		{
+			id: 'a'.repeat(64),
+			name: '巻1.zip',
+			format: 'zip',
+			size: archive.length,
+			series: seriesName,
+		},
+		{
+			id: 'b'.repeat(64),
+			name: '巻2.zip',
+			format: 'zip',
+			size: archive.length,
+			series: seriesName,
+		},
+	]
+	const state = { saves: [] as object[], seriesSaves: [] as object[] }
+	let failRemove = false
+	const requests = await mockLibrary(
+		page,
+		shelf,
+		archive,
+		[],
+		state,
+		() => failRemove,
+	)
+	const writes: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'PUT' || request.method() === 'DELETE')
+			writes.push(`${request.method()} ${new URL(request.url()).pathname}`)
+	})
+	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
+	const list = page.getByRole('list', { name: `${seriesName}の収録本` })
+	await expect(list.getByRole('button', { name: /巻/ })).toHaveCount(4)
+	const saveName = `${seriesName}シリーズを後で読むために保存`
+	const removeName = `${seriesName}シリーズの保存済みを取り消す`
+	await page.getByRole('button', { name: saveName, exact: true }).click()
+	await expect(
+		page.getByRole('button', { name: removeName, exact: true }),
+	).toBeVisible()
+	await page.getByRole('button', { name: removeName, exact: true }).click()
+	await expect(
+		page.getByRole('button', { name: saveName, exact: true }),
+	).toBeVisible()
+	await page.getByRole('button', { name: saveName, exact: true }).click()
+	await expect(
+		page.getByRole('button', { name: removeName, exact: true }),
+	).toBeVisible()
+	failRemove = true
+	await page.getByRole('button', { name: removeName, exact: true }).click()
+	await expect(page.getByRole('alert')).toHaveText(
+		'シリーズを後で読むから削除できませんでした。通信状況を確認して、もう一度お試しください。',
+	)
+	await expect(
+		page.getByRole('button', { name: removeName, exact: true }),
+	).toBeVisible()
+	expect(state.seriesSaves).toEqual([
+		{ series: seriesName, savedAt: 2_000_000_000 },
+	])
+	const encoded = encodeURIComponent(seriesName)
+	expect(writes).toEqual([
+		`PUT /api/read-later-series/${encoded}`,
+		`DELETE /api/read-later-series/${encoded}`,
+		`PUT /api/read-later-series/${encoded}`,
+		`DELETE /api/read-later-series/${encoded}`,
+	])
+	const volumeSave = page.getByRole('button', {
+		name: '巻1.zipを後で読むために保存',
+	})
+	await expect(volumeSave).toBeVisible()
+	await volumeSave.click()
+	await expect.poll(() => requests.books).toBe(1)
+	await expect
+		.poll(() => writes)
+		.toContain(`PUT /api/read-later/${'a'.repeat(64)}`)
+	expect(state.saves).toEqual([
+		{ bookId: 'a'.repeat(64), savedAt: 2_000_000_001 },
+	])
+	await page.goto('/bookshelf')
+	const later = page.getByRole('region', { name: '後で読む' })
+	await expect(
+		later.getByRole('button', { name: '巻1.zip、ZIP' }),
+	).toBeVisible()
+	await expect(
+		later.getByRole('link', { name: seriesName, exact: true }),
+	).toBeVisible()
+})
+
+test('series save stays locked until the saved state is reloaded', async ({
+	page,
+}) => {
+	const seriesName = '遅い シリーズ'
+	const state = { saves: [] as object[], seriesSaves: [] as object[] }
+	const releases: (() => void)[] = []
+	let delayList = false
+	await mockLibrary(
+		page,
+		[
+			{
+				id: 'a'.repeat(64),
+				name: '巻1.epub',
+				format: 'epub',
+				size: 10,
+				series: seriesName,
+			},
+		],
+		undefined,
+		[],
+		state,
+		false,
+		() =>
+			delayList
+				? new Promise((resolve) => {
+						releases.push(resolve)
+					})
+				: Promise.resolve(),
+	)
+	const writes: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'PUT' || request.method() === 'DELETE')
+			writes.push(`${request.method()} ${new URL(request.url()).pathname}`)
+	})
+	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
+	const save = page.getByRole('button', {
+		name: `${seriesName}シリーズを後で読むために保存`,
+		exact: true,
+	})
+	await expect(save).toBeEnabled()
+	delayList = true
+	await save.click()
+	await expect.poll(() => writes.length).toBe(1)
+	await expect.poll(() => releases.length).toBeGreaterThan(0)
+	await expect(save).toBeDisabled()
+	delayList = false
+	for (const release of releases.splice(0)) release()
+	await expect(
+		page.getByRole('button', {
+			name: `${seriesName}シリーズの保存済みを取り消す`,
+			exact: true,
+		}),
+	).toBeEnabled()
+	expect(writes).toEqual([
+		`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`,
+	])
+})
+
+test('series save waits for a newer overlapping saves reload', async ({
+	page,
+}) => {
+	const archive = await makeZip()
+	const seriesName = '重なる シリーズ'
+	const state = { saves: [] as object[], seriesSaves: [] as object[] }
+	const lists: (() => void)[] = []
+	let delayLists = false
+	let releaseDownload = () => {}
+	const downloadReleased = new Promise<void>((resolve) => {
+		releaseDownload = resolve
+	})
+	const bookId = 'a'.repeat(64)
+	await mockLibrary(
+		page,
+		[
+			{
+				id: bookId,
+				name: '巻1.zip',
+				format: 'zip',
+				size: archive.length,
+				series: seriesName,
+			},
+		],
+		archive,
+		[],
+		state,
+		false,
+		() =>
+			delayLists
+				? new Promise((resolve) => {
+						lists.push(resolve)
+					})
+				: Promise.resolve(),
+	)
+	await page.route(`**/api/books/${bookId}`, async (route) => {
+		await downloadReleased
+		await route.fallback()
+	})
+	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
+	const saveSeries = page.getByRole('button', {
+		name: `${seriesName}シリーズを後で読むために保存`,
+		exact: true,
+	})
+	await expect(saveSeries).toBeEnabled()
+	await page
+		.getByRole('button', { name: '巻1.zipを後で読むために保存' })
+		.click()
+	delayLists = true
+	await saveSeries.click()
+	await expect.poll(() => lists.length).toBe(1)
+	releaseDownload()
+	await expect.poll(() => lists.length).toBe(2)
+	lists[0]!()
+	for (let index = 0; index < 8; index += 1) {
+		await expect(saveSeries).toBeDisabled()
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(resolve)),
+		)
+	}
+	delayLists = false
+	lists[1]!()
+	await expect(
+		page.getByRole('button', {
+			name: `${seriesName}シリーズの保存済みを取り消す`,
+			exact: true,
+		}),
+	).toBeEnabled()
 })
 
 test('bookshelf renders when the position lookup fails', async ({ page }) => {

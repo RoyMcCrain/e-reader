@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 
+import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { loadMockLibrary } from '#mocks/data'
 
 interface StoredPosition {
@@ -30,6 +31,7 @@ const seedMutationId = '00000000-0000-4000-8000-000000000001'
 
 const positions = new Map<string, StoredPosition>()
 const readLater = new Map<string, number>()
+const readLaterSeries = new Map<string, number>()
 
 // Resolves once the seeded positions exist; handlers await it so a request
 // arriving during the async seed never sees an empty or half-built store.
@@ -63,6 +65,7 @@ let readLaterNow = 1_700_000_000
 
 export const resetMockReadLater = () => {
 	readLater.clear()
+	readLaterSeries.clear()
 	readLaterNow = 1_700_000_000
 }
 
@@ -87,6 +90,11 @@ const readMutation = async (request: Request) => {
 
 const idOf = (params: Record<string, string | readonly string[] | undefined>) =>
 	String(params.id)
+
+// MSW decodes path params before handlers run.
+const seriesOf = (
+	params: Record<string, string | readonly string[] | undefined>,
+) => parseReadLaterSeriesName(String(params.name))
 
 const listPositions = async () => {
 	await seeded
@@ -138,23 +146,39 @@ const bookFile = async (id: string) => {
 	return files.get(id)
 }
 
+const newestFirst =
+	<T extends { savedAt: number }>(key: (item: T) => string) =>
+	(left: T, right: T) =>
+		right.savedAt - left.savedAt || key(left).localeCompare(key(right))
+
 const listReadLater = () =>
 	HttpResponse.json({
 		saves: [...readLater.entries()]
 			.map(([bookId, savedAt]) => ({ bookId, savedAt }))
-			.sort(
-				(left, right) =>
-					right.savedAt - left.savedAt ||
-					left.bookId.localeCompare(right.bookId),
-			),
+			.sort(newestFirst((save) => save.bookId)),
+		seriesSaves: [...readLaterSeries.entries()]
+			.map(([series, savedAt]) => ({ series, savedAt }))
+			.sort(newestFirst((save) => save.series)),
 	})
 
-const putReadLater = (bookId: string) => {
-	// Monotonic counter instead of wall time so listing order stays deterministic.
+// Monotonic counter instead of wall time so listing order stays deterministic.
+const nextReadLaterSavedAt = () => {
 	readLaterNow += 1
-	const savedAt = readLaterNow
+	return readLaterNow
+}
+
+const putReadLater = (bookId: string) => {
+	const savedAt = nextReadLaterSavedAt()
 	readLater.set(bookId, savedAt)
 	return HttpResponse.json({ saved: { bookId, savedAt } })
+}
+
+const putReadLaterSeries = (name: string | undefined) => {
+	if (name === undefined)
+		return HttpResponse.json({ error: 'invalid series name' }, { status: 400 })
+	const savedAt = nextReadLaterSavedAt()
+	readLaterSeries.set(name, savedAt)
+	return HttpResponse.json({ saved: { series: name, savedAt } })
 }
 
 export const handlers = [
@@ -182,6 +206,19 @@ export const handlers = [
 	http.put('*/api/read-later/:id', ({ params }) => putReadLater(idOf(params))),
 	http.delete('*/api/read-later/:id', ({ params }) => {
 		readLater.delete(idOf(params))
+		return HttpResponse.json({ deleted: true })
+	}),
+	http.put('*/api/read-later-series/:name', ({ params }) =>
+		putReadLaterSeries(seriesOf(params)),
+	),
+	http.delete('*/api/read-later-series/:name', ({ params }) => {
+		const series = seriesOf(params)
+		if (series === undefined)
+			return HttpResponse.json(
+				{ error: 'invalid series name' },
+				{ status: 400 },
+			)
+		readLaterSeries.delete(series)
 		return HttpResponse.json({ deleted: true })
 	}),
 ]

@@ -268,6 +268,179 @@ test('top removes a later-read book from the server and the device', async ({
 	await expect(page.getByRole('region', { name: '後で読む' })).toHaveCount(0)
 })
 
+test('top shows and removes a later-read series without removing a saved book', async ({
+	page,
+}) => {
+	const seriesName = '後で/読む シリーズ'
+	const volume = {
+		id: '1'.repeat(64),
+		name: 'シリーズ1.epub',
+		format: 'epub',
+		size: 10,
+		series: seriesName,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	const savedBook = {
+		id: '2'.repeat(64),
+		name: '個別保存.epub',
+		format: 'epub',
+		size: 10,
+		uploadedAt: '2024-01-02T00:00:00Z',
+	}
+	const state = {
+		saves: [{ bookId: savedBook.id, savedAt: 1_900_000_000 }],
+		seriesSaves: [{ series: seriesName, savedAt: 2_000_000_000 }],
+	}
+	let failSeriesDelete = true
+	await mockBooks(page, [volume, savedBook])
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify(state),
+		}),
+	)
+	await page.route('**/api/read-later-series/**', (route) => {
+		if (failSeriesDelete)
+			return route.fulfill({ status: 503, body: 'unavailable' })
+		const name = decodeURIComponent(
+			new URL(route.request().url()).pathname.split('/').at(-1)!,
+		)
+		state.seriesSaves = state.seriesSaves.filter(
+			(entry) => entry.series !== name,
+		)
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
+	await page.goto('/')
+
+	const offline = page.getByRole('region', { name: '後で読む' })
+	await expect(offline.getByText('2件', { exact: true })).toBeVisible()
+	const seriesLink = offline.getByRole('link', {
+		name: seriesName,
+		exact: true,
+	})
+	await expect(seriesLink).toBeVisible()
+	const seriesHref = new URL(
+		(await seriesLink.getAttribute('href'))!,
+		page.url(),
+	)
+	expect(seriesHref.pathname).toBe('/bookshelf/series')
+	expect(seriesHref.searchParams.get('name')).toBe(seriesName)
+	expect(seriesHref.searchParams.get('from')).toBe('/')
+	await expect(
+		offline.getByRole('button', { name: `${savedBook.name}、EPUB` }),
+	).toBeVisible()
+
+	await offline
+		.getByRole('button', { name: `${seriesName}シリーズを後で読むから削除` })
+		.click()
+	await expect(page.getByRole('alert')).toHaveText(
+		'シリーズを後で読むから削除できませんでした。通信状況を確認して、もう一度お試しください。',
+	)
+	await expect(seriesLink).toBeVisible()
+
+	failSeriesDelete = false
+	await offline
+		.getByRole('button', { name: `${seriesName}シリーズを後で読むから削除` })
+		.click()
+	await expect(seriesLink).toHaveCount(0)
+	await expect(offline.getByText('1件', { exact: true })).toBeVisible()
+	await expect(
+		offline.getByRole('button', { name: `${savedBook.name}、EPUB` }),
+	).toBeVisible()
+	expect(state.saves).toEqual([
+		{ bookId: savedBook.id, savedAt: 1_900_000_000 },
+	])
+})
+
+test('top keeps every series remove button locked while one series is removing', async ({
+	page,
+}) => {
+	const series = ['A シリーズ', 'B シリーズ']
+	const shelf = series.map((name, index) => ({
+		id: String(index + 1).repeat(64),
+		name: `${name}1.epub`,
+		format: 'epub',
+		size: 10,
+		series: name,
+	}))
+	const state = {
+		saves: [] as object[],
+		seriesSaves: series.map((name, index) => ({
+			series: name,
+			savedAt: 2_000_000_000 - index,
+		})),
+	}
+	let release = () => {}
+	const released = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await mockBooks(page, shelf)
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify(state),
+		}),
+	)
+	await page.route('**/api/read-later-series/**', async (route) => {
+		await released
+		state.seriesSaves = state.seriesSaves.slice(1)
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
+	await page.goto('/')
+	const offline = page.getByRole('region', { name: '後で読む' })
+	const [first, second] = series.map((name) =>
+		offline.getByRole('button', { name: `${name}シリーズを後で読むから削除` }),
+	)
+	await first!.click()
+	await expect(first!).toBeDisabled()
+	await expect(second!).toBeDisabled()
+	release()
+	await expect(
+		offline.getByRole('link', { name: series[0], exact: true }),
+	).toHaveCount(0)
+	await expect(second!).toBeEnabled()
+})
+
+test('top labels a saved series card when no current volume has a cover', async ({
+	page,
+}) => {
+	const seriesName = '表紙なし シリーズ'
+	const volume = {
+		id: '7'.repeat(64),
+		name: '表紙なし.epub',
+		format: 'epub',
+		size: 10,
+		series: seriesName,
+	}
+	await mockBooks(page, [volume])
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: [],
+				seriesSaves: [{ series: seriesName, savedAt: 2_000_000_000 }],
+			}),
+		}),
+	)
+	await page.goto('/')
+	const card = page
+		.getByRole('region', { name: '後で読む' })
+		.getByRole('link', { name: seriesName, exact: true })
+	await expect(card).toHaveText(new RegExp(seriesName))
+	await expect(card.locator('img')).toHaveCount(1)
+})
+
 test('top keeps the book and shows an error when server deletion fails', async ({
 	page,
 }) => {

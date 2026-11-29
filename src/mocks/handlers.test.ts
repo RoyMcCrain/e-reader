@@ -251,4 +251,73 @@ describe('mock read later', () => {
 		)
 		expect(after.body.saves.map((save) => save.bookId)).toEqual([second!.id])
 	})
+
+	it('saves, lists newest first, and removes a series idempotently with the encoded name', async () => {
+		const first = 'Saga/Part 1'
+		const second = '猫の本'
+		const put = (name: string) =>
+			fetch(`${origin}/api/read-later-series/${encodeURIComponent(name)}`, {
+				method: 'PUT',
+			})
+		expect((await put(first)).status).toBe(200)
+		expect((await put(second)).status).toBe(200)
+
+		const listed = await getJson<{
+			seriesSaves: { series: string; savedAt: number }[]
+		}>('/api/read-later')
+		expect(listed.body.seriesSaves.map((save) => save.series)).toEqual([
+			second,
+			first,
+		])
+
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const removed = await fetch(
+				`${origin}/api/read-later-series/${encodeURIComponent(first)}`,
+				{ method: 'DELETE' },
+			)
+			expect(removed.status).toBe(200)
+		}
+		const after = await getJson<{ seriesSaves: { series: string }[] }>(
+			'/api/read-later',
+		)
+		expect(after.body.seriesSaves.map((save) => save.series)).toEqual([second])
+	})
+
+	it('keeps percent signs in series names as written', async () => {
+		const names = ['100%', 'Saga%2FPart']
+		for (const name of names) {
+			const response = await fetch(
+				`${origin}/api/read-later-series/${encodeURIComponent(name)}`,
+				{ method: 'PUT' },
+			)
+			expect(response.status).toBe(200)
+		}
+
+		const listed = await getJson<{ seriesSaves: { series: string }[] }>(
+			'/api/read-later',
+		)
+		expect(listed.body.seriesSaves.map((save) => save.series).sort()).toEqual(
+			[...names].sort(),
+		)
+	})
+
+	it('keeps book and series saves in separate lists and clears series on reset', async () => {
+		const [first] = await listBooks()
+		await fetch(`${origin}/api/read-later/${first!.id}`, { method: 'PUT' })
+		await fetch(`${origin}/api/read-later-series/Saga`, { method: 'PUT' })
+
+		const listed = await getJson<{
+			saves: { bookId: string }[]
+			seriesSaves: { series: string }[]
+		}>('/api/read-later')
+		expect(listed.body.saves.map((save) => save.bookId)).toEqual([first!.id])
+		expect(listed.body.seriesSaves.map((save) => save.series)).toEqual(['Saga'])
+
+		resetMockReadLater()
+		const reset = await getJson<{
+			saves: unknown[]
+			seriesSaves: unknown[]
+		}>('/api/read-later')
+		expect(reset.body).toEqual({ saves: [], seriesSaves: [] })
+	})
 })

@@ -22,3 +22,13 @@ export const readLater = sqliteTable(
 	},
 	(table) => [primaryKey({ columns: [table.userId, table.bookId] })],
 )
+
+export const readLaterSeries = sqliteTable(
+	'read_later_series',
+	{
+		userId: text('user_id').notNull(),
+		series: text('series').notNull(),
+		savedAt: integer('saved_at').notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.series] })],
+)
