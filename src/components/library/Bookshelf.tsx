@@ -167,8 +167,6 @@ export const SeriesBook = ({
 interface FilterControlsProps {
 	query: string
 	setQuery: (value: string) => void
-	format: 'all' | 'epub' | 'zip'
-	setFormat: (value: 'all' | 'epub' | 'zip') => void
 	sort: BookSort
 	setSort: (value: BookSort) => void
 }
@@ -176,30 +174,21 @@ interface FilterControlsProps {
 const FilterControls = ({
 	query,
 	setQuery,
-	format,
-	setFormat,
 	sort,
 	setSort,
 }: FilterControlsProps) => {
 	const clear = () => {
 		setQuery('')
-		setFormat('all')
 	}
 	return (
 		<div className={styles.filters}>
-			<label>
-				形式
-				<select
-					aria-label="形式"
-					value={format}
-					onChange={(event) =>
-						setFormat(event.currentTarget.value as typeof format)
-					}
-				>
-					<option value="all">すべての形式</option>
-					<option value="epub">EPUB</option>
-					<option value="zip">ZIP</option>
-				</select>
+			<label className={styles.searchField}>
+				タイトル・シリーズで検索
+				<input
+					type="search"
+					value={query}
+					onChange={(event) => setQuery(event.currentTarget.value)}
+				/>
 			</label>
 			<label>
 				表示順
@@ -213,7 +202,7 @@ const FilterControls = ({
 					<option value="title">タイトル順</option>
 				</select>
 			</label>
-			{(query || format !== 'all') && (
+			{query && (
 				<button className={styles.clearButton} onClick={clear}>
 					条件をクリア
 				</button>
@@ -460,8 +449,6 @@ interface BookshelfContentProps extends BookshelfProps, BookshelfSaveProps {
 	filtered: CloudBook[]
 	query: string
 	setQuery: (value: string) => void
-	format: 'all' | 'epub' | 'zip'
-	setFormat: (value: 'all' | 'epub' | 'zip') => void
 	sort: BookSort
 	setSort: (value: BookSort) => void
 }
@@ -505,14 +492,13 @@ const OfflineShelf = ({
 	onOpenSave,
 	onRemoveSave,
 	query,
-	format,
 }: Pick<
 	BookshelfContentProps,
 	'savedBooks' | 'busyId' | 'onOpenSave' | 'onRemoveSave'
 > &
-	Pick<BookshelfContentProps, 'query' | 'format'>) => {
+	Pick<BookshelfContentProps, 'query'>) => {
 	const matchedIds = new Set(
-		filterBooks(savedBooks.map(toCloudBook), { query, format }).map(
+		filterBooks(savedBooks.map(toCloudBook), { query, format: 'all' }).map(
 			(book) => book.id,
 		),
 	)
@@ -571,7 +557,6 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 		onOpenSave,
 		onRemoveSave,
 		query,
-		format,
 	} = props
 	const save = {
 		savedIds: props.savedIds,
@@ -592,7 +577,6 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 					onOpenSave={onOpenSave}
 					onRemoveSave={onRemoveSave}
 					query={query}
-					format={format}
 				/>
 			)}
 			{!loading && !listError && (
@@ -621,80 +605,24 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 	)
 }
 
-const searchPanelId = 'bookshelf-search-panel'
-
-interface BookshelfHeaderProps {
-	ready: boolean
-	query: string
-	setQuery: (value: string) => void
-}
-
-const BookshelfHeader = ({ ready, query, setQuery }: BookshelfHeaderProps) => {
-	const [open, setOpen] = useState(false)
-	const inputRef = useRef<HTMLInputElement>(null)
-	useEffect(() => {
-		if (open) inputRef.current?.focus()
-	}, [open])
-	return (
-		<>
-			<header className={styles.header}>
-				<a className={styles.brand} href="/">
-					<strong className={styles.mark}>栞</strong>
-					<span>BOOKSHELF</span>
-				</a>
-				<nav aria-label="メインナビゲーション">
-					<Link to="/history">履歴</Link>
-					<LocalFileButton />
-					<Link
-						to="/config"
-						search={{ from: '/bookshelf', name: undefined, origin: undefined }}
-					>
-						設定
-					</Link>
-					{ready && (
-						<button
-							type="button"
-							className={styles.searchButton}
-							aria-expanded={open}
-							aria-controls={searchPanelId}
-							onClick={() => setOpen((value) => !value)}
-						>
-							<svg
-								className={styles.searchIcon}
-								aria-hidden="true"
-								focusable="false"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="2.2"
-								strokeLinecap="round"
-							>
-								<circle cx="11" cy="11" r="6.5" />
-								<path d="m16 16 4.5 4.5" />
-							</svg>
-							検索
-						</button>
-					)}
-				</nav>
-			</header>
-			<div
-				id={searchPanelId}
-				className={styles.searchPanel}
-				hidden={!ready || !open}
+const BookshelfHeader = () => (
+	<header className={styles.header}>
+		<a className={styles.brand} href="/">
+			<strong className={styles.mark}>栞</strong>
+			<span>BOOKSHELF</span>
+		</a>
+		<nav aria-label="メインナビゲーション">
+			<Link to="/history">履歴</Link>
+			<LocalFileButton />
+			<Link
+				to="/config"
+				search={{ from: '/bookshelf', name: undefined, origin: undefined }}
 			>
-				<label>
-					タイトル・シリーズで検索
-					<input
-						ref={inputRef}
-						type="search"
-						value={query}
-						onChange={(event) => setQuery(event.currentTarget.value)}
-					/>
-				</label>
-			</div>
-		</>
-	)
-}
+				設定
+			</Link>
+		</nav>
+	</header>
+)
 
 // Exact match on the group key; the name is never interpolated into a selector.
 // Moves only the shelf's own overflow container, so the page above it stays put.
@@ -708,7 +636,7 @@ const scrollToSeriesShelf = (container: HTMLElement, seriesTarget: string) => {
 }
 
 const BookshelfContent = (props: BookshelfContentProps) => {
-	const { books, filtered, query, setQuery, seriesTarget } = props
+	const { books, filtered, seriesTarget } = props
 	const ready = !props.loading && !props.listError
 	const scroller = useRef<HTMLElement>(null)
 	const [showBackToTop, setShowBackToTop] = useState(false)
@@ -736,7 +664,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 					setShowBackToTop(event.currentTarget.scrollTop > 320)
 				}
 			>
-				<BookshelfHeader ready={ready} query={query} setQuery={setQuery} />
+				<BookshelfHeader />
 				<div className={styles.intro}>
 					<p className={styles.eyebrow}>あなたの本を、あなたの端末で。</p>
 					<h1>本棚</h1>
@@ -749,10 +677,8 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 			{ready && (
 				<footer className={styles.footer} aria-label="本棚の絞り込みと表示設定">
 					<FilterControls
-						query={query}
-						setQuery={setQuery}
-						format={props.format}
-						setFormat={props.setFormat}
+						query={props.query}
+						setQuery={props.setQuery}
 						sort={props.sort}
 						setSort={props.setSort}
 					/>
@@ -775,11 +701,10 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 	const { books } = props
 	const [query, setQuery] = useState('')
-	const [format, setFormat] = useState<'all' | 'epub' | 'zip'>('all')
 	const [sort, setSort] = useState<BookSort>('series')
 	const filtered = useMemo(
-		() => filterBooks(books, { query, format }),
-		[books, query, format],
+		() => filterBooks(books, { query, format: 'all' }),
+		[books, query],
 	)
 	return (
 		<BookshelfContent
@@ -787,8 +712,6 @@ export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 			filtered={filtered}
 			query={query}
 			setQuery={setQuery}
-			format={format}
-			setFormat={setFormat}
 			sort={sort}
 			setSort={setSort}
 		/>

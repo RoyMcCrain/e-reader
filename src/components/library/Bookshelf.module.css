@@ -74,61 +74,7 @@
 .header nav a:hover {
 	background: var(--surface);
 }
-.header .searchButton {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	min-height: var(--control-h);
-	margin-inline-start: 0.35rem;
-	padding: 0 1rem;
-	border: 0;
-	border-radius: var(--radius);
-	background: var(--accent);
-	color: var(--white);
-	font: inherit;
-	font-weight: 600;
-	white-space: nowrap;
-	cursor: pointer;
-}
-.header .searchButton:hover {
-	background: var(--accent-hover);
-}
-.header .searchButton[aria-expanded='true'] {
-	background: var(--accent-deep);
-}
-.searchIcon {
-	width: 1.05rem;
-	height: 1.05rem;
-	flex: none;
-}
-.searchPanel {
-	max-width: 1240px;
-	margin: 1rem auto 0;
-}
-.searchPanel label {
-	display: grid;
-	gap: 0.4rem;
-	max-width: 29rem;
-	margin-inline-start: auto;
-	padding: 0.9rem 1rem;
-	border: 1px solid var(--line);
-	border-radius: var(--radius);
-	background: var(--paper);
-	font-size: 0.85rem;
-	font-weight: 600;
-}
-.searchPanel input {
-	width: 100%;
-	min-height: var(--control-h);
-	border: 1px solid var(--control-border);
-	border-radius: var(--radius);
-	background: var(--white);
-	padding: 0 0.75rem;
-	font: inherit;
-	font-size: 1rem;
-	font-weight: 400;
-	color: var(--ink);
-}
+
 .intro {
 	max-width: 1240px;
 	margin: 1.75rem auto 0;
@@ -193,8 +139,11 @@
 	font-weight: 600;
 	color: var(--muted);
 }
-.filters select {
-	min-width: 11rem;
+.filters .searchField {
+	flex: 1 1 18rem;
+}
+.filters select,
+.filters input {
 	min-height: var(--control-h);
 	border: 1px solid var(--control-border);
 	border-radius: var(--radius);
@@ -204,6 +153,12 @@
 	font-size: 1rem;
 	font-weight: 400;
 	color: var(--ink);
+}
+.filters select {
+	min-width: 11rem;
+}
+.filters input {
+	width: 100%;
 }
 .layout button {
 	font: inherit;
@@ -404,7 +359,6 @@
 }
 .book:focus-visible,
 .filters :focus-visible,
-.searchPanel :focus-visible,
 .header a:focus-visible,
 .header button:focus-visible {
 	outline: 3px solid var(--focus);
@@ -495,10 +449,6 @@
 	.header nav a {
 		padding: 0 0.3rem;
 	}
-	.header .searchButton {
-		margin-inline-start: 0.25rem;
-		padding: 0 0.55rem;
-	}
 	.intro {
 		margin-top: 1.25rem;
 	}
@@ -518,22 +468,19 @@
 		padding-right: max(1rem, env(safe-area-inset-right));
 		padding-left: max(1rem, env(safe-area-inset-left));
 	}
-	.filters {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.6rem 0.75rem;
-		align-items: stretch;
+	.filters .searchField {
+		flex-basis: 100%;
 	}
 	.filters label {
 		min-width: 0;
 	}
-	.filters select {
+	.filters select,
+	.filters input {
 		width: 100%;
 		min-width: 0;
 		padding: 0 0.45rem;
 	}
 	.filters .clearButton {
-		grid-column: 1 / -1;
 		width: 100%;
 	}
 	.grid {
