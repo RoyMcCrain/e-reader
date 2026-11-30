@@ -20,12 +20,21 @@ import {
 	awaitOwned,
 	awaitWithAbort,
 } from '#lib/reader/epub-layout'
+import {
+	type BookLoader,
+	createOpeningCover,
+	type OpeningCover,
+} from '#lib/reader/epub-opening-cover'
 import type {
 	EpubOptions,
 	EpubSession,
 	ReaderLocation,
 } from '#lib/reader/epub-types'
-import { bindEpubInput, bindHostInput } from '#lib/reader/input'
+import {
+	bindEpubInput,
+	bindHostInput,
+	bindOpeningCoverSwipe,
+} from '#lib/reader/input'
 import type { ReaderSettings } from '#lib/reader/preferences'
 import { secureDocument } from '#lib/reader/security'
 import { collectZipEntries } from '#lib/reader/zip-entries'
@@ -222,10 +231,66 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 	let resizeDirty = false
 	let resize: ResizeObserver | undefined
 	let surface: HTMLElement | undefined
+	let openingCover: OpeningCover | undefined
+	let removeCoverSwipe = () => {}
 	let removeHostInput = () => {}
 	const alive = () => !closed && !options.signal.aborted
+	const publishLocation = (loc: ReaderLocation) => {
+		const spreadSurface = surface
+		if (spreadSurface) {
+			spreadSurface.dataset.atStart = String(loc.atStart)
+			spreadSurface.dataset.atEnd = String(loc.atEnd)
+		}
+		options.onLocation(loc)
+		return loc
+	}
+	const dismissCover = () => {
+		if (!openingCover) return
+		removeCoverSwipe()
+		removeCoverSwipe = () => {}
+		openingCover.dispose()
+		openingCover = undefined
+		surface?.style.removeProperty('visibility')
+		if (surface) surface.inert = false
+	}
+	const showOpeningCover = async (loader: BookLoader) => {
+		if (options.initialCFI && !session.initialRestoreFailed) return
+		if (!book || !surface || navigationEpoch !== 0) return
+		const epoch = navigationEpoch
+		const cover = await createOpeningCover(book, loader, opening.signal)
+		if (!cover) return
+		if (!alive() || epoch !== navigationEpoch || !surface) {
+			cover.dispose()
+			cancelled(options, () => closed)
+			return
+		}
+		options.host.append(cover.element)
+		openingCover = cover
+		surface.style.visibility = 'hidden'
+		surface.inert = true
+		removeCoverSwipe = bindOpeningCoverSwipe(
+			options.host,
+			book.dir === 'rtl' ? 'rtl' : 'ltr',
+			(next) => {
+				if (!active) return
+				return next ? session.next() : session.prev()
+			},
+		)
+	}
+	// Previous is a no-op on the cover; next reveals the real first page.
+	const turnOpeningCover = (forward: boolean) => {
+		if (!openingCover) return false
+		if (forward) {
+			dismissCover()
+			notify()
+		}
+		return true
+	}
 	const notify = (): ReaderLocation | undefined => {
-		if (!alive() || !panes[0]?.view.lastLocation) return
+		if (!alive()) return
+		if (openingCover)
+			return publishLocation({ progress: 0, atStart: true, atEnd: false })
+		if (!panes[0]?.view.lastLocation) return
 		const primary = panes[0].view.lastLocation
 		const renderer = rendererOf(panes[0])
 		const peerRenderer = panes.length > 1 ? panes[1].view.renderer : undefined
@@ -258,13 +323,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 						panes[1].wrapper.style.visibility === 'hidden' &&
 						atEnd),
 		}
-		const spreadSurface = surface
-		if (spreadSurface) {
-			spreadSurface.dataset.atStart = String(loc.atStart)
-			spreadSurface.dataset.atEnd = String(loc.atEnd)
-		}
-		options.onLocation(loc)
-		return loc
+		return publishLocation(loc)
 	}
 	const enqueue = (operation: () => Promise<void>, propagate = false) => {
 		const task = queued.then(async () => {
@@ -501,6 +560,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		const generation = activeGeneration
 		return enqueue(async () => {
 			if (!active || generation !== activeGeneration) return
+			if (turnOpeningCover(forward)) return
 			if (
 				columns === 2 &&
 				panes.length > 1 &&
@@ -542,17 +602,24 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		const target = await primary.view.goTo(href)
 		await awaitPaneLayout(primary, opening.signal)
 		cancelled(options, () => closed)
+		const reached = Boolean(target)
 		// A failed fixed jump can leave lastLocation pointing at the visual lead.
 		if (
 			book!.rendition.layout === 'pre-paginated' &&
 			target?.index !== sectionIndex(book!, primary)
 		)
-			return { previous }
-		return { previous, cfi: primary.view.lastLocation?.cfi }
+			return { previous, reached: false }
+		return { previous, cfi: primary.view.lastLocation?.cfi, reached }
 	}
 	const goToLocation = (href: string) =>
 		enqueue(async () => {
-			const { previous, cfi } = await loadLocation(href)
+			const { previous, cfi, reached } = await loadLocation(href)
+			if (openingCover) {
+				// A failed jump must not reveal the real page under the cover.
+				if (!reached) return
+				dismissCover()
+				notify()
+			}
 			if (!cfi) return
 			const fixed = book!.rendition.layout === 'pre-paginated'
 			const changed = fixed ? collapse(cfi) !== readingAnchor : cfi !== previous
@@ -683,6 +750,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 					await restorePrior()
 					return
 				}
+				dismissCover()
 				notify()
 				restored = true
 			}).then(() => restored)
@@ -737,6 +805,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 				pane.wrapper.remove()
 			})
 			panes = []
+			dismissCover()
 			surface?.remove()
 			surface = undefined
 			removeHooks()
@@ -823,6 +892,8 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		})
 		resize.observe(options.host)
 		await enqueue(() => layout(Boolean(readingAnchor)), true)
+		cancelled(options, () => closed)
+		await showOpeningCover(loader)
 		cancelled(options, () => closed)
 		notify()
 		return session

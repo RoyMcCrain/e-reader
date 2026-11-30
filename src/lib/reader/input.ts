@@ -270,6 +270,13 @@ export const bindHostInput = (
 	}
 }
 
+// Opening covers sit beside the foliate iframe, so their touches reach the host.
+export const bindOpeningCoverSwipe = (
+	host: HTMLElement,
+	direction: Direction,
+	turn: Turn,
+) => bindSwipe(host, direction, notifyTurn(host, turn))
+
 export const bindEpubInput = (
 	view: FoliateViewElement,
 	host: HTMLElement,
