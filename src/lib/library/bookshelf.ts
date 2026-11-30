@@ -78,16 +78,28 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 export const sortBooks = (books: CloudBook[], sort: BookSort) =>
 	[...books].sort(comparators[sort])
 
-// Random pickup without replacement. The injected random keeps tests deterministic.
+// Unbiased integer in [0, upper) via rejection sampling over uint32 values.
+const uniformIndex = (upper: number) => {
+	const range = 2 ** 32
+	const ceiling = range - (range % upper)
+	for (;;) {
+		const sample = new Uint32Array(1)
+		globalThis.crypto.getRandomValues(sample)
+		const value = sample[0]!
+		if (value < ceiling) return value % upper
+	}
+}
+
+// Random pickup without replacement. The injected index picker keeps tests deterministic.
 export const pickRandomBooks = (
 	books: CloudBook[],
 	count: number,
-	random: () => number = Math.random,
+	randomIndex: (upper: number) => number = uniformIndex,
 ) => {
 	const pool = [...books]
 	const picked: CloudBook[] = []
 	while (picked.length < count && pool.length > 0) {
-		const [book] = pool.splice(Math.floor(random() * pool.length), 1)
+		const [book] = pool.splice(randomIndex(pool.length), 1)
 		if (book) picked.push(book)
 	}
 	return picked

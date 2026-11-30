@@ -1,12 +1,13 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
 	BookCover,
 	BookshelfBook,
 	SeriesBook,
+	ShelfItem,
 } from '#components/library/Bookshelf'
-import { booksFromResponse } from '#components/library/Library'
+import { booksFromResponse, useOfflineSaves } from '#components/library/Library'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
@@ -16,13 +17,7 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
-import { loadOfflineFile, removeOfflineBook } from '#lib/library/offline-books'
-import {
-	fetchMergedReadLater,
-	removeReadLater,
-	removeReadLaterSeries,
-} from '#lib/library/read-later'
-import type { SavedBook, SavedSeries } from '#lib/library/read-later'
+import { loadOfflineFile } from '#lib/library/offline-books'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -157,16 +152,24 @@ const RecentBooksPreview = ({ books }: { books: CloudBook[] }) => {
 
 const offlineOpenFailed =
 	'本をダウンロードできませんでした。通信状況を確認して、もう一度お試しください。'
-const seriesRemoveFailed =
-	'シリーズを後で読むから削除できませんでした。通信状況を確認して、もう一度お試しください。'
+
+type OfflineSaves = Pick<
+	ReturnType<typeof useOfflineSaves>,
+	| 'savedBooks'
+	| 'savedSeries'
+	| 'seriesBusy'
+	| 'saveBusyId'
+	| 'removeSave'
+	| 'removeSeries'
+>
 
 const SavedSeriesItems = ({
 	series,
 	busy,
 	onRemove,
 }: {
-	series: SavedSeries[]
-	busy: string
+	series: OfflineSaves['savedSeries']
+	busy: boolean
 	onRemove: (series: string) => void
 }) =>
 	series.map((entry) => (
@@ -186,7 +189,7 @@ const SavedSeriesItems = ({
 			<button
 				className={styles.removeButton}
 				aria-label={`${entry.series}シリーズを後で読むから削除`}
-				disabled={busy !== ''}
+				disabled={busy}
 				onClick={() => onRemove(entry.series)}
 			>
 				削除
@@ -194,28 +197,19 @@ const SavedSeriesItems = ({
 		</li>
 	))
 
-const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
+const OfflinePreview = ({
+	savedBooks,
+	savedSeries,
+	seriesBusy,
+	saveBusyId,
+	removeSave,
+	removeSeries,
+	setSaveError,
+}: OfflineSaves & { setSaveError: (message: string) => void }) => {
 	const { setFile } = useReaderApp()
-	const [saves, setSaves] = useState<SavedBook[]>([])
-	const [savedSeries, setSavedSeries] = useState<SavedSeries[]>([])
-	const [seriesBusy, setSeriesBusy] = useState('')
 	const [busyId, setBusyId] = useState('')
-	const [openError, setOpenError] = useState('')
 	const alive = useRef(true)
 	const pending = useRef<AbortController | null>(null)
-	const reloadId = useRef(0)
-	const reloadSaves = useCallback(() => {
-		reloadId.current += 1
-		const current = reloadId.current
-		void fetchMergedReadLater(books).then(
-			(list) => {
-				if (!alive.current || reloadId.current !== current) return
-				setSaves(list.books)
-				setSavedSeries(list.series)
-			},
-			() => {},
-		)
-	}, [books])
 	useEffect(() => {
 		alive.current = true
 		return () => {
@@ -223,44 +217,14 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 			pending.current?.abort()
 		}
 	}, [])
-	useEffect(() => {
-		reloadSaves()
-	}, [reloadSaves])
-	// Server removal is best-effort: offline removes only this device, while an
-	// online failure keeps the local copy and reports an error instead of
-	// resurrecting the entry on the next reload.
-	const removeSave = async (bookId: string) => {
-		try {
-			await removeReadLater(bookId)
-		} catch (error) {
-			if (!(error instanceof TypeError)) {
-				setOpenError(
-					'後で読むの削除に失敗しました。通信状況を確認して、もう一度お試しください。',
-				)
-				return
-			}
-		}
-		await removeOfflineBook(bookId)
-		reloadSaves()
-	}
-	const removeSeries = async (series: string) => {
-		if (seriesBusy) return
-		setSeriesBusy(series)
-		setOpenError('')
-		try {
-			await removeReadLaterSeries(series)
-		} catch {
-			if (alive.current) setOpenError(seriesRemoveFailed)
-		} finally {
-			if (alive.current) setSeriesBusy('')
-			reloadSaves()
-		}
-	}
-	const openSaved = async (book: CloudBook, signal: AbortSignal) => {
-		const saved = await loadOfflineFile(book.id).catch(() => undefined)
+	const openSaved = async (
+		bookId: string,
+		signal: AbortSignal,
+	): Promise<void> => {
+		const saved = await loadOfflineFile(bookId).catch(() => undefined)
 		if (!alive.current || signal.aborted) return
 		if (saved) setFile(saved)
-		else setOpenError(offlineOpenFailed)
+		else setSaveError(offlineOpenFailed)
 	}
 	const openBook = async (book: CloudBook) => {
 		if (busyId) return
@@ -268,20 +232,20 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 		const controller = new AbortController()
 		pending.current = controller
 		setBusyId(book.id)
-		setOpenError('')
+		setSaveError('')
 		try {
 			const file = await downloadBookFile(book, controller.signal)
 			if (!alive.current || controller.signal.aborted) return
 			setFile(file)
 		} catch {
 			if (!alive.current || controller.signal.aborted) return
-			await openSaved(book, controller.signal)
+			await openSaved(book.id, controller.signal)
 		} finally {
 			if (pending.current === controller) pending.current = null
 			setBusyId((current) => (current === book.id ? '' : current))
 		}
 	}
-	const savedCount = saves.length + savedSeries.length
+	const savedCount = savedBooks.length + savedSeries.length
 	if (savedCount === 0) return null
 	return (
 		<section className={styles.preview} aria-labelledby="top-offline-heading">
@@ -292,10 +256,10 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 			<ul className={styles.previewGrid}>
 				<SavedSeriesItems
 					series={savedSeries}
-					busy={seriesBusy}
-					onRemove={(series) => void removeSeries(series)}
+					busy={seriesBusy.size > 0}
+					onRemove={removeSeries}
 				/>
-				{saves.map((save) => (
+				{savedBooks.map((save) => (
 					<li key={save.bookId}>
 						<BookshelfBook
 							book={{
@@ -310,14 +274,51 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 						<button
 							className={styles.removeButton}
 							aria-label={`${save.name}を後で読むから削除`}
-							onClick={() => void removeSave(save.bookId)}
+							disabled={saveBusyId === save.bookId}
+							onClick={() => removeSave(save.bookId)}
 						>
 							削除
 						</button>
 					</li>
 				))}
 			</ul>
-			{openError && <p role="alert">{openError}</p>}
+		</section>
+	)
+}
+
+const randomPickupLimit = 10
+
+const RandomPickup = ({
+	books,
+	savedIds,
+	saveBusyId,
+	onToggleSave,
+}: {
+	books: CloudBook[]
+	savedIds: Set<string>
+	saveBusyId: string
+	onToggleSave: (book: CloudBook) => void
+}) => {
+	if (books.length === 0) return null
+	return (
+		<section className={styles.preview} aria-labelledby="top-random-heading">
+			<div className={styles.previewHead}>
+				<h2 id="top-random-heading">ランダムピックアップ</h2>
+				<span>最大{randomPickupLimit}</span>
+			</div>
+			<ul className={styles.previewGrid}>
+				{books.map((book) => (
+					<ShelfItem
+						key={book.id}
+						book={book}
+						savedIds={savedIds}
+						saveBusyId={saveBusyId}
+						onToggleSave={onToggleSave}
+					>
+						<SeriesBook book={book} from="/" />
+					</ShelfItem>
+				))}
+			</ul>
 		</section>
 	)
 }
@@ -325,9 +326,13 @@ const OfflinePreview = ({ books }: { books: CloudBook[] }) => {
 function Home() {
 	const navigate = useNavigate()
 	const [books, setBooks] = useState<CloudBook[]>([])
+	const [randomBooks, setRandomBooks] = useState<CloudBook[]>([])
 	const [loading, setLoading] = useState(true)
 	const [listError, setListError] = useState<LoadError>('')
 	const [retryKey, setRetryKey] = useState(0)
+	const [saveError, setSaveError] = useState('')
+	const saves = useOfflineSaves(books, setSaveError)
+	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
 	useEffect(() => {
 		const controller = new AbortController()
 		void (async () => {
@@ -349,7 +354,9 @@ function Home() {
 				}
 				const result: unknown = await response.json()
 				if (!controller.signal.aborted) {
-					setBooks(booksFromResponse(result))
+					const loaded = booksFromResponse(result)
+					setBooks(loaded)
+					setRandomBooks(pickRandomBooks(loaded, randomPickupLimit))
 					setLoading(false)
 				}
 			} catch {
@@ -365,7 +372,6 @@ function Home() {
 		books.filter((book) => book.uploadedAt),
 		'newest',
 	).slice(0, 10)
-	const randomBooks = useMemo(() => pickRandomBooks(books, 5), [books])
 	return (
 		<main className={styles.home}>
 			<div className={styles.brand}>
@@ -388,7 +394,16 @@ function Home() {
 					</Link>
 				</p>
 			</section>
-			<OfflinePreview books={books} />
+			<OfflinePreview
+				savedBooks={saves.savedBooks}
+				savedSeries={saves.savedSeries}
+				seriesBusy={saves.seriesBusy}
+				saveBusyId={saves.saveBusyId}
+				removeSave={saves.removeSave}
+				removeSeries={saves.removeSeries}
+				setSaveError={setSaveError}
+			/>
+			{saveError && <p role="alert">{saveError}</p>}
 			{loading ? (
 				<p>本を確認しています…</p>
 			) : listError === 'auth' ? (
@@ -435,24 +450,12 @@ function Home() {
 							</ul>
 						</section>
 					)}
-					{randomBooks.length > 0 && (
-						<section
-							className={styles.preview}
-							aria-labelledby="top-random-heading"
-						>
-							<div className={styles.previewHead}>
-								<h2 id="top-random-heading">ランダムピックアップ</h2>
-								<span>最大5</span>
-							</div>
-							<ul className={styles.previewGrid}>
-								{randomBooks.map((book) => (
-									<li key={book.id}>
-										<SeriesBook book={book} from="/" />
-									</li>
-								))}
-							</ul>
-						</section>
-					)}
+					<RandomPickup
+						books={randomBooks}
+						savedIds={savedIds}
+						saveBusyId={saves.saveBusyId}
+						onToggleSave={saves.toggleSave}
+					/>
 				</>
 			)}
 			<footer className={styles.foot}>
