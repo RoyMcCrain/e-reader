@@ -26,6 +26,9 @@ export interface SavedBook {
 	savedAt: number
 	local: boolean
 	genre?: CloudBook['genre']
+	series?: CloudBook['series']
+	author?: CloudBook['author']
+	authors?: CloudBook['authors']
 }
 
 export interface SavedSeries {
@@ -146,6 +149,9 @@ const metadataOf = (
 			format: book.format,
 			size: book.size,
 			genre: book.genre,
+			series: book.series,
+			author: book.author,
+			authors: book.authors,
 		}
 	const save = local.get(bookId)
 	if (save) return { name: save.name, format: save.format, size: save.size }

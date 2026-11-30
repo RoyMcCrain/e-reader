@@ -54,14 +54,24 @@ export const matchesGenre = (book: CloudBook, genre: GenreFilter = 'all') => {
 	return bookGenre === genre
 }
 
+const bookAuthors = (book: CloudBook) => {
+	const author = parseAuthorName(book.author)
+	return [
+		...(author === undefined ? [] : [author]),
+		...parseAuthorList(book.authors),
+	]
+}
+
 export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 	const terms = normalize(filters.query).trim().split(/\s+/u).filter(Boolean)
 	return books.filter((book) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
 		if (!matchesGenre(book, filters.genre)) return false
-		const title = normalize(book.name)
-		const series = normalize(book.series ?? '')
-		return terms.every((term) => title.includes(term) || series.includes(term))
+		if (terms.length === 0) return true
+		const fields = [book.name, book.series ?? '', ...bookAuthors(book)].map(
+			normalize,
+		)
+		return terms.every((term) => fields.some((field) => field.includes(term)))
 	})
 }
 
@@ -162,14 +172,6 @@ export const formatReadAt = (readAt: number) => {
 	const date = new Date(readAt)
 	if (!Number.isFinite(date.getTime())) return ''
 	return readAtFormatter.format(date)
-}
-
-const bookAuthors = (book: CloudBook) => {
-	const author = parseAuthorName(book.author)
-	return [
-		...(author === undefined ? [] : [author]),
-		...parseAuthorList(book.authors),
-	]
 }
 
 // Valid author names in first-seen order, de-duplicated.
