@@ -490,3 +490,36 @@ describe('same-author series', () => {
 		}
 	})
 })
+
+describe('display title', () => {
+	const titled: CloudBook = {
+		id: 'a'.repeat(64),
+		name: 'old-file.epub',
+		title: '表示名 星',
+		format: 'epub',
+		size: 1,
+	}
+	const plain: CloudBook = {
+		id: 'b'.repeat(64),
+		name: '猫.epub',
+		format: 'epub',
+		size: 1,
+	}
+
+	test('searches the title and still finds the original file name', () => {
+		const filters = { query: '表示名', format: 'all' as const }
+		expect(filterBooks([titled, plain], filters)).toEqual([titled])
+		expect(
+			filterBooks([titled, plain], { query: 'old-file', format: 'all' }),
+		).toEqual([titled])
+	})
+
+	test('sorts by the title when one is set, and by the file name otherwise', () => {
+		const late: CloudBook = { ...titled, id: 'c'.repeat(64), title: 'ZZZ' }
+		const early: CloudBook = { ...plain, id: 'd'.repeat(64), name: 'AAA.epub' }
+		expect(sortBooks([late, early], 'title').map((book) => book.id)).toEqual([
+			early.id,
+			late.id,
+		])
+	})
+})

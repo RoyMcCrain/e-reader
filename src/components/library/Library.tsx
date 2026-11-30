@@ -10,10 +10,12 @@ import {
 	SeriesSaveButton,
 } from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
+import { SeriesRename } from '#components/library/SeriesRename'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import type { PendingBook } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
+	displayTitle,
 	latestReadBook,
 	selectRelatedSeries,
 	seriesAuthors,
@@ -186,7 +188,7 @@ const BookList = ({ books, busyId, openBook }: BookListProps) =>
 						disabled={Boolean(busyId)}
 						onClick={() => openBook(book)}
 					>
-						<span className={styles.name}>{book.name}</span>
+						<span className={styles.name}>{displayTitle(book)}</span>
 						<span className={styles.metadata}>
 							{book.format.toUpperCase()} · {formatSize(book.size)}
 						</span>
@@ -417,6 +419,7 @@ interface SeriesDetailsProps {
 	savedIds: Set<string>
 	saveBusyId: string
 	toggleBookSave: (book: CloudBook) => void
+	onRenamed: (books: CloudBook[]) => void
 }
 
 const SeriesBookList = ({
@@ -517,12 +520,12 @@ const SeriesProgress = ({
 	return (
 		<button
 			className={styles.resume}
-			aria-label={`続きを読む、${latest.book.name}`}
+			aria-label={`続きを読む、${displayTitle(latest.book)}`}
 			disabled={Boolean(busyId)}
 			onClick={() => openBook(latest.book)}
 		>
 			続きを読む
-			<span>{latest.book.name.replace(/\.(epub|zip)$/i, '')}</span>
+			<span>{displayTitle(latest.book).replace(/\.(epub|zip)$/i, '')}</span>
 		</button>
 	)
 }
@@ -559,14 +562,29 @@ const SeriesHeading = ({
 	savedSeries,
 	seriesBusy,
 	toggleSeries,
+	seriesFrom,
+	hasVolumes,
+	onRenamed,
 }: Pick<
 	SeriesDetailsProps,
-	'seriesName' | 'savedSeries' | 'seriesBusy' | 'toggleSeries'
-> & { title: string }) => {
+	| 'seriesName'
+	| 'savedSeries'
+	| 'seriesBusy'
+	| 'toggleSeries'
+	| 'seriesFrom'
+	| 'onRenamed'
+> & { title: string; hasVolumes: boolean }) => {
 	const series = parseReadLaterSeriesName(seriesName)
 	return (
 		<div className={styles.seriesHeading}>
 			<h1>{title}</h1>
+			{seriesName !== undefined && hasVolumes && (
+				<SeriesRename
+					series={seriesName}
+					from={seriesFrom}
+					onRenamed={onRenamed}
+				/>
+			)}
 			{series !== undefined && (
 				<SeriesSaveButton
 					series={series}
@@ -607,6 +625,9 @@ const SeriesDetails = (props: SeriesDetailsProps) => {
 				savedSeries={props.savedSeries}
 				seriesBusy={props.seriesBusy}
 				toggleSeries={props.toggleSeries}
+				seriesFrom={seriesFrom}
+				hasVolumes={selected.length > 0}
+				onRenamed={props.onRenamed}
 			/>
 			{authors && <p>著者: {authors}</p>}
 			{ready && <p>{selected.length} 冊</p>}
@@ -705,6 +726,7 @@ export const Library = ({
 				busyId={busyId}
 				openBook={openBook}
 				downloadError={downloadError}
+				onBooksSaved={setBooks}
 				seriesTarget={seriesTarget}
 				savedIds={savedIds}
 				savedSeries={savedSeries}
@@ -757,6 +779,7 @@ export const Library = ({
 				savedIds={savedIds}
 				saveBusyId={saveBusyId}
 				toggleBookSave={toggleSave}
+				onRenamed={setBooks}
 			/>
 		)
 	return (

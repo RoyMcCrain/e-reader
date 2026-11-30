@@ -2,9 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { LibraryEditor } from '#components/library/LibraryEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import {
+	displayTitle,
 	filterBooks,
 	formatUploadDay,
 	groupBooks,
@@ -29,6 +31,7 @@ export interface BookshelfProps {
 	openBook: (book: CloudBook) => void
 	downloadError: string
 	seriesTarget?: string
+	onBooksSaved?: (books: CloudBook[]) => void
 }
 
 export interface BookshelfSaveProps {
@@ -59,7 +62,7 @@ interface BookActions {
 
 export const BookCover = ({
 	book,
-	title = book.name,
+	title = displayTitle(book),
 }: {
 	book: CloudBook
 	title?: string
@@ -84,7 +87,7 @@ export const BookCover = ({
 				/>
 				<span className={styles.spine} />
 				<span className={styles.coverTitle}>
-					{book.name.replace(/\.(epub|zip)$/i, '')}
+					{displayTitle(book).replace(/\.(epub|zip)$/i, '')}
 				</span>
 				<span className={styles.badge}>{book.format.toUpperCase()}</span>
 			</span>
@@ -100,7 +103,7 @@ export const BookshelfBook = ({
 }: BookActions & { book: CloudBook }) => (
 	<button
 		className={styles.book}
-		aria-label={`${book.name}、${book.format.toUpperCase()}`}
+		aria-label={`${displayTitle(book)}、${book.format.toUpperCase()}`}
 		disabled={Boolean(busyId)}
 		onClick={() => openBook(book)}
 	>
@@ -208,7 +211,7 @@ export const SeriesBook = ({
 		className={styles.book}
 		to="/bookshelf/series"
 		search={{ name: book.series, from }}
-		aria-label={`${book.name}、${book.format.toUpperCase()}`}
+		aria-label={`${displayTitle(book)}、${book.format.toUpperCase()}`}
 	>
 		<BookCover book={book} />
 	</Link>
@@ -798,7 +801,13 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 	)
 }
 
-const BookshelfHeader = () => (
+const BookshelfHeader = ({
+	books,
+	onBooksSaved,
+}: {
+	books: CloudBook[]
+	onBooksSaved?: (books: CloudBook[]) => void
+}) => (
 	<header className={styles.header}>
 		<a className={styles.brand} href="/">
 			<strong className={styles.mark}>栞</strong>
@@ -807,6 +816,7 @@ const BookshelfHeader = () => (
 		<nav aria-label="メインナビゲーション">
 			<Link to="/history">履歴</Link>
 			<LocalFileButton />
+			{onBooksSaved && <LibraryEditor books={books} onSaved={onBooksSaved} />}
 			<Link
 				to="/config"
 				search={{ from: '/bookshelf', name: undefined, origin: undefined }}
@@ -857,7 +867,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 					setShowBackToTop(event.currentTarget.scrollTop > 320)
 				}
 			>
-				<BookshelfHeader />
+				<BookshelfHeader books={books} onBooksSaved={props.onBooksSaved} />
 				<div className={styles.intro}>
 					<p className={styles.eyebrow}>あなたの本を、あなたの端末で。</p>
 					<h1>本棚</h1>

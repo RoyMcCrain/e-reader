@@ -1,3 +1,5 @@
+import type { D1Database } from '@cloudflare/workers-types'
+
 import { parseBookGenre } from '#lib/library/genres.ts'
 import {
 	parseAuthorList,
@@ -7,6 +9,8 @@ import {
 import type { LibraryResponse, CloudBook } from '#lib/library/types'
 import { checkAccess, type AccessEnv } from '#server/access.ts'
 import { extractCover, type CoverImage } from '#server/cover.ts'
+import { handleBookEdit } from '#server/library-edits-route.ts'
+import { overlayEdits, readEditSnapshot } from '#server/library-edits.ts'
 
 interface StoredObject {
 	body: ReadableStream<Uint8Array> | null
@@ -20,6 +24,7 @@ interface R2BucketLike {
 
 export interface LibraryEnv extends AccessEnv {
 	BOOKS: R2BucketLike
+	DB?: D1Database
 }
 
 const baseHeaders = {
@@ -273,23 +278,37 @@ const serveBookAsset = async (bucket: R2BucketLike, pathname: string) => {
 	return match[2] ? serveCover(bucket, book) : downloadBook(bucket, book)
 }
 
+// The list is the R2 manifest with any D1 edits overlaid; without D1 it is served as stored.
+const serveBookList = async (env: LibraryEnv) => {
+	const manifest = await readManifest(env.BOOKS)
+	if (!manifest) return response('Invalid library manifest', 503)
+	const listed = env.DB
+		? overlayEdits(manifest, (await readEditSnapshot(env.DB)).edits)
+		: manifest
+	return response(JSON.stringify(listed), 200, {
+		'Content-Type': 'application/json; charset=utf-8',
+	})
+}
+
+// Book edits are D1-only writes; they live in their own module.
+const serveEdit = (request: Request, env: LibraryEnv) =>
+	handleBookEdit(request, env.DB, () => readManifest(env.BOOKS))
+
 const serveLibrary = async (
 	request: Request,
 	env: LibraryEnv,
 	pathname: string,
 ) => {
 	try {
+		if (request.method === 'PATCH' && pathname === '/api/books')
+			return await serveEdit(request, env)
 		if (request.method !== 'GET')
-			return response('Method not allowed', 405, { Allow: 'GET' })
-		if (pathname === '/api/books') {
-			const manifest = await readManifest(env.BOOKS)
-			return manifest
-				? response(JSON.stringify(manifest), 200, {
-						'Content-Type': 'application/json; charset=utf-8',
-					})
-				: response('Invalid library manifest', 503)
-		}
-		return await serveBookAsset(env.BOOKS, pathname)
+			return response('Method not allowed', 405, {
+				Allow: pathname === '/api/books' ? 'GET, PATCH' : 'GET',
+			})
+		return pathname === '/api/books'
+			? await serveBookList(env)
+			: await serveBookAsset(env.BOOKS, pathname)
 	} catch {
 		return response('Service unavailable', 503)
 	}

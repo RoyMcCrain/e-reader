@@ -16,8 +16,10 @@ const titleCollator = new Intl.Collator('ja', {
 })
 const normalize = (value: string) =>
 	value.normalize('NFKC').toLocaleLowerCase('ja')
+// The edited title is the display name; the original file name is the fallback.
+export const displayTitle = (book: CloudBook) => book.title ?? book.name
 const compareTitle = (left: CloudBook, right: CloudBook) =>
-	titleCollator.compare(left.name, right.name) ||
+	titleCollator.compare(displayTitle(left), displayTitle(right)) ||
 	left.id.localeCompare(right.id)
 const compareSeries = (left: string, right: string) =>
 	titleCollator.compare(left, right)
@@ -68,9 +70,13 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
 		if (!matchesGenre(book, filters.genre)) return false
 		if (terms.length === 0) return true
-		const fields = [book.name, book.series ?? '', ...bookAuthors(book)].map(
-			normalize,
-		)
+		// The file name stays searchable so a title edit never hides the original.
+		const fields = [
+			displayTitle(book),
+			book.name,
+			book.series ?? '',
+			...bookAuthors(book),
+		].map(normalize)
 		return terms.every((term) => fields.some((field) => field.includes(term)))
 	})
 }

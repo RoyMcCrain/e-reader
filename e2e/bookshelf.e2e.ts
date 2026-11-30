@@ -1770,3 +1770,133 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 	}))
 	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
 })
+
+test('bulk edit changes only the ticked genre and keeps each other field', async ({
+	page,
+}) => {
+	const shelf = [
+		{ id: 'a'.repeat(64), name: '編集A.epub', format: 'epub', size: 10 },
+		{
+			id: 'b'.repeat(64),
+			name: '編集B.epub',
+			format: 'epub',
+			size: 10,
+			author: '星野 文',
+		},
+		{ id: 'c'.repeat(64), name: '編集C.zip', format: 'zip', size: 10 },
+	]
+	let committed = shelf
+	await mockLibrary(page, shelf)
+	await page.route('**/api/books', async (route) => {
+		if (route.request().method() === 'GET')
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ books: committed }),
+			})
+		const body = route.request().postDataJSON() as {
+			ids: string[]
+			changes: { genre: string }
+		}
+		expect(body.changes).toEqual({ genre: 'novel' })
+		committed = committed.map((book) =>
+			body.ids.includes(book.id)
+				? { ...book, genre: body.changes.genre }
+				: book,
+		)
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: committed }),
+		})
+	})
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.goto('/bookshelf')
+	await page.getByRole('button', { name: '書籍情報を編集' }).click()
+	const dialog = page.getByRole('dialog', { name: '書籍情報を編集' })
+	await dialog.getByRole('checkbox', { name: '編集A.epub' }).check()
+	await dialog.getByRole('checkbox', { name: '編集C.zip' }).check()
+	await expect(dialog.getByText('2 冊を選択中')).toBeVisible()
+	await dialog
+		.getByRole('checkbox', { name: 'ジャンル（空欄で未分類）を変更する' })
+		.check()
+	const genre = dialog.getByRole('combobox', {
+		name: 'ジャンル（空欄で未分類）',
+	})
+	await genre.selectOption({ label: '小説' })
+	const search = dialog.getByRole('searchbox', { name: '検索' })
+	await search.fill('編集A')
+	await search.press('Enter')
+	await expect(dialog.getByText('2 冊を選択中')).toBeVisible()
+	await dialog.getByRole('button', { name: '変更を保存', exact: true }).click({
+		timeout: 3_000,
+	})
+	await expect(dialog.getByText('0 冊を選択中')).toBeVisible()
+	await page.reload()
+	await page
+		.getByRole('combobox', { name: 'ジャンル', exact: true })
+		.selectOption('novel')
+	await expect(
+		page.getByRole('button', { name: '編集A.epub、EPUB' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: '編集C.zip、ZIP' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: '編集B.epub、EPUB' }),
+	).toBeHidden()
+	const dimensions = await page.evaluate(() => ({
+		client: document.documentElement.clientWidth,
+		scroll: document.documentElement.scrollWidth,
+	}))
+	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
+})
+
+test('renaming a series moves the page to the new name and keeps the return origin', async ({
+	page,
+}) => {
+	const shelf = [
+		{
+			id: 'a'.repeat(64),
+			name: '改名1.zip',
+			format: 'zip',
+			size: 10,
+			series: '旧シリーズ',
+		},
+	]
+	let committed = shelf
+	await mockLibrary(page, shelf)
+	await page.route('**/api/books', async (route) => {
+		if (route.request().method() === 'GET')
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ books: committed }),
+			})
+		committed = committed.map((book) => ({ ...book, series: '新シリーズ' }))
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: committed }),
+		})
+	})
+	await page.goto(
+		'/bookshelf/series?name=%E6%97%A7%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA&from=%2Fbookshelf',
+	)
+	await page.getByRole('button', { name: 'シリーズ名を変更' }).click()
+	await page
+		.getByRole('textbox', { name: '新しいシリーズ名' })
+		.fill('新シリーズ')
+	await page.getByRole('button', { name: 'シリーズ名を保存' }).click()
+	await expect(
+		page.getByRole('heading', { level: 1, name: '新シリーズ', exact: true }),
+	).toBeVisible()
+	const url = new URL(page.url())
+	expect(url.pathname).toBe('/bookshelf/series')
+	expect(url.searchParams.get('name')).toBe('新シリーズ')
+	expect(url.searchParams.get('from')).toBe('/bookshelf')
+	// The moved volume must still be listed under the new name, not a stale page list.
+	await expect(
+		page.getByRole('button', { name: '改名1.zip、ZIP', exact: true }),
+	).toBeVisible()
+})
