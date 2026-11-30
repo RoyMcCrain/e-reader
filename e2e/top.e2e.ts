@@ -37,15 +37,15 @@ test('top previews at most ten new books without a file input', async ({
 		'href',
 		'/bookshelf',
 	)
-	await expect(
-		page.getByRole('link', { name: '最近読んだ本' }),
-	).toHaveAttribute('href', '/history')
+	await expect(page.getByRole('link', { name: '最近読んだ本' })).toHaveCount(0)
 	await expect(page.getByRole('region', { name: 'シリーズ' })).toHaveCount(0)
 	const recent = page.getByRole('region', { name: '新しい本' })
 	await expect(recent.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B2\.epub/ })).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B1\.epub/ })).toHaveCount(0)
 	await expect(recent.getByRole('link', { name: /B0\.epub/ })).toHaveCount(0)
+	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
+	await expect(random.getByRole('link')).toHaveCount(5)
 })
 
 test('top shows recently read books in recency order capped at ten', async ({
