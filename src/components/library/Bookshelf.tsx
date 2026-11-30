@@ -9,9 +9,12 @@ import {
 	formatUploadDay,
 	groupBooks,
 	groupBooksByUploadDate,
+	matchesGenre,
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
+import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
+import type { GenreFilter } from '#lib/library/genres'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
@@ -215,6 +218,8 @@ export const SeriesBook = ({
 interface FilterControlsProps {
 	query: string
 	setQuery: (value: string) => void
+	genre: GenreFilter
+	setGenre: (value: GenreFilter) => void
 	sort: BookSort
 	setSort: (value: BookSort) => void
 }
@@ -222,11 +227,14 @@ interface FilterControlsProps {
 const FilterControls = ({
 	query,
 	setQuery,
+	genre,
+	setGenre,
 	sort,
 	setSort,
 }: FilterControlsProps) => {
 	const clear = () => {
 		setQuery('')
+		setGenre('all')
 	}
 	return (
 		<div className={styles.filters}>
@@ -250,7 +258,23 @@ const FilterControls = ({
 					<option value="title">タイトル順</option>
 				</select>
 			</label>
-			{query && (
+			<label>
+				ジャンル
+				<select
+					aria-label="ジャンル"
+					value={genre}
+					onChange={(event) =>
+						setGenre(parseGenreFilter(event.currentTarget.value) ?? 'all')
+					}
+				>
+					{genreFilterOptions.map((option) => (
+						<option key={option.value} value={option.value}>
+							{option.label}
+						</option>
+					))}
+				</select>
+			</label>
+			{(query || genre !== 'all') && (
 				<button className={styles.clearButton} onClick={clear}>
 					条件をクリア
 				</button>
@@ -566,12 +590,9 @@ const AllBooks = (props: AllBooksProps) => (
 	</section>
 )
 
-interface BookshelfContentProps extends BookshelfProps, BookshelfSaveProps {
+interface BookshelfContentProps
+	extends BookshelfProps, BookshelfSaveProps, FilterControlsProps {
 	filtered: CloudBook[]
-	query: string
-	setQuery: (value: string) => void
-	sort: BookSort
-	setSort: (value: BookSort) => void
 }
 
 export const LibraryStateMessage = ({
@@ -605,6 +626,7 @@ const toCloudBook = (save: SavedBook): CloudBook => ({
 	name: save.name,
 	format: save.format,
 	size: save.size,
+	genre: save.genre,
 })
 
 const OfflineShelf = ({
@@ -616,6 +638,7 @@ const OfflineShelf = ({
 	onRemoveSave,
 	onRemoveSeries,
 	query,
+	genre,
 }: Pick<
 	BookshelfContentProps,
 	| 'savedBooks'
@@ -626,22 +649,27 @@ const OfflineShelf = ({
 	| 'onRemoveSave'
 	| 'onRemoveSeries'
 > &
-	Pick<BookshelfContentProps, 'query'>) => {
+	Pick<BookshelfContentProps, 'query' | 'genre'>) => {
 	const matchedIds = new Set(
-		filterBooks(savedBooks.map(toCloudBook), { query, format: 'all' }).map(
-			(book) => book.id,
-		),
+		filterBooks(savedBooks.map(toCloudBook), {
+			query,
+			format: 'all',
+			genre,
+		}).map((book) => book.id),
 	)
 	const visibleSaves = savedBooks.filter((save) => matchedIds.has(save.bookId))
 	const normalizedQuery = query.trim().toLocaleLowerCase('ja')
-	const visibleSeries = savedSeries.filter(
-		(entry) =>
-			!normalizedQuery ||
-			entry.series.toLocaleLowerCase('ja').includes(normalizedQuery) ||
-			entry.books.some((book) =>
-				book.name.toLocaleLowerCase('ja').includes(normalizedQuery),
-			),
-	)
+	const visibleSeries = savedSeries.filter((entry) => {
+		const seriesMatches = entry.series
+			.toLocaleLowerCase('ja')
+			.includes(normalizedQuery)
+		return entry.books.some(
+			(book) =>
+				matchesGenre(book, genre) &&
+				(seriesMatches ||
+					book.name.toLocaleLowerCase('ja').includes(normalizedQuery)),
+		)
+	})
 	if (visibleSaves.length === 0 && visibleSeries.length === 0) return null
 	return (
 		<section className={styles.section} aria-labelledby="offline-heading">
@@ -724,6 +752,7 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 		onRemoveSave,
 		onRemoveSeries,
 		query,
+		genre,
 	} = props
 	const save = {
 		savedIds: props.savedIds,
@@ -750,6 +779,7 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 					onRemoveSave={onRemoveSave}
 					onRemoveSeries={onRemoveSeries}
 					query={query}
+					genre={genre}
 				/>
 			)}
 			{!loading && !listError && (
@@ -852,6 +882,8 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 					<FilterControls
 						query={props.query}
 						setQuery={props.setQuery}
+						genre={props.genre}
+						setGenre={props.setGenre}
 						sort={props.sort}
 						setSort={props.setSort}
 					/>
@@ -874,10 +906,11 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 	const { books } = props
 	const [query, setQuery] = useState('')
+	const [genre, setGenre] = useState<GenreFilter>('all')
 	const [sort, setSort] = useState<BookSort>('series')
 	const filtered = useMemo(
-		() => filterBooks(books, { query, format: 'all' }),
-		[books, query],
+		() => filterBooks(books, { query, format: 'all', genre }),
+		[books, query, genre],
 	)
 	return (
 		<BookshelfContent
@@ -885,6 +918,8 @@ export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 			filtered={filtered}
 			query={query}
 			setQuery={setQuery}
+			genre={genre}
+			setGenre={setGenre}
 			sort={sort}
 			setSort={setSort}
 		/>

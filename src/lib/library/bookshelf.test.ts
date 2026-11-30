@@ -43,6 +43,61 @@ const books: CloudBook[] = [
 ]
 
 describe('bookshelf helpers', () => {
+	test('intersects query, format and genre, treating missing or unsupported genres as unclassified', () => {
+		const genred: CloudBook[] = [
+			{
+				id: 'n1',
+				name: '星の旅 1.epub',
+				format: 'epub',
+				size: 1,
+				series: '星の旅',
+				genre: 'novel',
+			},
+			{
+				id: 'n2',
+				name: '星の旅 2.zip',
+				format: 'zip',
+				size: 1,
+				series: '星の旅',
+				genre: 'novel',
+			},
+			{
+				id: 'p1',
+				name: '星の図鑑.epub',
+				format: 'epub',
+				size: 1,
+				genre: 'practical',
+			},
+			{ id: 'u1', name: '星の子.epub', format: 'epub', size: 1 },
+			{
+				id: 'u2',
+				name: '星の欠片.epub',
+				format: 'epub',
+				size: 1,
+				genre: 'poetry' as unknown as CloudBook['genre'],
+			},
+		]
+		const ids = (filters: Parameters<typeof filterBooks>[1]) =>
+			filterBooks(genred, filters).map(({ id }) => id)
+
+		expect(ids({ query: '星', format: 'all', genre: 'novel' })).toEqual([
+			'n1',
+			'n2',
+		])
+		expect(ids({ query: '星', format: 'epub', genre: 'novel' })).toEqual(['n1'])
+		expect(ids({ query: '', format: 'all', genre: 'unclassified' })).toEqual([
+			'u1',
+			'u2',
+		])
+		expect(ids({ query: '', format: 'all', genre: 'all' })).toEqual([
+			'n1',
+			'n2',
+			'p1',
+			'u1',
+			'u2',
+		])
+	})
+
 	test('filters with normalized AND search terms across title and series combined with format', () => {
 		expect(filterBooks(books, { query: '  星   ２ ', format: 'epub' })).toEqual(
 			[books[1]],

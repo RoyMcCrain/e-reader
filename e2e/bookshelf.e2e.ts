@@ -1625,3 +1625,110 @@ test('offline saves open from the shelf without network', async ({ page }) => {
 	await expect(shelf).toHaveCount(0)
 	await expect(page.getByRole('button', { name: saveName })).toHaveCount(2)
 })
+
+test('genre filter narrows shelves and saved books at phone width', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 320, height: 844 })
+	await mockLibrary(page, [
+		{
+			id: 'a'.repeat(64),
+			name: '漫画巻1.zip',
+			format: 'zip',
+			size: 10,
+			uploadedAt: '2024-01-01T00:00:00Z',
+			genre: 'manga',
+		},
+		{
+			id: 'b'.repeat(64),
+			name: 'ラノベ巻1.epub',
+			format: 'epub',
+			size: 10,
+			series: '混在シリーズ',
+			uploadedAt: '2024-02-01T00:00:00Z',
+			genre: 'light-novel',
+		},
+		{
+			id: 'c'.repeat(64),
+			name: '小説巻1.epub',
+			format: 'epub',
+			size: 10,
+			series: '混在シリーズ',
+			uploadedAt: '2024-03-01T00:00:00Z',
+			genre: 'novel',
+		},
+		{
+			id: 'd'.repeat(64),
+			name: '未分類巻1.epub',
+			format: 'epub',
+			size: 10,
+			uploadedAt: '2024-04-01T00:00:00Z',
+		},
+	])
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: [{ bookId: 'a'.repeat(64), savedAt: 1_767_225_600 }],
+				seriesSaves: [{ series: '混在シリーズ', savedAt: 1_767_225_600 }],
+			}),
+		}),
+	)
+	await page.goto('/bookshelf')
+	const footer = page.getByRole('contentinfo', {
+		name: '本棚の絞り込みと表示設定',
+	})
+	const genre = footer.getByLabel('ジャンル', { exact: true })
+	const search = footer.getByLabel('タイトル・シリーズで検索')
+	const all = page.getByRole('region', { name: 'すべての本' })
+	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
+	const saved = page.getByRole('region', { name: '後で読む' })
+	const savedSeries = saved.getByRole('link', { name: '混在シリーズ' })
+	await expect(savedSeries).toBeVisible()
+	await expect(genre).toHaveValue('all')
+	await expect(genre.locator('option')).toHaveText([
+		'すべて',
+		'漫画',
+		'ラノベ',
+		'小説',
+		'実用書',
+		'未分類',
+	])
+	await expect(coverButtons(all)).toHaveCount(4)
+	await expect(coverButtons(recent)).toHaveCount(4)
+
+	await genre.selectOption('manga')
+	await expect(page.getByRole('button', { name: '条件をクリア' })).toBeVisible()
+	await expect(coverButtons(all)).toHaveAccessibleName(/漫画巻1/)
+	await expect(coverButtons(recent)).toHaveCount(1)
+	await expect(coverButtons(saved)).toHaveAccessibleName(/漫画巻1/)
+	await expect(savedSeries).toHaveCount(0)
+
+	await genre.selectOption('unclassified')
+	await expect(coverButtons(all)).toHaveAccessibleName(/未分類巻1/)
+	await expect(saved).toHaveCount(0)
+
+	await genre.selectOption('novel')
+	await expect(savedSeries).toBeVisible()
+	await search.fill('ラノベ')
+	await expect(savedSeries).toHaveCount(0)
+	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
+	await page.getByLabel('表示順').selectOption('newest')
+	await page.getByRole('button', { name: '条件をクリア' }).click()
+	await expect(search).toHaveValue('')
+	await expect(genre).toHaveValue('all')
+	await expect(page.getByLabel('表示順')).toHaveValue('newest')
+	await expect(coverButtons(all)).toHaveCount(4)
+	await expect(page.getByRole('button', { name: '条件をクリア' })).toBeHidden()
+
+	const genreBox = await genre.boundingBox()
+	expect(genreBox).not.toBeNull()
+	expect(genreBox!.x + genreBox!.width).toBeLessThanOrEqual(320)
+	await expect(genre).toBeInViewport()
+	const dimensions = await page.evaluate(() => ({
+		client: document.documentElement.clientWidth,
+		scroll: document.documentElement.scrollWidth,
+	}))
+	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
+})

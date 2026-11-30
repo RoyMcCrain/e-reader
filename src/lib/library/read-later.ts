@@ -25,6 +25,7 @@ export interface SavedBook {
 	size: number
 	savedAt: number
 	local: boolean
+	genre?: CloudBook['genre']
 }
 
 export interface SavedSeries {
@@ -139,7 +140,13 @@ const metadataOf = (
 	local: Map<string, LocalSave>,
 ) => {
 	const book = books.get(bookId)
-	if (book) return { name: book.name, format: book.format, size: book.size }
+	if (book)
+		return {
+			name: book.name,
+			format: book.format,
+			size: book.size,
+			genre: book.genre,
+		}
 	const save = local.get(bookId)
 	if (save) return { name: save.name, format: save.format, size: save.size }
 	return undefined

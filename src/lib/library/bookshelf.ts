@@ -1,3 +1,5 @@
+import { parseBookGenre } from './genres'
+import type { GenreFilter } from './genres'
 import { parseAuthorList, parseAuthorName } from './metadata'
 import type { CloudBook } from './types'
 
@@ -5,6 +7,7 @@ export type BookSort = 'series' | 'newest' | 'title'
 export interface BookFilters {
 	query: string
 	format: 'all' | 'epub' | 'zip'
+	genre?: GenreFilter
 }
 
 const titleCollator = new Intl.Collator('ja', {
@@ -43,10 +46,19 @@ const comparators = {
 	series: compareSeriesBooks,
 } satisfies Record<BookSort, typeof compareTitle>
 
+// Books without a supported genre count as unclassified.
+export const matchesGenre = (book: CloudBook, genre: GenreFilter = 'all') => {
+	if (genre === 'all') return true
+	const bookGenre = parseBookGenre(book.genre)
+	if (genre === 'unclassified') return bookGenre === undefined
+	return bookGenre === genre
+}
+
 export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 	const terms = normalize(filters.query).trim().split(/\s+/u).filter(Boolean)
 	return books.filter((book) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
+		if (!matchesGenre(book, filters.genre)) return false
 		const title = normalize(book.name)
 		const series = normalize(book.series ?? '')
 		return terms.every((term) => title.includes(term) || series.includes(term))
