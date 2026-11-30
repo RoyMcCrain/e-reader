@@ -94,6 +94,7 @@ export const listReadLaterState = async (): Promise<
 	try {
 		const response = await fetch('/api/read-later', {
 			credentials: 'same-origin',
+			signal: AbortSignal.timeout(10000),
 		})
 		if (!response.ok) {
 			await response.body?.cancel()

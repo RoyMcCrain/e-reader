@@ -177,7 +177,7 @@ export const SeriesSaveButton = ({
 )
 
 // The save button is a sibling of the card link/button, never nested inside it.
-const ShelfItem = ({
+export const ShelfItem = ({
 	book,
 	savedIds,
 	saveBusyId,

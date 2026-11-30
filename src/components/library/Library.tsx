@@ -269,7 +269,7 @@ const openCloudBook = async (
 }
 
 // Saves are the union of the server list and IndexedDB; this hook keeps the shelf in step.
-const useOfflineSaves = (
+export const useOfflineSaves = (
 	books: CloudBook[],
 	setDownloadError: (message: string) => void,
 ) => {
@@ -283,15 +283,14 @@ const useOfflineSaves = (
 	const reloadSaves = useCallback(() => {
 		reloadId.current += 1
 		const current = reloadId.current
-		const reload: Promise<void> = fetchMergedReadLater(books).then(
-			(saves) => {
+		const reload: Promise<void> = fetchMergedReadLater(books)
+			.then((saves) => {
 				// A newer reload owns state; wait so series locks follow the latest state.
 				if (reloadId.current !== current) return latestReload.current
 				setSavedBooks(saves.books)
 				setSavedSeries(saves.series)
-			},
-			() => {},
-		)
+			})
+			.catch(() => {})
 		latestReload.current = reload
 		return reload
 	}, [books])
@@ -308,9 +307,10 @@ const useOfflineSaves = (
 		} catch {
 			setDownloadError(offlineSaveFailed)
 		} finally {
+			// Keep the book locked until its saved/unsaved state is reloaded.
+			await reloadSaves()
 			inFlight.current.delete(bookId)
 			setSaveBusyId((current) => (current === bookId ? '' : current))
-			void reloadSaves()
 		}
 	}
 	// Server sync is best-effort: offline removes only this device; online

@@ -45,7 +45,23 @@ test('top previews at most ten new books without a file input', async ({
 	await expect(recent.getByRole('link', { name: /B1\.epub/ })).toHaveCount(0)
 	await expect(recent.getByRole('link', { name: /B0\.epub/ })).toHaveCount(0)
 	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
-	await expect(random.getByRole('link')).toHaveCount(5)
+	await expect(random.getByRole('link')).toHaveCount(10)
+	await expect(random.getByText('最大10', { exact: true })).toBeVisible()
+	const cards = random.locator('li')
+	await expect(cards).toHaveCount(10)
+	for (const card of await cards.all()) {
+		await expect(
+			card.getByRole('button', { name: /を後で読むために保存$/ }),
+		).toHaveCount(1)
+	}
+	await page.setViewportSize({ width: 320, height: 844 })
+	const firstCard = cards.first()
+	const cardBox = (await firstCard.boundingBox())!
+	const saveBox = (await firstCard.getByRole('button').boundingBox())!
+	expect(saveBox.x).toBeGreaterThanOrEqual(cardBox.x)
+	expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(
+		Math.min(cardBox.x + cardBox.width, 320),
+	)
 })
 
 test('top shows recently read books in recency order capped at ten', async ({
@@ -146,6 +162,7 @@ test('top opens a saved book offline from the later-read section', async ({
 		size: archive.length,
 		uploadedAt: '2024-01-01T00:00:00Z',
 	}
+	const remote = new Map<string, number>()
 	await page.route('**/api/books', (route) =>
 		route.fulfill({
 			status: 200,
@@ -163,18 +180,34 @@ test('top opens a saved book offline from the later-read section', async ({
 	await page.route('**/api/books/*/cover', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
-	await page.goto('/bookshelf')
-	await page
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: [...remote].map(([bookId, savedAt]) => ({ bookId, savedAt })),
+			}),
+		}),
+	)
+	await page.route(`**/api/read-later/${saved.id}`, (route) => {
+		remote.set(saved.id, Math.floor(Date.now() / 1000))
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
+	await page.goto('/')
+	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
+	await random
 		.getByRole('button', { name: `${saved.name}を後で読むために保存` })
-		.first()
 		.click()
 	await expect(
-		page
-			.getByRole('button', { name: `${saved.name}の保存済みを取り消す` })
-			.first(),
+		random.getByRole('button', { name: `${saved.name}の保存済みを取り消す` }),
 	).toBeVisible()
+	expect(new URL(page.url()).pathname).toBe('/')
+	expect(remote.has(saved.id)).toBe(true)
 
-	await page.goto('/')
 	const offline = page.getByRole('region', { name: '後で読む' })
 	const openSaved = offline.getByRole('button', { name: `${saved.name}、ZIP` })
 	await openSaved.click()
@@ -258,11 +291,18 @@ test('top removes a later-read book from the server and the device', async ({
 	await expect(
 		offline.getByRole('button', { name: `${saved.name}、ZIP` }),
 	).toBeVisible()
+	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
+	await expect(
+		random.getByRole('button', { name: `${saved.name}の保存済みを取り消す` }),
+	).toBeVisible()
 	await offline
 		.getByRole('button', { name: `${saved.name}を後で読むから削除` })
 		.click()
 	await expect(offline).toHaveCount(0)
 	expect(remote.has(saved.id)).toBe(false)
+	await expect(
+		random.getByRole('button', { name: `${saved.name}を後で読むために保存` }),
+	).toBeVisible()
 
 	await page.goto('/bookshelf')
 	await expect(page.getByRole('region', { name: '後で読む' })).toHaveCount(0)
@@ -513,4 +553,57 @@ test('top keeps the book and shows an error when server deletion fails', async (
 	await expect(
 		offline.getByRole('button', { name: `${saved.name}、ZIP` }),
 	).toBeVisible()
+})
+
+test('top unlocks a random pickup save when the reload read never responds', async ({
+	page,
+}) => {
+	const saved = {
+		id: 'f'.repeat(64),
+		name: 'TOP読込待ち.zip',
+		format: 'zip',
+		size: 10,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	let removed = false
+	let release = () => {}
+	const gate = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	await mockBooks(page, [saved])
+	await page.route('**/api/read-later', async (route) => {
+		if (removed) await gate
+		await route
+			.fulfill({
+				json: { saves: removed ? [] : [{ bookId: saved.id, savedAt: 100 }] },
+			})
+			.catch(() => undefined)
+	})
+	await page.route(`**/api/read-later/${saved.id}`, (route) => {
+		if (route.request().method() === 'DELETE') removed = true
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
+	try {
+		await page.goto('/')
+		const random = page.getByRole('region', { name: 'ランダムピックアップ' })
+		await expect(
+			random.getByRole('button', { name: `${saved.name}の保存済みを取り消す` }),
+		).toBeVisible()
+
+		await random
+			.getByRole('button', { name: `${saved.name}の保存済みを取り消す` })
+			.click()
+		await expect.poll(() => removed).toBe(true)
+
+		// The held reload is aborted by the native 10s timeout, not by the test.
+		await expect(
+			random.getByRole('button', { name: `${saved.name}を後で読むために保存` }),
+		).toBeEnabled({ timeout: 13_000 })
+	} finally {
+		release()
+	}
 })

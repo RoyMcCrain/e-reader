@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
 import {
 	filterBooks,
@@ -465,10 +465,28 @@ describe('same-author series', () => {
 		expect(pickRandomBooks(books, -1, alwaysFirst)).toEqual([])
 	})
 
-	test('picks the trailing book when random is at the upper bound', () => {
-		const almostOne = () => 0.999999
-		expect(pickRandomBooks(books, 2, almostOne).map((book) => book.id)).toEqual(
-			['e', 'd'],
-		)
+	test('picks the trailing book when the index is at the upper bound', () => {
+		const alwaysLast = (upper: number) => upper - 1
+		expect(
+			pickRandomBooks(books, 2, alwaysLast).map((book) => book.id),
+		).toEqual(['e', 'd'])
+	})
+
+	test('redraws a crypto value at the modulo bias boundary before picking', () => {
+		const spy = vi.spyOn(globalThis.crypto, 'getRandomValues')
+		try {
+			spy.mockImplementationOnce((array) => {
+				;(array as Uint32Array)[0] = 0xffffffff
+				return array
+			})
+			spy.mockImplementationOnce((array) => {
+				;(array as Uint32Array)[0] = 4
+				return array
+			})
+			expect(pickRandomBooks(books, 1).map((book) => book.id)).toEqual(['e'])
+			expect(spy).toHaveBeenCalledTimes(2)
+		} finally {
+			spy.mockRestore()
+		}
 	})
 })
