@@ -225,7 +225,7 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	const footer = page.getByRole('contentinfo', {
 		name: '本棚の絞り込みと表示設定',
 	})
-	const searchInput = footer.getByLabel('タイトル・シリーズで検索')
+	const searchInput = footer.getByLabel('タイトル・シリーズ・著者で検索')
 	await expect(
 		page.getByRole('button', { name: '検索', exact: true }),
 	).toHaveCount(0)
@@ -308,10 +308,10 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	)
 	expect(bookRequests).toBe(0)
 
-	await page.getByLabel('タイトル・シリーズで検索').fill('月の')
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('月の')
 	await expect(coverButtons(all)).toHaveCount(1)
 	await expect(coverButtons(all)).toHaveAccessibleName(/別作品/)
-	await page.getByLabel('タイトル・シリーズで検索').fill('星の旅 別作品')
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('星の旅 別作品')
 	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(coverButtons(all)).toHaveCount(4)
@@ -327,22 +327,26 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		/2024年1月1日/,
 		/アップロード日未登録/,
 	])
-	await page.getByLabel('タイトル・シリーズで検索').fill('存在しない本')
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('存在しない本')
 	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(coverButtons(all)).toHaveCount(4)
 	await expect(page.getByRole('button', { name: '条件をクリア' })).toBeHidden()
-	await expect(page.getByLabel('タイトル・シリーズで検索')).toHaveValue('')
+	await expect(page.getByLabel('タイトル・シリーズ・著者で検索')).toHaveValue(
+		'',
+	)
 
 	await page.setViewportSize({ width: 320, height: 844 })
 	const searchBox = await footer
-		.getByLabel('タイトル・シリーズで検索')
+		.getByLabel('タイトル・シリーズ・著者で検索')
 		.boundingBox()
 	expect(searchBox).not.toBeNull()
 	expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(320)
 
 	await page.setViewportSize({ width: 390, height: 844 })
-	await expect(footer.getByLabel('タイトル・シリーズで検索')).toBeVisible()
+	await expect(
+		footer.getByLabel('タイトル・シリーズ・著者で検索'),
+	).toBeVisible()
 	const recentCard = await recentBooks.first().boundingBox()
 	expect(recentCard).not.toBeNull()
 	expect(recentCard!.width).toBeGreaterThanOrEqual(140)
@@ -362,7 +366,7 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		scroll: document.documentElement.scrollWidth,
 	}))
 	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
-	const searchField = page.getByLabel('タイトル・シリーズで検索')
+	const searchField = page.getByLabel('タイトル・シリーズ・著者で検索')
 	await searchField.fill('巻')
 	await page.getByLabel('表示順').selectOption('newest')
 	await page.setViewportSize({ width: 720, height: 748 })
@@ -498,7 +502,7 @@ test('series detail keeps exact names, volumes and reader return through direct 
 	]
 	const requests = await mockLibrary(page, shelf, archive)
 	await page.goto('/bookshelf')
-	await page.getByLabel('タイトル・シリーズで検索').fill('巻2')
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('巻2')
 	const all = page.getByRole('region', { name: 'すべての本' })
 	await expect(coverButtons(all)).toHaveCount(1)
 	await shelfLink(page, seriesName).click()
@@ -1623,7 +1627,7 @@ test('offline saves open from the shelf without network', async ({ page }) => {
 	await expect(shelf).toBeVisible()
 
 	// 本棚の絞り込みは後で読むにも連動する。
-	await page.getByLabel('タイトル・シリーズで検索').fill('存在しない本')
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('存在しない本')
 	await expect(shelf).toHaveCount(0)
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(shelf).toBeVisible()
@@ -1659,6 +1663,7 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 			size: 10,
 			uploadedAt: '2024-01-01T00:00:00Z',
 			genre: 'manga',
+			author: '合成 作者',
 		},
 		{
 			id: 'b'.repeat(64),
@@ -1668,6 +1673,7 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 			series: '混在シリーズ',
 			uploadedAt: '2024-02-01T00:00:00Z',
 			genre: 'light-novel',
+			authors: ['北野 蓮'],
 		},
 		{
 			id: 'c'.repeat(64),
@@ -1677,6 +1683,7 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 			series: '混在シリーズ',
 			uploadedAt: '2024-03-01T00:00:00Z',
 			genre: 'novel',
+			author: '南野 空',
 		},
 		{
 			id: 'd'.repeat(64),
@@ -1701,7 +1708,7 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 		name: '本棚の絞り込みと表示設定',
 	})
 	const genre = footer.getByLabel('ジャンル', { exact: true })
-	const search = footer.getByLabel('タイトル・シリーズで検索')
+	const search = footer.getByLabel('タイトル・シリーズ・著者で検索')
 	const all = page.getByRole('region', { name: 'すべての本' })
 	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
 	const saved = page.getByRole('region', { name: '後で読む' })
@@ -1726,6 +1733,12 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 	await expect(coverButtons(saved)).toHaveAccessibleName(/漫画巻1/)
 	await expect(savedSeries).toHaveCount(0)
 
+	await search.fill('合成')
+	await expect(coverButtons(all)).toHaveAccessibleName(/漫画巻1/)
+	await expect(coverButtons(recent)).toHaveCount(1)
+	await expect(coverButtons(saved)).toHaveAccessibleName(/漫画巻1/)
+	await search.fill('')
+
 	await genre.selectOption('unclassified')
 	await expect(coverButtons(all)).toHaveAccessibleName(/未分類巻1/)
 	await expect(saved).toHaveCount(0)
@@ -1735,6 +1748,10 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 	await search.fill('ラノベ')
 	await expect(savedSeries).toHaveCount(0)
 	await expect(all.getByText('条件に合う本はありません。')).toBeVisible()
+	await search.fill('北野')
+	await expect(savedSeries).toHaveCount(0)
+	await search.fill('混在シリーズ 南野')
+	await expect(savedSeries).toBeVisible()
 	await page.getByLabel('表示順').selectOption('newest')
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(search).toHaveValue('')

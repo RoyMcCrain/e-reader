@@ -108,6 +108,33 @@ describe('bookshelf helpers', () => {
 		expect(filterBooks(books, { query: '   ', format: 'all' })).toEqual(books)
 	})
 
+	test('matches primary and coauthor names with title terms on the same book', () => {
+		const authored: CloudBook[] = [
+			{
+				id: 'au1',
+				name: '夏の手紙.epub',
+				format: 'epub',
+				size: 1,
+				author: '山田 太郎',
+			},
+			{
+				id: 'au2',
+				name: '冬の手紙.epub',
+				format: 'epub',
+				size: 1,
+				author: '村上 花',
+				authors: ['Hanako Sato', '鈴木 一郎'],
+			},
+			{ id: 'au3', name: '夏の旅.epub', format: 'epub', size: 1 },
+		]
+		const ids = (query: string) =>
+			filterBooks(authored, { query, format: 'all' }).map(({ id }) => id)
+
+		expect(ids('山田')).toEqual(['au1'])
+		expect(ids('手紙 村上 ｓａｔｏ 鈴木')).toEqual(['au2'])
+		expect(ids('夏 sato')).toEqual([])
+	})
+
 	test('sorts series naturally and newest dates first with missing dates last without mutation', () => {
 		const input = [...books]
 		expect(sortBooks(input, 'series').map(({ id }) => id)).toEqual([

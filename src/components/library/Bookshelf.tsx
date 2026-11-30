@@ -9,7 +9,6 @@ import {
 	formatUploadDay,
 	groupBooks,
 	groupBooksByUploadDate,
-	matchesGenre,
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
@@ -239,7 +238,7 @@ const FilterControls = ({
 	return (
 		<div className={styles.filters}>
 			<label className={styles.searchField}>
-				タイトル・シリーズで検索
+				タイトル・シリーズ・著者で検索
 				<input
 					type="search"
 					value={query}
@@ -627,6 +626,9 @@ const toCloudBook = (save: SavedBook): CloudBook => ({
 	format: save.format,
 	size: save.size,
 	genre: save.genre,
+	series: save.series,
+	author: save.author,
+	authors: save.authors,
 })
 
 const OfflineShelf = ({
@@ -650,26 +652,14 @@ const OfflineShelf = ({
 	| 'onRemoveSeries'
 > &
 	Pick<BookshelfContentProps, 'query' | 'genre'>) => {
+	const filters = { query, format: 'all', genre } as const
 	const matchedIds = new Set(
-		filterBooks(savedBooks.map(toCloudBook), {
-			query,
-			format: 'all',
-			genre,
-		}).map((book) => book.id),
+		filterBooks(savedBooks.map(toCloudBook), filters).map((book) => book.id),
 	)
 	const visibleSaves = savedBooks.filter((save) => matchedIds.has(save.bookId))
-	const normalizedQuery = query.trim().toLocaleLowerCase('ja')
-	const visibleSeries = savedSeries.filter((entry) => {
-		const seriesMatches = entry.series
-			.toLocaleLowerCase('ja')
-			.includes(normalizedQuery)
-		return entry.books.some(
-			(book) =>
-				matchesGenre(book, genre) &&
-				(seriesMatches ||
-					book.name.toLocaleLowerCase('ja').includes(normalizedQuery)),
-		)
-	})
+	const visibleSeries = savedSeries.filter(
+		(entry) => filterBooks(entry.books, filters).length > 0,
+	)
 	if (visibleSaves.length === 0 && visibleSeries.length === 0) return null
 	return (
 		<section className={styles.section} aria-labelledby="offline-heading">
