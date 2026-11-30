@@ -3,6 +3,9 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
 	bookListLabel,
 	buildBooksChange,
+	buildCurrentBookChange,
+	currentBookValues,
+	hasNoCurrentBookChange,
 	draftFor,
 	editListLimit,
 	emptyEditForm,
@@ -177,5 +180,64 @@ describe('bookListLabel', () => {
 			size: 1,
 		}
 		expect(bookListLabel(book)).toBe('表示名（元.epub）')
+	})
+})
+
+describe('buildCurrentBookChange', () => {
+	const book: CloudBook = {
+		id: id(1),
+		name: '元.epub',
+		title: '表示名',
+		format: 'epub',
+		size: 1,
+		author: '星野 文',
+		series: '星の旅',
+		genre: 'novel',
+	}
+
+	test('sends only the fields whose normalized value differs from the prefilled book', () => {
+		const values = { ...currentBookValues(book), title: '  新しい表示名 ' }
+		expect(buildCurrentBookChange(book, values)).toEqual({
+			kind: 'books',
+			ids: [id(1)],
+			changes: { title: '新しい表示名' },
+		})
+	})
+
+	test('treats whitespace around unchanged prefilled values as no change', () => {
+		const values = {
+			...currentBookValues(book),
+			title: ' 表示名 ',
+			series: '星の旅 ',
+		}
+		expect(buildCurrentBookChange(book, values)).toBeUndefined()
+	})
+
+	test('clears an emptied title and genre, and sends authors only when their lines change', () => {
+		const values = {
+			...currentBookValues(book),
+			title: '',
+			genre: '',
+			authors: '星野 文\n佐藤 凛',
+		}
+		expect(buildCurrentBookChange(book, values)).toEqual({
+			kind: 'books',
+			ids: [id(1)],
+			changes: { title: '', genre: '', authors: ['星野 文', '佐藤 凛'] },
+		})
+	})
+
+	test('separates an invalid edit from an unchanged form', () => {
+		const invalid = { ...currentBookValues(book), series: '..' }
+		expect(buildCurrentBookChange(book, invalid)).toBeUndefined()
+		expect(hasNoCurrentBookChange(book, invalid)).toBe(false)
+		expect(hasNoCurrentBookChange(book, currentBookValues(book))).toBe(true)
+	})
+
+	test('ignores whitespace around stored author names', () => {
+		const stored = { ...book, author: ' 星野 文 ' }
+		expect(
+			buildCurrentBookChange(stored, currentBookValues(stored)),
+		).toBeUndefined()
 	})
 })

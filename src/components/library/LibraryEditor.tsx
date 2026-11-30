@@ -1,10 +1,10 @@
+import { useForm, useStore } from '@tanstack/react-form'
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
 	bookListLabel,
-	buildBooksChange,
+	checkedBooksChange,
 	draftFor,
 	editListLimit,
 	emptyEditForm,
@@ -12,7 +12,7 @@ import {
 	toggleSelection,
 	visibleEditRows,
 } from '#lib/library/book-edit-form'
-import type { EditForm } from '#lib/library/book-edit-form'
+import type { EditForm, FieldChoice } from '#lib/library/book-edit-form'
 import { filterBooks } from '#lib/library/bookshelf'
 import type { CloudBook } from '#lib/library/types'
 
@@ -44,8 +44,8 @@ const FieldRow = ({
 	placeholder,
 }: {
 	name: FieldName
-	field: EditForm[FieldName]
-	onChange: (next: EditForm[FieldName]) => void
+	field: FieldChoice
+	onChange: (next: FieldChoice) => void
 	kind?: 'text' | 'textarea' | 'select'
 	placeholder?: string
 }) => {
@@ -164,43 +164,48 @@ const BookPicker = ({
 export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 	const dialog = useRef<HTMLDialogElement>(null)
 	const [selected, setSelected] = useState<Set<string>>(new Set())
-	const [form, setForm] = useState<EditForm>(emptyEditForm)
 	const [saving, setSaving] = useState(false)
 	const [error, setError] = useState('')
 	// A ref closes the gap between two rapid submits before the state update lands.
 	const inFlight = useRef(false)
 	const single = selected.size === 1
-	const request = buildBooksChange([...selected], form)
+	const form = useForm({
+		defaultValues: emptyEditForm,
+		onSubmit: async ({ value }) => {
+			const request = checkedBooksChange([...selected], value)
+			if (inFlight.current || !request) return
+			inFlight.current = true
+			setSaving(true)
+			setError('')
+			try {
+				const result = await saveBookEdit(request)
+				if (!result.ok) {
+					setError(editFailureMessage(result.status))
+					return
+				}
+				setSelected(new Set())
+				form.reset(emptyEditForm)
+				onSaved(result.books)
+			} catch {
+				setError(editFailureMessage(0))
+			} finally {
+				inFlight.current = false
+				setSaving(false)
+			}
+		},
+	})
+	const values = useStore(form.store, (state) => state.values)
+	const request = checkedBooksChange([...selected], values)
 
 	// A changed selection starts a fresh draft, so edits never carry over to other books.
 	const changeSelection = (next: Set<string>) => {
 		const [only] = next.size === 1 ? [...next] : []
 		setSelected(next)
-		setForm(draftFor(books.find((book) => book.id === only)))
+		// Keeping the empty defaults stops the next render from overwriting this draft.
+		form.reset(draftFor(books.find((book) => book.id === only)), {
+			keepDefaultValues: true,
+		})
 		setError('')
-	}
-
-	const save = async (event: FormEvent) => {
-		event.preventDefault()
-		if (inFlight.current || !request) return
-		inFlight.current = true
-		setSaving(true)
-		setError('')
-		try {
-			const result = await saveBookEdit(request)
-			if (!result.ok) {
-				setError(editFailureMessage(result.status))
-				return
-			}
-			setSelected(new Set())
-			setForm(emptyEditForm)
-			onSaved(result.books)
-		} catch {
-			setError(editFailureMessage(0))
-		} finally {
-			inFlight.current = false
-			setSaving(false)
-		}
 	}
 
 	// Escape and the close button are refused while a save is in flight.
@@ -225,7 +230,13 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 					if (inFlight.current) event.preventDefault()
 				}}
 			>
-				<form onSubmit={(event) => void save(event)} className={styles.form}>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault()
+						void form.handleSubmit()
+					}}
+					className={styles.form}
+				>
 					<h2 id="editor-title">書籍情報を編集</h2>
 					<BookPicker
 						books={books}
@@ -236,30 +247,46 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 					<fieldset disabled={selected.size === 0 || saving}>
 						<legend>変更内容</legend>
 						{single && (
-							<FieldRow
-								name="title"
-								field={form.title}
-								placeholder={singleBook?.name}
-								onChange={(title) => setForm({ ...form, title })}
-							/>
+							<form.Field name="title">
+								{(field) => (
+									<FieldRow
+										name="title"
+										field={field.state.value}
+										placeholder={singleBook?.name}
+										onChange={field.handleChange}
+									/>
+								)}
+							</form.Field>
 						)}
-						<FieldRow
-							name="authors"
-							field={form.authors}
-							kind="textarea"
-							onChange={(authors) => setForm({ ...form, authors })}
-						/>
-						<FieldRow
-							name="genre"
-							field={form.genre}
-							kind="select"
-							onChange={(genre) => setForm({ ...form, genre })}
-						/>
-						<FieldRow
-							name="series"
-							field={form.series}
-							onChange={(series) => setForm({ ...form, series })}
-						/>
+						<form.Field name="authors">
+							{(field) => (
+								<FieldRow
+									name="authors"
+									field={field.state.value}
+									kind="textarea"
+									onChange={field.handleChange}
+								/>
+							)}
+						</form.Field>
+						<form.Field name="genre">
+							{(field) => (
+								<FieldRow
+									name="genre"
+									field={field.state.value}
+									kind="select"
+									onChange={field.handleChange}
+								/>
+							)}
+						</form.Field>
+						<form.Field name="series">
+							{(field) => (
+								<FieldRow
+									name="series"
+									field={field.state.value}
+									onChange={field.handleChange}
+								/>
+							)}
+						</form.Field>
 					</fieldset>
 					{error && (
 						<p role="alert" className={styles.error}>

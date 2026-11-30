@@ -1,5 +1,5 @@
 import type { BookChanges, BookEditRequest } from './book-edits.ts'
-import { maxBookEditIds } from './book-edits.ts'
+import { maxBookEditIds, parseBookEditRequest } from './book-edits.ts'
 import { genreFilterOptions } from './genres.ts'
 import type { CloudBook } from './types'
 
@@ -33,19 +33,39 @@ export const genreChoices = genreFilterOptions
 		label: option.label,
 	}))
 
+const authorsOf = (book: CloudBook) => [
+	...new Set(
+		[book.author, ...(book.authors ?? [])]
+			.map((name) => name?.trim())
+			.filter((name): name is string => Boolean(name)),
+	),
+]
+
 // Pre-fills a single book's current values; every field stays unticked until changed.
 export const draftFor = (book: CloudBook | undefined): EditForm => {
 	if (!book) return emptyEditForm
-	const authors = [...new Set([book.author, ...(book.authors ?? [])])]
-		.filter((name): name is string => Boolean(name))
-		.join('\n')
 	return {
 		title: { apply: false, value: book.title ?? '' },
-		authors: { apply: false, value: authors },
+		authors: { apply: false, value: authorsOf(book).join('\n') },
 		genre: { apply: false, value: book.genre ?? '' },
 		series: { apply: false, value: book.series ?? '' },
 	}
 }
+
+// The settings editor's plain values for the one book currently open in the reader.
+export interface CurrentBookValues {
+	title: string
+	authors: string
+	genre: string
+	series: string
+}
+
+export const currentBookValues = (book: CloudBook): CurrentBookValues => ({
+	title: book.title ?? '',
+	authors: authorsOf(book).join('\n'),
+	genre: book.genre ?? '',
+	series: book.series ?? '',
+})
 
 // The file name stays visible so books with the same display title can be told apart.
 export const bookListLabel = (book: CloudBook) =>
@@ -100,3 +120,39 @@ export const buildBooksChange = (
 	if (Object.keys(changes).length === 0) return undefined
 	return { kind: 'books', ids, changes }
 }
+
+const uniqueAuthorLines = (value: string) => [...new Set(authorLines(value))]
+
+// Only fields whose trimmed value differs from the prefilled book are kept.
+const changedFields = (book: CloudBook, values: CurrentBookValues) => {
+	const title = values.title.trim()
+	const authors = uniqueAuthorLines(values.authors)
+	const series = values.series.trim()
+	const changes: BookChanges = {}
+	if (title !== (book.title ?? '').trim()) changes.title = title
+	if (authors.join('\n') !== authorsOf(book).join('\n'))
+		changes.authors = authors
+	if (values.genre !== (book.genre ?? ''))
+		changes.genre = values.genre as BookChanges['genre']
+	if (series !== (book.series ?? '').trim()) changes.series = series
+	return changes
+}
+
+export const hasNoCurrentBookChange = (
+	book: CloudBook,
+	values: CurrentBookValues,
+) => Object.keys(changedFields(book, values)).length === 0
+
+// Only real changes reach the shared schema, so an unchanged form sends nothing.
+export const buildCurrentBookChange = (
+	book: CloudBook,
+	values: CurrentBookValues,
+): BookEditRequest | undefined => {
+	const changes = changedFields(book, values)
+	if (Object.keys(changes).length === 0) return undefined
+	return parseBookEditRequest({ kind: 'books', ids: [book.id], changes })
+}
+
+// The bulk form's values pass the shared schema before they can become a request.
+export const checkedBooksChange = (ids: string[], form: EditForm) =>
+	parseBookEditRequest(buildBooksChange(ids, form))

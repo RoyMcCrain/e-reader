@@ -1814,6 +1814,11 @@ test('bulk edit changes only the ticked genre and keeps each other field', async
 	await page.goto('/bookshelf')
 	await page.getByRole('button', { name: '書籍情報を編集' }).click()
 	const dialog = page.getByRole('dialog', { name: '書籍情報を編集' })
+	await dialog.getByRole('checkbox', { name: '編集B.epub' }).check()
+	await expect(
+		dialog.getByRole('textbox', { name: '著者（1行に1名）' }),
+	).toHaveValue('星野 文')
+	await dialog.getByRole('checkbox', { name: '編集B.epub' }).uncheck()
 	await dialog.getByRole('checkbox', { name: '編集A.epub' }).check()
 	await dialog.getByRole('checkbox', { name: '編集C.zip' }).check()
 	await expect(dialog.getByText('2 冊を選択中')).toBeVisible()

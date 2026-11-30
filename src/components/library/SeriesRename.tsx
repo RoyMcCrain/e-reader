@@ -1,9 +1,9 @@
+import { useForm } from '@tanstack/react-form'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
-import { parseReadLaterSeriesName } from '#lib/library/metadata'
+import { parseSeriesRenameRequest } from '#lib/library/book-edits'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/LibraryEditor.module.css'
@@ -24,57 +24,52 @@ export const SeriesRename = ({
 }) => {
 	const navigate = useNavigate()
 	const dialog = useRef<HTMLDialogElement>(null)
-	const [name, setName] = useState(series)
 	const [saving, setSaving] = useState(false)
 	const [error, setError] = useState('')
 	// A ref closes the gap between two rapid submits before the state update lands.
 	const inFlight = useRef(false)
-
+	const form = useForm({
+		defaultValues: { name: series },
+		onSubmit: async ({ value }) => {
+			if (inFlight.current) return
+			const request = parseSeriesRenameRequest(series, value.name)
+			if (!request) {
+				setError('新しいシリーズ名を入力してください。')
+				return
+			}
+			inFlight.current = true
+			setSaving(true)
+			setError('')
+			try {
+				const result = await saveBookEdit(request)
+				if (!result.ok) {
+					setError(editFailureMessage(result.status))
+					return
+				}
+				// The route only changes the search, so the list must take the committed books.
+				onRenamed(result.books)
+				dialog.current?.close()
+				void navigate({
+					to: '/bookshelf/series',
+					search: { name: request.to, from },
+					replace: true,
+				})
+			} catch {
+				setError(editFailureMessage(0))
+			} finally {
+				inFlight.current = false
+				setSaving(false)
+			}
+		},
+	})
 	const open = () => {
-		setName(series)
+		form.reset({ name: series })
 		setError('')
 		dialog.current?.showModal()
 	}
 
 	const close = () => {
 		if (!inFlight.current) dialog.current?.close()
-	}
-
-	const rename = async (event: FormEvent) => {
-		event.preventDefault()
-		if (inFlight.current) return
-		const target = parseReadLaterSeriesName(name)
-		if (target === undefined || target === series) {
-			setError('新しいシリーズ名を入力してください。')
-			return
-		}
-		inFlight.current = true
-		setSaving(true)
-		setError('')
-		try {
-			const result = await saveBookEdit({
-				kind: 'rename-series',
-				from: series,
-				to: target,
-			})
-			if (!result.ok) {
-				setError(editFailureMessage(result.status))
-				return
-			}
-			// The route only changes the search, so the list must take the committed books.
-			onRenamed(result.books)
-			dialog.current?.close()
-			void navigate({
-				to: '/bookshelf/series',
-				search: { name: target, from },
-				replace: true,
-			})
-		} catch {
-			setError(editFailureMessage(0))
-		} finally {
-			inFlight.current = false
-			setSaving(false)
-		}
 	}
 
 	return (
@@ -91,20 +86,29 @@ export const SeriesRename = ({
 				}}
 			>
 				<form
-					onSubmit={(event) => void rename(event)}
+					onSubmit={(event) => {
+						event.preventDefault()
+						void form.handleSubmit()
+					}}
 					className={styles.form}
 					aria-labelledby="series-rename-title"
 				>
 					<h2 id="series-rename-title">シリーズ名の変更</h2>
-					<label>
-						新しいシリーズ名
-						<input
-							type="text"
-							value={name}
-							disabled={saving}
-							onChange={(event) => setName(event.currentTarget.value)}
-						/>
-					</label>
+					<form.Field name="name">
+						{(field) => (
+							<label>
+								新しいシリーズ名
+								<input
+									type="text"
+									value={field.state.value}
+									disabled={saving}
+									onChange={(event) =>
+										field.handleChange(event.currentTarget.value)
+									}
+								/>
+							</label>
+						)}
+					</form.Field>
 					{error && (
 						<p role="alert" className={styles.error}>
 							{error}

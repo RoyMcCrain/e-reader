@@ -1,3 +1,5 @@
+import * as v from 'valibot'
+
 import { parseBookGenre } from './genres.ts'
 import type { BookGenre } from './genres.ts'
 import { parseAuthorName, parseReadLaterSeriesName } from './metadata.ts'
@@ -16,114 +18,101 @@ export type BookEditRequest =
 	| { kind: 'books'; ids: string[]; changes: BookChanges }
 	| { kind: 'rename-series'; from: string; to: string }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
+// Single-line values reuse the metadata rules; the trim happens only after the check passes.
+const singleLineName = v.pipe(
+	v.string(),
+	v.check(
+		(value) => parseAuthorName(value) !== undefined,
+		'1行の名前を入力してください。',
+	),
+	v.transform((value) => value.trim()),
+)
 
-const bookIdPattern = /^[a-f0-9]{64}$/u
+// Series names also refuse the dot segments, because the name is a URL path segment.
+const seriesName = v.pipe(
+	v.string(),
+	v.check(
+		(value) => parseReadLaterSeriesName(value) !== undefined,
+		'シリーズ名を入力してください。',
+	),
+	v.transform((value) => value.trim()),
+)
 
-const parseIds = (value: unknown) => {
-	if (!Array.isArray(value) || value.length === 0) return undefined
-	if (value.length > maxBookEditIds) return undefined
-	if (!value.every((id) => typeof id === 'string' && bookIdPattern.test(id)))
-		return undefined
-	return new Set(value).size === value.length ? (value as string[]) : undefined
-}
+const bookId = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/u))
+
+const bookIds = v.pipe(
+	v.array(bookId),
+	v.minLength(1),
+	v.maxLength(maxBookEditIds),
+	v.check(
+		(ids) => new Set(ids).size === ids.length,
+		'同じ本を重複して指定できません。',
+	),
+)
+
+// Duplicates are removed after every name is valid, keeping the first-seen order.
+const authorNames = v.pipe(
+	v.array(singleLineName),
+	v.maxLength(maxAuthorsPerBook),
+	v.transform((names) => [...new Set(names)]),
+)
 
 // Empty strings are explicit clears; other values must pass the normal shelf rules.
-const parseGenre = (value: unknown) => {
-	if (value === '') return ''
-	return parseBookGenre(value)
-}
+const bookChanges = v.pipe(
+	v.strictObject({
+		title: v.exactOptional(v.union([v.literal(''), singleLineName])),
+		authors: v.exactOptional(authorNames),
+		genre: v.exactOptional(
+			v.union([
+				v.literal(''),
+				v.custom<BookGenre>((value) => parseBookGenre(value) !== undefined),
+			]),
+		),
+		series: v.exactOptional(v.union([v.literal(''), seriesName])),
+	}),
+	v.check(
+		(changes) => Object.keys(changes).length > 0,
+		'変更内容を指定してください。',
+	),
+)
 
-const parseSeries = (value: unknown) => {
-	if (value === '') return ''
-	return parseReadLaterSeriesName(value)
-}
+const booksRequest = v.pipe(
+	v.strictObject({
+		kind: v.literal('books'),
+		ids: bookIds,
+		changes: bookChanges,
+	}),
+	v.check(
+		(request) =>
+			request.changes.title === undefined || request.ids.length === 1,
+		'表示名は1冊のみ変更できます。',
+	),
+)
 
-const parseAuthors = (value: unknown) => {
-	if (!Array.isArray(value) || value.length > maxAuthorsPerBook)
-		return undefined
-	if (value.length === 0) return []
-	const names = value.map(parseAuthorName)
-	if (names.some((name) => name === undefined)) return undefined
-	return [...new Set(names as string[])]
-}
+const seriesRenameRequest = v.pipe(
+	v.strictObject({
+		kind: v.literal('rename-series'),
+		from: seriesName,
+		to: seriesName,
+	}),
+	v.check(
+		(request) => request.from !== request.to,
+		'新しいシリーズ名を入力してください。',
+	),
+)
 
-// Titles and authors share the single-line rule; the name is the display label.
-const parseTitle = (value: unknown) => {
-	if (value === '') return ''
-	return parseAuthorName(value)
-}
-
-// Each field's parser returns undefined when the value is invalid.
-const fieldParsers = {
-	title: (ids: string[], value: unknown) =>
-		ids.length === 1 ? parseTitle(value) : undefined,
-	authors: (_ids: string[], value: unknown) => parseAuthors(value),
-	genre: (_ids: string[], value: unknown) => parseGenre(value),
-	series: (_ids: string[], value: unknown) => parseSeries(value),
-} as const
-
-// Each key is parsed by its own rule; any unknown or invalid field rejects the whole change set.
-const parseChanges = (
-	ids: string[],
-	value: unknown,
-): BookChanges | undefined => {
-	if (!isRecord(value)) return undefined
-	const keys = Object.keys(value)
-	if (keys.length === 0) return undefined
-	const changes: Record<string, unknown> = {}
-	for (const key of keys) {
-		if (!Object.hasOwn(fieldParsers, key)) return undefined
-		const parser = fieldParsers[key as keyof typeof fieldParsers]
-		const parsed = parser(ids, value[key])
-		if (parsed === undefined) return undefined
-		changes[key] = parsed
-	}
-	return changes as BookChanges
-}
-
-const parseBooksRequest = (value: Record<string, unknown>) => {
-	const ids = parseIds(value.ids)
-	if (!ids) return undefined
-	const changes = parseChanges(ids, value.changes)
-	return changes ? { kind: 'books' as const, ids, changes } : undefined
-}
-
-const parseRenameRequest = (value: Record<string, unknown>) => {
-	const from = parseReadLaterSeriesName(value.from)
-	const to = parseReadLaterSeriesName(value.to)
-	if (from === undefined || to === undefined || from === to) return undefined
-	return { kind: 'rename-series' as const, from, to }
-}
-
-const allowedKeys = {
-	books: ['kind', 'ids', 'changes'],
-	'rename-series': ['kind', 'from', 'to'],
-} as const
+const bookEditRequest = v.union([booksRequest, seriesRenameRequest])
 
 // Accepts only the documented shapes; every unexpected field rejects the whole request.
 export const parseBookEditRequest = (
 	value: unknown,
 ): BookEditRequest | undefined => {
-	if (!isRecord(value)) return undefined
-	if (value.kind === 'books') {
-		if (
-			!Object.keys(value).every((key) =>
-				allowedKeys.books.includes(key as never),
-			)
-		)
-			return undefined
-		return parseBooksRequest(value)
-	}
-	if (value.kind === 'rename-series') {
-		if (
-			!Object.keys(value).every((key) =>
-				allowedKeys['rename-series'].includes(key as never),
-			)
-		)
-			return undefined
-		return parseRenameRequest(value)
-	}
-	return undefined
+	const result = v.safeParse(bookEditRequest, value)
+	return result.success ? result.output : undefined
+}
+
+// The rename dialog gets its narrowed request from the same schema as the route.
+export const parseSeriesRenameRequest = (from: string, to: string) => {
+	const request = parseBookEditRequest({ kind: 'rename-series', from, to })
+	return request?.kind === 'rename-series' ? request : undefined
 }

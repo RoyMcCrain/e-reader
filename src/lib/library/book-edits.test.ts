@@ -131,3 +131,52 @@ describe('parseBookEditRequest rename-series', () => {
 		).toBeUndefined()
 	})
 })
+
+describe('parseBookEditRequest boundaries', () => {
+	test('rejects inherited names and array-like authors without throwing', () => {
+		const inherited: unknown = JSON.parse('{"hasOwnProperty":"x"}')
+		const rejected: unknown[] = [
+			{ kind: 'books', ids: [a], changes: inherited },
+			{ kind: 'books', ids: [a], changes: { authors: 'a' } },
+			{
+				kind: 'books',
+				ids: [a],
+				changes: JSON.parse('{"title":"X","hasOwnProperty":"x"}') as unknown,
+			},
+			{ kind: 'rename-series', from: '旧', to: 42 },
+		]
+		for (const value of rejected)
+			expect(parseBookEditRequest(value), JSON.stringify(value)).toBeUndefined()
+	})
+
+	test('de-duplicates authors in first-seen order and accepts 240 characters', () => {
+		const longName = '長'.repeat(240)
+		expect(
+			parseBookEditRequest({
+				kind: 'books',
+				ids: [a],
+				changes: {
+					authors: ['佐藤 凛', ' 星野 文 ', '佐藤 凛'],
+					series: longName,
+				},
+			}),
+		).toEqual({
+			kind: 'books',
+			ids: [a],
+			changes: { authors: ['佐藤 凛', '星野 文'], series: longName },
+		})
+	})
+
+	test('rejects 241 characters and dot series names in rename requests', () => {
+		expect(
+			parseBookEditRequest({
+				kind: 'rename-series',
+				from: '旧',
+				to: '長'.repeat(241),
+			}),
+		).toBeUndefined()
+		expect(
+			parseBookEditRequest({ kind: 'rename-series', from: '旧', to: '.' }),
+		).toBeUndefined()
+	})
+})
