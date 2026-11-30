@@ -116,12 +116,12 @@
 	border-color: var(--brand);
 	box-shadow: 0 0 0 2px var(--brand);
 }
-/* Bookmark ribbon hanging over the last-read cover. */
+/* Bookmark ribbon hanging over the last-read cover. Kept on the left so it never overlaps the save button on the right. */
 .latest::after {
 	content: '';
 	position: absolute;
 	top: -4px;
-	right: 14px;
+	left: 14px;
 	width: 14px;
 	height: 28px;
 	background: var(--danger);
