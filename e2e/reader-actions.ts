@@ -27,9 +27,7 @@ export const expectChromeHiddenImmediately = async (page: Page) => {
 }
 
 export const turnPage = async (page: Page, next: boolean) => {
-	await expect(
-		page.getByRole('progressbar', { name: '読書の進捗' }),
-	).toBeVisible()
+	await expect(page.getByRole('slider', { name: '読書の進捗' })).toBeVisible()
 	await revealReader(page)
 	await readerChrome(page)
 		.locator('header')

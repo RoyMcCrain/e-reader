@@ -1,3 +1,5 @@
+import type { KeyboardEvent, MouseEvent } from 'react'
+
 import {
 	progressLocation,
 	progressRemaining,
@@ -15,6 +17,17 @@ interface ReaderProgressProps {
 	loading: boolean
 	unavailable: boolean
 	direction: 'ltr' | 'rtl'
+	onSeek: (fraction: number) => void
+	onStep: (next: boolean) => void
+}
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+const fractionAt = (event: MouseEvent<HTMLDivElement>, rtl: boolean) => {
+	const rect = event.currentTarget.getBoundingClientRect()
+	if (rect.width <= 0) return
+	const fraction = clamp((event.clientX - rect.left) / rect.width)
+	return rtl ? 1 - fraction : fraction
 }
 
 export const ReaderProgress = ({
@@ -26,6 +39,8 @@ export const ReaderProgress = ({
 	loading,
 	unavailable,
 	direction,
+	onSeek,
+	onStep,
 }: ReaderProgressProps) => {
 	if (loading || unavailable)
 		return (
@@ -34,11 +49,29 @@ export const ReaderProgress = ({
 			</div>
 		)
 
+	const rtl = direction === 'rtl'
 	const value = progressValue(progress, atEnd)
 	const location = progressLocation(count, currentIndex, indices)
 	const remaining = progressRemaining(count, currentIndex, indices)
 	const detail = atEnd ? '最終ページ' : remaining
 	const valueText = [location, `${value}%`, detail].filter(Boolean).join('、')
+
+	const handleClick = (event: MouseEvent<HTMLDivElement>) => {
+		const fraction = fractionAt(event, rtl)
+		if (fraction !== undefined) onSeek(fraction)
+	}
+	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		const forward = event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')
+		const backward = event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')
+		if (event.key === 'Home') onSeek(0)
+		else if (event.key === 'End') onSeek(1)
+		else if (forward || event.key === 'ArrowUp') onStep(true)
+		else if (backward || event.key === 'ArrowDown') onStep(false)
+		else return
+		event.preventDefault()
+		event.stopPropagation()
+	}
+
 	return (
 		<div className={styles.progress} title={valueText}>
 			{count > 0 && (
@@ -46,16 +79,19 @@ export const ReaderProgress = ({
 					{location}
 				</span>
 			)}
-			{/* oxlint-disable jsx-a11y/prefer-tag-over-role -- keep the styled RTL-aware indicator as a div while exposing its complete accessible progress semantics. */}
+			{/* oxlint-disable jsx-a11y/prefer-tag-over-role -- keep the styled RTL-aware indicator as a div while exposing its complete accessible slider semantics. */}
 			<div
-				className={styles.progressTrack}
-				role="progressbar"
+				className={`${styles.progressTrack} ${styles.progressSeekable}`}
+				role="slider"
+				tabIndex={0}
 				aria-label="読書の進捗"
 				aria-valuemin={0}
 				aria-valuemax={100}
 				aria-valuenow={value}
 				aria-valuetext={valueText}
 				dir={direction}
+				onClick={handleClick}
+				onKeyDown={handleKeyDown}
 			>
 				<span className={styles.progressFill} style={{ width: `${value}%` }} />
 			</div>

@@ -562,6 +562,22 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			if (columns === 2) await syncPeer()
 			confirmPosition(changed)
 		})
+	const goToFraction = (fraction: number) =>
+		enqueue(async () => {
+			const primary = panes[0]
+			const previous = primary.view.lastLocation?.cfi
+			await primary.view.goToFraction(Math.min(1, Math.max(0, fraction)))
+			await awaitPaneLayout(primary, opening.signal)
+			cancelled(options, () => closed)
+			const cfi = primary.view.lastLocation?.cfi
+			if (!cfi) return
+			const fixed = book!.rendition.layout === 'pre-paginated'
+			const changed = fixed ? collapse(cfi) !== readingAnchor : cfi !== previous
+			if (!fixed && !changed) return
+			if (changed) rememberAnchor(cfi)
+			if (columns === 2) await syncPeer()
+			confirmPosition(changed)
+		})
 	const bindLinks = (pane: Pane) => {
 		pane.view.addEventListener('link', (event) => {
 			const href = (event as CustomEvent<{ href?: string }>).detail?.href
@@ -590,6 +606,10 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		goTo: (href) => {
 			navigationEpoch += 1
 			return goToLocation(href)
+		},
+		goToFraction: (fraction) => {
+			navigationEpoch += 1
+			return goToFraction(fraction)
 		},
 		untouched: () => navigationEpoch === 0,
 		checkpoint: () => ({

@@ -28,14 +28,14 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 		buffer,
 	})
 
-	const progress = page.getByRole('progressbar', { name: '読書の進捗' })
+	const progress = page.getByRole('slider', { name: '読書の進捗' })
 	await expect(progress).toHaveAttribute(
 		'aria-valuetext',
 		'1/6、17%、あと5ページ',
 	)
 	await expect(
 		page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		}),
 	).toHaveText('1/6')
 	await expect(page.getByTitle('1/6、17%、あと5ページ')).toBeVisible()
@@ -47,7 +47,7 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 	await expect(page.getByTitle('2–3/6、50%、あと3ページ')).toBeVisible()
 	await expect(
 		page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		}),
 	).toHaveText('2–3/6')
 	await turnPage(page, true)
@@ -88,7 +88,7 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 			mimeType: 'application/zip',
 			buffer,
 		})
-	const reopened = page.getByRole('progressbar', { name: '読書の進捗' })
+	const reopened = page.getByRole('slider', { name: '読書の進捗' })
 	// Reselecting the same file restores the saved position instead of restarting.
 	await expect(reopened).toHaveAttribute(
 		'aria-valuetext',
