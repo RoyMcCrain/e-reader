@@ -30,7 +30,12 @@ import {
 import type { EpubSession } from '#lib/reader/epub-types'
 import { bindHostInput } from '#lib/reader/input'
 import { writeLastSession } from '#lib/reader/last-session'
-import { columnsForWidth, nextLead, visibleIndices } from '#lib/reader/layout'
+import {
+	columnsForWidth,
+	nextLead,
+	seekLead,
+	visibleIndices,
+} from '#lib/reader/layout'
 import { animatePage, type SwipeDirection } from '#lib/reader/motion'
 import {
 	refreshPositionSession,
@@ -194,6 +199,33 @@ const scheduleZipUpdate = (refs: ZipRefs, setters: ZipSetters) => {
 			const current = refs.session.current
 			if (current?.kind !== 'zip') return
 			await updateZip(current.archive, refs.lead.current, id, refs, setters)
+		})
+		.catch((cause) => {
+			if (refs.generation.current === id) setters.setError(messageFor(cause))
+		})
+}
+
+const scheduleSeek = (fraction: number, refs: ZipRefs, setters: ZipSetters) => {
+	const id = refs.generation.current
+	refs.queue.current = refs.queue.current
+		.then(async () => {
+			if (!refs.active.current || refs.generation.current !== id) return
+			const current = refs.session.current
+			if (!current) return
+			if (current.kind === 'epub') {
+				await current.epub.goToFraction(fraction)
+				return
+			}
+			const lead = seekLead(
+				current.archive.names.length,
+				refs.columns.current,
+				refs.firstPageSingle.current,
+				fraction,
+			)
+			if (lead === refs.lead.current) return
+			refs.animation.current?.cancel()
+			refs.animation.current = null
+			await updateZip(current.archive, lead, id, refs, setters)
 		})
 		.catch((cause) => {
 			if (refs.generation.current === id) setters.setError(messageFor(cause))
@@ -820,6 +852,8 @@ interface ReaderControlsProps {
 	indices: number[]
 	progress: number
 	direction: 'ltr' | 'rtl'
+	onSeek: (fraction: number) => void
+	onStep: (next: boolean) => void
 	chromeVisible: boolean
 	title: string
 	dialog: React.RefObject<HTMLDialogElement | null>
@@ -859,6 +893,8 @@ const ReaderControls = ({
 	indices,
 	progress,
 	direction,
+	onSeek,
+	onStep,
 	chromeVisible,
 }: ReaderControlsProps) => (
 	<>
@@ -922,6 +958,8 @@ const ReaderControls = ({
 				loading={loading}
 				unavailable={Boolean(error) && !hasSession}
 				direction={direction}
+				onSeek={onSeek}
+				onStep={onStep}
 			/>
 		</footer>
 		{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- native dialog backdrop clicks dismiss; Escape and the close button provide keyboard dismissal. */}
@@ -1051,6 +1089,10 @@ export const Reader = ({
 	const turn = useCallback(
 		(next: boolean, swipeDirection?: SwipeDirection) =>
 			scheduleTurn(next, swipeDirection, refs, setters),
+		[refs, setters],
+	)
+	const seek = useCallback(
+		(fraction: number) => scheduleSeek(fraction, refs, setters),
 		[refs, setters],
 	)
 
@@ -1371,6 +1413,8 @@ export const Reader = ({
 				indices={indices}
 				progress={progress}
 				direction={direction}
+				onSeek={seek}
+				onStep={turn}
 				chromeVisible={chromeVisible}
 				title={title}
 				positionStatus={positionStatus}

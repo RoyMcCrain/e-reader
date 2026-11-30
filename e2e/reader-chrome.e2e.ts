@@ -218,7 +218,7 @@ test('EPUB chrome fades without moving the stage and document pointer activity r
 		has: page.getByRole('button', { name: '本を閉じる' }),
 	})
 	const footer = page.locator('footer', {
-		has: page.getByRole('progressbar', { name: '読書の進捗' }),
+		has: page.getByRole('slider', { name: '読書の進捗' }),
 	})
 	const stage = page.getByRole('main', { name: '読書ページ' })
 	const bounds = await stage.boundingBox()
@@ -235,9 +235,10 @@ test('EPUB chrome fades without moving the stage and document pointer activity r
 	await page.clock.fastForward(27_500)
 	await expect(header).toHaveCSS('pointer-events', 'auto')
 	await expect(footer).toHaveCSS('pointer-events', 'auto')
-	await expect(
-		footer.getByRole('progressbar', { name: '読書の進捗' }),
-	).toHaveCSS('width', '480px')
+	await expect(footer.getByRole('slider', { name: '読書の進捗' })).toHaveCSS(
+		'width',
+		'480px',
+	)
 	await page.clock.fastForward(5_000)
 	await expect(header).toHaveCSS('opacity', '0')
 	await expect(footer).toHaveCSS('opacity', '0')
@@ -272,7 +273,7 @@ test('TOC focus pins chrome; settings return clears the pin and idle hiding resu
 	await expect(header).toHaveCSS('opacity', '1')
 	await expect(
 		page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		}),
 	).toHaveCSS('opacity', '1')
 	await expect(dialog).toBeVisible()
@@ -304,7 +305,7 @@ test('EPUB document keyboard activity reveals chrome after chapter replacement',
 	await expect(header).toHaveCSS('opacity', '1')
 	await expect(
 		page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		}),
 	).toHaveCSS('opacity', '1')
 
@@ -315,7 +316,7 @@ test('EPUB document keyboard activity reveals chrome after chapter replacement',
 	await expect(header).toHaveCSS('opacity', '1')
 	await expect(
 		page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		}),
 	).toHaveCSS('opacity', '1')
 	await page.keyboard.press('PageUp')
@@ -348,7 +349,7 @@ test.describe('touch chrome', () => {
 		await expect.poll(() => epubContent(page)).toContain('Opening content')
 		await expect(
 			page.locator('footer', {
-				has: page.getByRole('progressbar', { name: '読書の進捗' }),
+				has: page.getByRole('slider', { name: '読書の進捗' }),
 			}),
 		).toHaveCSS('opacity', '1')
 		await page.touchscreen.tap(380, 422)
@@ -361,12 +362,13 @@ test.describe('touch chrome', () => {
 			}),
 		).toHaveCSS('opacity', '1')
 		const footer = page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		})
 		await expect(footer).toHaveCSS('opacity', '1')
-		await expect(
-			footer.getByRole('progressbar', { name: '読書の進捗' }),
-		).toHaveCSS('width', '320px')
+		await expect(footer.getByRole('slider', { name: '読書の進捗' })).toHaveCSS(
+			'width',
+			'320px',
+		)
 		const cdp = await page.context().newCDPSession(page)
 		await cdp.send('Input.dispatchTouchEvent', {
 			type: 'touchStart',
@@ -418,7 +420,7 @@ test.describe('touch chrome', () => {
 		).toHaveCSS('opacity', '1')
 		await expect(
 			page.locator('footer', {
-				has: page.getByRole('progressbar', { name: '読書の進捗' }),
+				has: page.getByRole('slider', { name: '読書の進捗' }),
 			}),
 		).toHaveCSS('opacity', '1')
 		await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()

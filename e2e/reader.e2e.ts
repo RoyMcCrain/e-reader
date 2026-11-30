@@ -51,7 +51,7 @@ test('a ZIP swipe animates the incoming page in its travel direction', async ({
 	).toHaveCSS('opacity', '1')
 	await expect(
 		page.locator('footer', {
-			has: page.getByRole('progressbar', { name: '読書の進捗' }),
+			has: page.getByRole('slider', { name: '読書の進捗' }),
 		}),
 	).toHaveCSS('opacity', '1')
 	const cdp = await page.context().newCDPSession(page)

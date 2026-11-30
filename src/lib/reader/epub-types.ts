@@ -32,6 +32,7 @@ export interface EpubSession {
 	next: () => Promise<void>
 	prev: () => Promise<void>
 	goTo: (href: string) => Promise<void>
+	goToFraction: (fraction: number) => Promise<void>
 	checkpoint: () => EpubCheckpoint
 	markTouched: () => void
 	restore: (

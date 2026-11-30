@@ -28,7 +28,7 @@ const resumeSection = (page: Page) =>
 const resumeInput = (page: Page) =>
 	resumeSection(page).locator('input[type=file]')
 const progress = (page: Page) =>
-	page.getByRole('progressbar', { name: '読書の進捗' })
+	page.getByRole('slider', { name: '読書の進捗' })
 const storedLastSession = (page: Page) =>
 	page.evaluate((key) => localStorage.getItem(key), LAST_SESSION_KEY)
 const png = Buffer.from(

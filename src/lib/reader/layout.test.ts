@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { columnsForWidth, nextLead, visibleIndices } from '#lib/reader/layout'
+import {
+	columnsForWidth,
+	nextLead,
+	seekLead,
+	visibleIndices,
+} from '#lib/reader/layout'
 
 describe('responsive reader layout', () => {
 	test('auto layout changes at the content-width threshold', () => {
@@ -34,5 +39,32 @@ describe('responsive reader layout', () => {
 		expect(nextLead(3, 5, 2)).toBe(3)
 		expect(visibleIndices(4, 6, 2)).toEqual([4, 5])
 		expect(nextLead(4, 6, 2)).toBe(4)
+	})
+
+	describe('seekLead', () => {
+		test('single column maps the fraction to its page', () => {
+			expect(seekLead(10, 1, false, 0)).toBe(0)
+			expect(seekLead(10, 1, false, 0.5)).toBe(5)
+			expect(seekLead(10, 1, false, 1)).toBe(9)
+		})
+
+		test('spread without a cover snaps to an even lead', () => {
+			expect(seekLead(10, 2, false, 0.5)).toBe(4)
+			expect(seekLead(10, 2, false, 0.1)).toBe(0)
+			expect(seekLead(10, 2, false, 1)).toBe(8)
+		})
+
+		test('spread with a cover snaps to an odd lead', () => {
+			expect(seekLead(10, 2, true, 0)).toBe(0)
+			expect(seekLead(10, 2, true, 0.5)).toBe(5)
+			expect(seekLead(10, 2, true, 0.3)).toBe(3)
+			expect(seekLead(10, 2, true, 1)).toBe(9)
+		})
+
+		test('empty books and out-of-range fractions stay within bounds', () => {
+			expect(seekLead(0, 2, false, 0.5)).toBe(0)
+			expect(seekLead(10, 2, false, -1)).toBe(0)
+			expect(seekLead(10, 2, false, 2)).toBe(8)
+		})
 	})
 })

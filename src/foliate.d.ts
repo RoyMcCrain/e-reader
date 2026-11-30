@@ -68,6 +68,7 @@ declare module 'foliate-js/view.js' {
 		next(): Promise<void>
 		prev(): Promise<void>
 		goTo(href: string): Promise<{ index: number } | null | undefined>
+		goToFraction(fraction: number): Promise<void>
 		close(): void
 		lastLocation?: FoliateLocation
 		renderer?: FoliateRenderer | null
