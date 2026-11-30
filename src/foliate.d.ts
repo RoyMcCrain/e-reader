@@ -5,6 +5,7 @@ declare module 'foliate-js/epub.js' {
 		subitems?: TocItem[]
 	}
 	export interface EpubSection {
+		id: string
 		linear?: string
 		href: string
 		cfi?: string
@@ -14,6 +15,8 @@ declare module 'foliate-js/epub.js' {
 		dir: string
 		toc?: TocItem[]
 		sections: EpubSection[]
+		resources?: { cover?: { href: string; mediaType: string } }
+		landmarks?: { type?: string[]; href: string }[] | null
 		rendition: { layout?: string; spread?: string }
 		resolveCFI(cfi: string): { index: number; anchor(doc: Document): Range }
 		transformTarget: EventTarget
