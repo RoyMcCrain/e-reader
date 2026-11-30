@@ -783,6 +783,27 @@ test('series detail shows the last read volume and resumes it in the reader', as
 	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
 	const resume = page.getByRole('button', { name: `続きを読む、${latestName}` })
 	await expect(resume).toBeVisible()
+	// The series save action stays pinned to the title's first line instead of
+	// floating on the heading row's vertical center.
+	const detailTitle = page.getByRole('heading', {
+		level: 1,
+		name: seriesName,
+	})
+	const seriesSave = page.getByRole('button', {
+		name: `${seriesName}シリーズを後で読むために保存`,
+	})
+	const titleBox = await detailTitle.boundingBox()
+	const saveBox = await seriesSave.boundingBox()
+	expect(titleBox).not.toBeNull()
+	expect(saveBox).not.toBeNull()
+	expect(saveBox!.y - titleBox!.y).toBeGreaterThanOrEqual(0)
+	expect(saveBox!.y - titleBox!.y).toBeLessThanOrEqual(8)
+	const rowBox = await detailTitle.evaluate((heading): { height: number } => {
+		const { height } = heading.parentElement!.getBoundingClientRect()
+		return { height }
+	})
+	// Button outer height is 36px + 4px offset; the row must not inflate beyond it.
+	expect(rowBox.height - Math.max(titleBox!.height, 40)).toBeLessThanOrEqual(8)
 	const widths = await page.evaluate(() => ({
 		scroll: document.documentElement.scrollWidth,
 		client: document.documentElement.clientWidth,
