@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
 	BookCover,
@@ -11,6 +11,7 @@ import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
 	formatReadAt,
+	pickRandomBooks,
 	selectHistoryEntries,
 	sortBooks,
 } from '#lib/library/bookshelf'
@@ -364,6 +365,7 @@ function Home() {
 		books.filter((book) => book.uploadedAt),
 		'newest',
 	).slice(0, 10)
+	const randomBooks = useMemo(() => pickRandomBooks(books, 5), [books])
 	return (
 		<main className={styles.home}>
 			<div className={styles.brand}>
@@ -383,10 +385,6 @@ function Home() {
 						search={{ from: undefined }}
 					>
 						本棚を開く
-					</Link>{' '}
-					·{' '}
-					<Link className={styles.bookshelfLink} to="/history">
-						最近読んだ本
 					</Link>
 				</p>
 			</section>
@@ -430,6 +428,24 @@ function Home() {
 							</div>
 							<ul className={styles.previewGrid}>
 								{newBooks.map((book) => (
+									<li key={book.id}>
+										<SeriesBook book={book} from="/" />
+									</li>
+								))}
+							</ul>
+						</section>
+					)}
+					{randomBooks.length > 0 && (
+						<section
+							className={styles.preview}
+							aria-labelledby="top-random-heading"
+						>
+							<div className={styles.previewHead}>
+								<h2 id="top-random-heading">ランダムピックアップ</h2>
+								<span>最大5</span>
+							</div>
+							<ul className={styles.previewGrid}>
+								{randomBooks.map((book) => (
 									<li key={book.id}>
 										<SeriesBook book={book} from="/" />
 									</li>

@@ -7,6 +7,7 @@ import {
 	groupBooks,
 	groupBooksByUploadDate,
 	latestReadBook,
+	pickRandomBooks,
 	selectHistoryEntries,
 	selectRelatedSeries,
 	seriesAuthors,
@@ -451,5 +452,23 @@ describe('same-author series', () => {
 		const shelf = [volume('1', 'Current', 'Author'), volume('2', 'Other', 'B')]
 		expect(selectRelatedSeries(shelf, undefined, ['Author'])).toEqual([])
 		expect(selectRelatedSeries(shelf, 'Current', [])).toEqual([])
+	})
+
+	test('picks distinct books up to the requested count', () => {
+		const alwaysFirst = () => 0
+		expect(
+			pickRandomBooks(books, 3, alwaysFirst).map((book) => book.id),
+		).toEqual(['a', 'b', 'c'])
+		expect(pickRandomBooks(books, 99, alwaysFirst)).toHaveLength(books.length)
+		expect(pickRandomBooks([], 5, alwaysFirst)).toEqual([])
+		expect(pickRandomBooks(books, 0, alwaysFirst)).toEqual([])
+		expect(pickRandomBooks(books, -1, alwaysFirst)).toEqual([])
+	})
+
+	test('picks the trailing book when random is at the upper bound', () => {
+		const almostOne = () => 0.999999
+		expect(pickRandomBooks(books, 2, almostOne).map((book) => book.id)).toEqual(
+			['e', 'd'],
+		)
 	})
 })

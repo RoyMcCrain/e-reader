@@ -78,6 +78,21 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 export const sortBooks = (books: CloudBook[], sort: BookSort) =>
 	[...books].sort(comparators[sort])
 
+// Random pickup without replacement. The injected random keeps tests deterministic.
+export const pickRandomBooks = (
+	books: CloudBook[],
+	count: number,
+	random: () => number = Math.random,
+) => {
+	const pool = [...books]
+	const picked: CloudBook[] = []
+	while (picked.length < count && pool.length > 0) {
+		const [book] = pool.splice(Math.floor(random() * pool.length), 1)
+		if (book) picked.push(book)
+	}
+	return picked
+}
+
 export interface HistorySeriesEntry {
 	kind: 'series'
 	series: string
