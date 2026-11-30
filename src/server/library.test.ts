@@ -812,7 +812,7 @@ describe('handleLibrary', () => {
 			404, 401, 405,
 		])
 		expect(anonymousCover.status).toBe(401)
-		expect(method.headers.get('Allow')).toBe('GET')
+		expect(method.headers.get('Allow')).toBe('GET, PATCH')
 		expect(fixture.gets).toEqual([])
 	})
 })

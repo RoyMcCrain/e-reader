@@ -3,6 +3,7 @@ import type { BookGenre } from './genres'
 export interface CloudBook {
 	id: string
 	name: string
+	title?: string
 	format: 'epub' | 'zip'
 	size: number
 	series?: string

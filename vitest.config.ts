@@ -15,6 +15,7 @@ export default defineConfig({
 			'src/server/library-r2.test.ts',
 			'src/server/reading-positions-d1.test.ts',
 			'src/server/read-later-d1.test.ts',
+			'src/server/library-edits-d1.test.ts',
 		],
 	},
 })

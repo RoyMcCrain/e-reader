@@ -1,0 +1,118 @@
+.dialog {
+	width: min(640px, calc(100vw - 2rem));
+	max-height: min(80vh, 720px);
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--paper);
+	color: var(--ink);
+	box-shadow: 0 12px 32px var(--shadow-card);
+}
+.dialog::backdrop {
+	background: var(--overlay);
+}
+.form {
+	display: grid;
+	gap: 0.85rem;
+	padding: 1.25rem;
+	overflow-y: auto;
+	max-height: min(80vh, 720px);
+}
+.form h2 {
+	margin: 0;
+	font-size: 1.1rem;
+}
+.form label {
+	display: grid;
+	gap: 0.35rem;
+}
+.form input[type='search'],
+.form input[type='text'],
+.form select,
+.form textarea {
+	min-height: 2.5rem;
+	padding: 0.4rem 0.6rem;
+	border: 1px solid var(--control-border);
+	border-radius: 6px;
+	background: var(--white);
+	color: var(--ink);
+	font: inherit;
+}
+.form textarea {
+	min-height: 4.5rem;
+}
+.form input:disabled,
+.form select:disabled,
+.form textarea:disabled {
+	background: var(--surface-muted);
+	color: var(--muted);
+}
+.list {
+	display: grid;
+	gap: 0.25rem;
+	max-height: 14rem;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+}
+.list li {
+	padding: 0.35rem 0.6rem;
+}
+.list label {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	cursor: pointer;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.list input {
+	flex: 0 0 auto;
+}
+.field {
+	display: grid;
+	gap: 0.35rem;
+}
+.check {
+	display: flex !important;
+	align-items: center;
+	gap: 0.4rem;
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+.actions button,
+.form > button {
+	min-height: 2.5rem;
+	padding: 0 1rem;
+	border: 1px solid var(--accent);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--accent);
+	font-weight: 600;
+	cursor: pointer;
+}
+.actions button:hover:not(:disabled) {
+	background: var(--surface);
+}
+.actions button:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.actions button:focus-visible,
+.form input:focus-visible,
+.form select:focus-visible,
+.form textarea:focus-visible,
+.list input:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+.error {
+	margin: 0;
+	color: var(--error);
+}
