@@ -37,6 +37,21 @@
 .field textarea {
 	min-height: 72px;
 }
+/* The fixed extension sits beside the base name and is not editable. */
+.nameRow {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.nameRow input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.extension {
+	flex: 0 0 auto;
+	color: var(--muted);
+}
 .field input:disabled,
 .field select:disabled,
 .field textarea:disabled {

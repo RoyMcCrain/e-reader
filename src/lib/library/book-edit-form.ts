@@ -1,5 +1,6 @@
 import type { BookChanges, BookEditRequest } from './book-edits.ts'
 import { maxBookEditIds, parseBookEditRequest } from './book-edits.ts'
+import { fileBaseName, fileNameFor } from './file-name.ts'
 import { genreFilterOptions } from './genres.ts'
 import type { CloudBook } from './types'
 
@@ -12,14 +13,14 @@ export interface FieldChoice {
 }
 
 export interface EditForm {
-	title: FieldChoice
+	name: FieldChoice
 	authors: FieldChoice
 	genre: FieldChoice
 	series: FieldChoice
 }
 
 export const emptyEditForm: EditForm = {
-	title: { apply: false, value: '' },
+	name: { apply: false, value: '' },
 	authors: { apply: false, value: '' },
 	genre: { apply: false, value: '' },
 	series: { apply: false, value: '' },
@@ -45,7 +46,7 @@ const authorsOf = (book: CloudBook) => [
 export const draftFor = (book: CloudBook | undefined): EditForm => {
 	if (!book) return emptyEditForm
 	return {
-		title: { apply: false, value: book.title ?? '' },
+		name: { apply: false, value: fileBaseName(book.name) },
 		authors: { apply: false, value: authorsOf(book).join('\n') },
 		genre: { apply: false, value: book.genre ?? '' },
 		series: { apply: false, value: book.series ?? '' },
@@ -54,22 +55,19 @@ export const draftFor = (book: CloudBook | undefined): EditForm => {
 
 // The settings editor's plain values for the one book currently open in the reader.
 export interface CurrentBookValues {
-	title: string
+	name: string
 	authors: string
 	genre: string
 	series: string
 }
 
+// The name field holds only the base; the extension is fixed by the book format.
 export const currentBookValues = (book: CloudBook): CurrentBookValues => ({
-	title: book.title ?? '',
+	name: fileBaseName(book.name),
 	authors: authorsOf(book).join('\n'),
 	genre: book.genre ?? '',
 	series: book.series ?? '',
 })
-
-// The file name stays visible so books with the same display title can be told apart.
-export const bookListLabel = (book: CloudBook) =>
-	book.title ? `${book.title}（${book.name}）` : book.name
 
 // A search narrows the visible rows; it never changes which books are selected.
 export const visibleEditRows = (
@@ -102,21 +100,25 @@ const authorLines = (value: string) =>
 		.filter((line) => line !== '')
 
 // Only ticked fields are sent; an empty value that is ticked is an explicit clear.
-const ticked = (form: EditForm, single: boolean): BookChanges => {
+// A ticked name is the base plus the format extension of the one selected book.
+const ticked = (form: EditForm, single: CloudBook | undefined): BookChanges => {
 	const changes: BookChanges = {}
-	if (single && form.title.apply) changes.title = form.title.value.trim()
+	if (single && form.name.apply)
+		changes.name = fileNameFor(form.name.value.trim(), single.format)
 	if (form.authors.apply) changes.authors = authorLines(form.authors.value)
 	if (form.genre.apply) changes.genre = form.genre.value as BookChanges['genre']
 	if (form.series.apply) changes.series = form.series.value.trim()
 	return changes
 }
 
+// The name is only applied when the selection is exactly one book, whose format is known.
 export const buildBooksChange = (
 	ids: string[],
 	form: EditForm,
+	single: CloudBook | undefined,
 ): BookEditRequest | undefined => {
 	if (ids.length === 0 || ids.length > maxBookEditIds) return undefined
-	const changes = ticked(form, ids.length === 1)
+	const changes = ticked(form, ids.length === 1 ? single : undefined)
 	if (Object.keys(changes).length === 0) return undefined
 	return { kind: 'books', ids, changes }
 }
@@ -124,12 +126,14 @@ export const buildBooksChange = (
 const uniqueAuthorLines = (value: string) => [...new Set(authorLines(value))]
 
 // Only fields whose trimmed value differs from the prefilled book are kept.
+// A blank base is not a clear: it becomes a bare extension that the shared schema rejects.
 const changedFields = (book: CloudBook, values: CurrentBookValues) => {
-	const title = values.title.trim()
+	const base = values.name.trim()
 	const authors = uniqueAuthorLines(values.authors)
 	const series = values.series.trim()
 	const changes: BookChanges = {}
-	if (title !== (book.title ?? '').trim()) changes.title = title
+	if (base !== fileBaseName(book.name).trim())
+		changes.name = fileNameFor(base, book.format)
 	if (authors.join('\n') !== authorsOf(book).join('\n'))
 		changes.authors = authors
 	if (values.genre !== (book.genre ?? ''))
@@ -154,5 +158,8 @@ export const buildCurrentBookChange = (
 }
 
 // The bulk form's values pass the shared schema before they can become a request.
-export const checkedBooksChange = (ids: string[], form: EditForm) =>
-	parseBookEditRequest(buildBooksChange(ids, form))
+export const checkedBooksChange = (
+	ids: string[],
+	form: EditForm,
+	single: CloudBook | undefined,
+) => parseBookEditRequest(buildBooksChange(ids, form, single))

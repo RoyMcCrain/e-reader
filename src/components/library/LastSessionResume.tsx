@@ -28,7 +28,7 @@ interface ResumeBannerProps {
 const mimeFor = (format: LastSession['format']) =>
 	format === 'epub' ? 'application/epub+zip' : 'application/zip'
 
-const displayTitle = (name: string) => name.replace(/\.(epub|zip)$/i, '')
+const stripExtension = (name: string) => name.replace(/\.(epub|zip)$/i, '')
 
 const findCloudBook = async (
 	bookId: string,
@@ -129,7 +129,7 @@ const ResumeBanner = ({
 			<div className={styles.body}>
 				<p className={styles.label}>前回の続き</p>
 				<p className={styles.title} title={session.name}>
-					{displayTitle(session.name)}
+					{stripExtension(session.name)}
 				</p>
 				{session.progress !== undefined && (
 					<ProgressBar value={session.progress} />

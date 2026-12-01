@@ -45,27 +45,49 @@ describe('parseBookEditRequest', () => {
 		})
 	})
 
-	test('allows a title only for exactly one book', () => {
+	test('allows a full file name only for exactly one book and trims it', () => {
 		expect(
 			parseBookEditRequest({
 				kind: 'books',
 				ids: [a],
-				changes: { title: '  表示名  ' },
+				changes: { name: '  新しい名前.epub  ' },
 			}),
-		).toEqual({ kind: 'books', ids: [a], changes: { title: '表示名' } })
+		).toEqual({
+			kind: 'books',
+			ids: [a],
+			changes: { name: '新しい名前.epub' },
+		})
 		expect(
 			parseBookEditRequest({
 				kind: 'books',
 				ids: [a, b],
-				changes: { title: '表示名' },
+				changes: { name: '新しい名前.epub' },
 			}),
 		).toBeUndefined()
+	})
+
+	test('rejects file names with path separators, control bytes, overlong or blank bases', () => {
+		const rejected = [
+			'a/b.epub',
+			'a\\b.epub',
+			'a\u0007.epub',
+			`${'長'.repeat(241)}.epub`,
+			'',
+			'   ',
+			'.epub',
+			'  .zip ',
+		]
+		for (const name of rejected)
+			expect(
+				parseBookEditRequest({ kind: 'books', ids: [a], changes: { name } }),
+				JSON.stringify(name),
+			).toBeUndefined()
 	})
 
 	test('rejects unknown fields, empty changes, bad ids and duplicate ids', () => {
 		const rejected: unknown[] = [
 			{ kind: 'books', ids: [a], changes: {}, name: 'x.epub' },
-			{ kind: 'books', ids: [a], changes: { name: 'x.epub' } },
+			{ kind: 'books', ids: [a], changes: { title: 'x' } },
 			{ kind: 'books', ids: [a], changes: { constructor: 'x' } },
 			{ kind: 'books', ids: [a], changes: { toString: 'x' } },
 			{ kind: 'books', ids: [a], changes: { genre: 'poetry' } },
@@ -88,7 +110,7 @@ describe('parseBookEditRequest', () => {
 			expect(parseBookEditRequest(value), JSON.stringify(value)).toBeUndefined()
 	})
 
-	test('rejects invalid series, authors and titles instead of dropping them', () => {
+	test('rejects invalid series, authors and names instead of dropping them', () => {
 		const rejected = [
 			{ series: '.' },
 			{ series: ' .. ' },
@@ -98,7 +120,7 @@ describe('parseBookEditRequest', () => {
 			{ authors: ['bad\u0007'] },
 			{ authors: Array.from({ length: 21 }, (_, index) => `作者${index}`) },
 			{ authors: 'star' },
-			{ title: 'x'.repeat(241) },
+			{ name: `${'長'.repeat(241)}.epub` },
 		]
 		for (const changes of rejected)
 			expect(
@@ -141,7 +163,9 @@ describe('parseBookEditRequest boundaries', () => {
 			{
 				kind: 'books',
 				ids: [a],
-				changes: JSON.parse('{"title":"X","hasOwnProperty":"x"}') as unknown,
+				changes: JSON.parse(
+					'{"name":"X.epub","hasOwnProperty":"x"}',
+				) as unknown,
 			},
 			{ kind: 'rename-series', from: '旧', to: 42 },
 		]

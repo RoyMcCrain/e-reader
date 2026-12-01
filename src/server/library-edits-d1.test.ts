@@ -183,7 +183,7 @@ const editBooks = async (
 
 void test('edits are stored in D1 only and overlay the GET list without touching the manifest', async () => {
 	const result = await editBooks([ids.a], {
-		title: '表示名',
+		name: 'Renamed.epub',
 		genre: 'novel',
 		series: '新しい星',
 	})
@@ -191,8 +191,7 @@ void test('edits are stored in D1 only and overlay the GET list without touching
 	assert.equal(result.headers.get('Cache-Control'), 'private, no-store')
 	const body = (await result.json()) as { books: Record<string, unknown>[] }
 	const edited = byId(body.books, ids.a)
-	assert.equal(edited?.title, '表示名')
-	assert.equal(edited?.name, 'A.epub')
+	assert.equal(edited?.name, 'Renamed.epub')
 	assert.equal(edited?.genre, 'novel')
 	assert.equal(edited?.series, '新しい星')
 	assert.equal(edited?.author, '星野 文')
@@ -260,7 +259,7 @@ void test('rejects bad origin, content type, body size, unknown fields and unaut
 		envFor(),
 	)
 	assert.equal(plain.status, 415)
-	const unknownField = await editBooks([ids.a], { name: 'x.epub' })
+	const unknownField = await editBooks([ids.a], { title: 'x' })
 	assert.equal(unknownField.status, 400)
 	const large = await handleLibrary(
 		await patchRequest('x'.repeat(100 * 1024 + 1)),
@@ -449,4 +448,57 @@ void test('rejects duplicate or empty id lists with 400 and writes nothing', asy
 	)
 	assert.equal(empty.status, 400)
 	assert.deepEqual(await getBooks(), before)
+})
+
+void test('lists, sorts and downloads the edited file name while R2 keeps the stored object and manifest', async () => {
+	const edited = await editBooks([ids.a], { name: '改名後.epub' })
+	assert.equal(edited.status, 200)
+	assert.equal(byId((await getBooks()).books, ids.a)?.name, '改名後.epub')
+	const download = await handleLibrary(
+		new Request(`${origin}/api/books/${ids.a}`, {
+			headers: { 'Cf-Access-Jwt-Assertion': await tokenFor() },
+		}),
+		envFor(),
+	)
+	assert.equal(download.status, 200)
+	assert.equal(
+		download.headers.get('Content-Disposition'),
+		"attachment; filename*=UTF-8''%E6%94%B9%E5%90%8D%E5%BE%8C.epub",
+	)
+	assert.equal(await download.text(), 'a')
+	const stored = await books.get('library.json')
+	assert.equal(await stored?.text(), JSON.stringify(manifest))
+})
+
+void test('downloads keep working with the stored name when the edit database is unavailable', async () => {
+	const broken = {
+		prepare: () => {
+			throw new Error('d1 unavailable')
+		},
+		batch: () => Promise.reject(new Error('d1 unavailable')),
+	} as unknown as LibraryEnv['DB']
+	const download = await handleLibrary(
+		new Request(`${origin}/api/books/${ids.a}`, {
+			headers: { 'Cf-Access-Jwt-Assertion': await tokenFor() },
+		}),
+		envFor({ DB: broken }),
+	)
+	assert.equal(download.status, 200)
+	assert.equal(
+		download.headers.get('Content-Disposition'),
+		"attachment; filename*=UTF-8''A.epub",
+	)
+})
+
+void test('rejects a file name with the wrong extension or a blank base with 400 and no stored edit', async () => {
+	const before = await getBooks()
+	for (const name of ['改名後.zip', '改名後', '.epub', '   .epub']) {
+		const result = await editBooks([ids.a], { name })
+		assert.equal(result.status, 400, name)
+	}
+	assert.deepEqual(await getBooks(), before)
+	const stored = await db
+		.prepare('SELECT COUNT(*) AS count FROM library_book_edits')
+		.first<{ count: number }>()
+	assert.equal(stored?.count, 0)
 })

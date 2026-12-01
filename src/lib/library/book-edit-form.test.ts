@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test'
 
 import {
-	bookListLabel,
 	buildBooksChange,
 	buildCurrentBookChange,
 	currentBookValues,
 	hasNoCurrentBookChange,
+	checkedBooksChange,
 	draftFor,
 	editListLimit,
 	emptyEditForm,
@@ -25,7 +25,7 @@ describe('buildBooksChange', () => {
 			genre: { apply: true, value: '' },
 			series: { apply: true, value: '  星の旅  ' },
 		}
-		expect(buildBooksChange([id(1), id(2)], form)).toEqual({
+		expect(buildBooksChange([id(1), id(2)], form, undefined)).toEqual({
 			kind: 'books',
 			ids: [id(1), id(2)],
 			changes: { genre: '', series: '星の旅' },
@@ -37,7 +37,7 @@ describe('buildBooksChange', () => {
 			...emptyEditForm,
 			genre: { apply: false, value: 'novel' },
 		}
-		expect(buildBooksChange([id(1)], form)).toBeUndefined()
+		expect(buildBooksChange([id(1)], form, undefined)).toBeUndefined()
 	})
 
 	test('takes one author per line and drops blank lines', () => {
@@ -45,32 +45,46 @@ describe('buildBooksChange', () => {
 			...emptyEditForm,
 			authors: { apply: true, value: ' 星野 文 \n\n佐藤 凛\n' },
 		}
-		expect(buildBooksChange([id(1)], form)).toEqual({
+		expect(buildBooksChange([id(1)], form, undefined)).toEqual({
 			kind: 'books',
 			ids: [id(1)],
 			changes: { authors: ['星野 文', '佐藤 凛'] },
 		})
 	})
 
-	test('applies a title only to a single book', () => {
+	test('applies a name only to a single book and keeps the format extension', () => {
 		const form = {
 			...emptyEditForm,
-			title: { apply: true, value: '表示名' },
+			name: { apply: true, value: ' 新しい名前 ' },
 		}
-		expect(buildBooksChange([id(1)], form)).toEqual({
+		const zip: CloudBook = { id: id(1), name: '元.zip', format: 'zip', size: 1 }
+		expect(buildBooksChange([id(1)], form, zip)).toEqual({
 			kind: 'books',
 			ids: [id(1)],
-			changes: { title: '表示名' },
+			changes: { name: '新しい名前.zip' },
 		})
-		expect(buildBooksChange([id(1), id(2)], form)).toBeUndefined()
+		expect(buildBooksChange([id(1), id(2)], form, undefined)).toBeUndefined()
+	})
+
+	test('rejects a blank name base instead of sending a bare extension', () => {
+		const form = { ...emptyEditForm, name: { apply: true, value: '  ' } }
+		const epub: CloudBook = {
+			id: id(1),
+			name: '元.epub',
+			format: 'epub',
+			size: 1,
+		}
+		expect(checkedBooksChange([id(1)], form, epub)).toBeUndefined()
 	})
 
 	test('only builds requests for a nonempty selection within the bulk limit', () => {
 		const form = { ...emptyEditForm, genre: { apply: true, value: 'novel' } }
 		const ids = Array.from({ length: maxBookEditIds }, (_, index) => id(index))
-		expect(buildBooksChange([], form)).toBeUndefined()
-		expect(buildBooksChange(ids, form)).toMatchObject({ ids })
-		expect(buildBooksChange([...ids, id(maxBookEditIds)], form)).toBeUndefined()
+		expect(buildBooksChange([], form, undefined)).toBeUndefined()
+		expect(buildBooksChange(ids, form, undefined)).toMatchObject({ ids })
+		expect(
+			buildBooksChange([...ids, id(maxBookEditIds)], form, undefined),
+		).toBeUndefined()
 	})
 })
 
@@ -114,7 +128,6 @@ describe('draftFor', () => {
 		const book: CloudBook = {
 			id: id(1),
 			name: '元.epub',
-			title: '表示名',
 			format: 'epub',
 			size: 1,
 			author: '星野 文',
@@ -123,14 +136,14 @@ describe('draftFor', () => {
 			series: '星の旅',
 		}
 		expect(draftFor(book)).toEqual({
-			title: { apply: false, value: '表示名' },
+			name: { apply: false, value: '元' },
 			authors: { apply: false, value: '星野 文\n佐藤 凛' },
 			genre: { apply: false, value: 'novel' },
 			series: { apply: false, value: '星の旅' },
 		})
 	})
 
-	test('leaves an unset title and genre empty so the file name and unclassified show as defaults', () => {
+	test('leaves an unset genre and series empty and prefills the name base without the extension', () => {
 		const book: CloudBook = {
 			id: id(2),
 			name: '元.zip',
@@ -138,7 +151,7 @@ describe('draftFor', () => {
 			size: 1,
 		}
 		const draft = draftFor(book)
-		expect(draft.title.value).toBe('')
+		expect(draft.name.value).toBe('元')
 		expect(draft.genre.value).toBe('')
 		expect(draft.series.value).toBe('')
 	})
@@ -160,34 +173,10 @@ describe('genreChoices', () => {
 	})
 })
 
-describe('bookListLabel', () => {
-	test('shows the file name alone when no title is set', () => {
-		const book: CloudBook = {
-			id: id(3),
-			name: '元.epub',
-			format: 'epub',
-			size: 1,
-		}
-		expect(bookListLabel(book)).toBe('元.epub')
-	})
-
-	test('shows the title with the file name so both stay identifiable', () => {
-		const book: CloudBook = {
-			id: id(4),
-			name: '元.epub',
-			title: '表示名',
-			format: 'epub',
-			size: 1,
-		}
-		expect(bookListLabel(book)).toBe('表示名（元.epub）')
-	})
-})
-
 describe('buildCurrentBookChange', () => {
 	const book: CloudBook = {
 		id: id(1),
 		name: '元.epub',
-		title: '表示名',
 		format: 'epub',
 		size: 1,
 		author: '星野 文',
@@ -195,35 +184,60 @@ describe('buildCurrentBookChange', () => {
 		genre: 'novel',
 	}
 
-	test('sends only the fields whose normalized value differs from the prefilled book', () => {
-		const values = { ...currentBookValues(book), title: '  新しい表示名 ' }
+	test('prefills the file name base without the extension', () => {
+		expect(currentBookValues(book).name).toBe('元')
+	})
+
+	test('sends the full file name with the original extension when the base changes', () => {
+		const values = { ...currentBookValues(book), name: '  新しい名前 ' }
 		expect(buildCurrentBookChange(book, values)).toEqual({
 			kind: 'books',
 			ids: [id(1)],
-			changes: { title: '新しい表示名' },
+			changes: { name: '新しい名前.epub' },
+		})
+	})
+
+	test('sends nothing for an unchanged file name base', () => {
+		expect(
+			buildCurrentBookChange(book, currentBookValues(book)),
+		).toBeUndefined()
+		expect(hasNoCurrentBookChange(book, currentBookValues(book))).toBe(true)
+	})
+
+	test('treats a blank base as invalid rather than a clear', () => {
+		const values = { ...currentBookValues(book), name: '   ' }
+		expect(buildCurrentBookChange(book, values)).toBeUndefined()
+		expect(hasNoCurrentBookChange(book, values)).toBe(false)
+	})
+
+	test('sends only the fields whose normalized value differs from the prefilled book', () => {
+		const values = { ...currentBookValues(book), series: '  新しいシリーズ ' }
+		expect(buildCurrentBookChange(book, values)).toEqual({
+			kind: 'books',
+			ids: [id(1)],
+			changes: { series: '新しいシリーズ' },
 		})
 	})
 
 	test('treats whitespace around unchanged prefilled values as no change', () => {
 		const values = {
 			...currentBookValues(book),
-			title: ' 表示名 ',
+			name: ' 元 ',
 			series: '星の旅 ',
 		}
 		expect(buildCurrentBookChange(book, values)).toBeUndefined()
 	})
 
-	test('clears an emptied title and genre, and sends authors only when their lines change', () => {
+	test('clears an emptied genre and sends authors only when their lines change', () => {
 		const values = {
 			...currentBookValues(book),
-			title: '',
 			genre: '',
 			authors: '星野 文\n佐藤 凛',
 		}
 		expect(buildCurrentBookChange(book, values)).toEqual({
 			kind: 'books',
 			ids: [id(1)],
-			changes: { title: '', genre: '', authors: ['星野 文', '佐藤 凛'] },
+			changes: { genre: '', authors: ['星野 文', '佐藤 凛'] },
 		})
 	})
 

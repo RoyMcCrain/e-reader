@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
+import { filenamePattern } from '#lib/library/file-name.ts'
 import { parseBookGenre } from '#lib/library/genres.ts'
 import {
 	parseAuthorList,
@@ -41,9 +42,6 @@ const storedCoverKinds = [
 	{ ext: 'jpg', contentType: 'image/jpeg' },
 	{ ext: 'png', contentType: 'image/png' },
 ] as const
-// Control bytes are forbidden in filenames at both validation boundaries.
-// oxlint-disable-next-line no-control-regex
-const filenamePattern = /^[^/\\\u0000-\u001f\u007f]{1,240}$/u
 
 const response = (
 	body: BodyInit | null,
@@ -268,23 +266,35 @@ const serveCover = async (bucket: R2BucketLike, book: CloudBook) => {
 	return cover ? serveCoverImage(cover) : response('Not found', 404)
 }
 
-const serveBookAsset = async (bucket: R2BucketLike, pathname: string) => {
+// The R2 manifest with any D1 edits overlaid; without D1 it is the stored manifest.
+const readListedLibrary = async (env: LibraryEnv) => {
+	const manifest = await readManifest(env.BOOKS)
+	if (!manifest || !env.DB) return manifest
+	return overlayEdits(manifest, (await readEditSnapshot(env.DB)).edits)
+}
+
+// A D1 outage must not block a download: the stored name is used instead.
+const readDownloadLibrary = (env: LibraryEnv) =>
+	readListedLibrary(env).catch(() => readManifest(env.BOOKS))
+
+// Downloads use the edited file name; the R2 object key stays the stored id and format.
+// Covers skip the D1 read because many load at once and never use the name.
+const serveBookAsset = async (env: LibraryEnv, pathname: string) => {
 	const match = bookAssetPattern.exec(pathname)
 	if (!match) return response('Not found', 404)
-	const manifest = await readManifest(bucket)
+	const manifest = match[2]
+		? await readManifest(env.BOOKS)
+		: await readDownloadLibrary(env)
 	if (!manifest) return response('Service unavailable', 503)
 	const book = manifest.books.find((entry) => entry.id === match[1])
 	if (!book) return response('Not found', 404)
-	return match[2] ? serveCover(bucket, book) : downloadBook(bucket, book)
+	return match[2] ? serveCover(env.BOOKS, book) : downloadBook(env.BOOKS, book)
 }
 
 // The list is the R2 manifest with any D1 edits overlaid; without D1 it is served as stored.
 const serveBookList = async (env: LibraryEnv) => {
-	const manifest = await readManifest(env.BOOKS)
-	if (!manifest) return response('Invalid library manifest', 503)
-	const listed = env.DB
-		? overlayEdits(manifest, (await readEditSnapshot(env.DB)).edits)
-		: manifest
+	const listed = await readListedLibrary(env)
+	if (!listed) return response('Invalid library manifest', 503)
 	return response(JSON.stringify(listed), 200, {
 		'Content-Type': 'application/json; charset=utf-8',
 	})
@@ -308,7 +318,7 @@ const serveLibrary = async (
 			})
 		return pathname === '/api/books'
 			? await serveBookList(env)
-			: await serveBookAsset(env.BOOKS, pathname)
+			: await serveBookAsset(env, pathname)
 	} catch {
 		return response('Service unavailable', 503)
 	}
