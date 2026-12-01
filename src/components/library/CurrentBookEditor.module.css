@@ -1,0 +1,75 @@
+.group {
+	max-width: 650px;
+	margin: 0 auto 16px;
+	padding: 16px;
+	border-radius: 14px;
+	background: var(--white);
+	box-shadow: 0 2px 12px var(--shadow-soft);
+	color: var(--text);
+}
+.group h2 {
+	margin: 0 0 12px;
+	font-size: 15px;
+}
+.form {
+	display: grid;
+	gap: 12px;
+	font-size: 14px;
+}
+.field {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+}
+.field input,
+.field select,
+.field textarea {
+	width: 100%;
+	box-sizing: border-box;
+	min-height: 40px;
+	padding: 7px 8px;
+	border: 1px solid var(--config-border);
+	border-radius: 7px;
+	background: var(--white);
+	color: inherit;
+	font: inherit;
+}
+.field textarea {
+	min-height: 72px;
+}
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled {
+	background: var(--surface-muted);
+	color: var(--muted);
+}
+.form button {
+	justify-self: start;
+	min-height: 44px;
+	padding: 0 18px;
+	border: 1px solid var(--config-border-strong);
+	border-radius: 9px;
+	background: transparent;
+	color: var(--brand);
+	font: inherit;
+	cursor: pointer;
+}
+.form button:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.form button:focus-visible,
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+.error {
+	margin: 0;
+	color: var(--error);
+}
+.status {
+	margin: 0;
+	color: var(--brand);
+}

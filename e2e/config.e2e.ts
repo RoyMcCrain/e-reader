@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { expect, test } from '@playwright/test'
 import { BlobWriter, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js'
 
@@ -85,4 +87,130 @@ test('config overlays a live book and disables its keyboard input', async ({
 	expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain(
 		'file',
 	)
+})
+
+// Synthetic catalog for the open file; the id is the file's own SHA-256 so the match is real.
+const mockCatalog = async (
+	page: import('@playwright/test').Page,
+	catalog: object[],
+) => {
+	const patches: unknown[] = []
+	let committed = catalog
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ positions: [] }),
+		}),
+	)
+	let listed = 0
+	await page.route('**/api/books', async (route) => {
+		if (route.request().method() === 'GET') {
+			listed += 1
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ books: committed }),
+			})
+		}
+		const body = route.request().postDataJSON() as {
+			ids: string[]
+			changes: Record<string, unknown>
+		}
+		patches.push(body)
+		committed = committed.map((book) =>
+			body.ids.includes((book as { id: string }).id)
+				? { ...book, ...body.changes }
+				: book,
+		)
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ books: committed }),
+		})
+	})
+	await page.route('**/api/books/**', (route) =>
+		route.fulfill({ status: 500, body: 'unexpected book request' }),
+	)
+	return { patches, listed: () => listed }
+}
+
+const openLocalBookInSettings = async (
+	page: import('@playwright/test').Page,
+	name: string,
+	archive: Buffer,
+) => {
+	await page.goto('/bookshelf')
+	await page.waitForLoadState('networkidle')
+	await page.locator('input[type=file]').setInputFiles({
+		name,
+		mimeType: 'application/zip',
+		buffer: archive,
+	})
+	await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()
+	await revealReader(page)
+	await page.getByRole('button', { name: '設定' }).click()
+	await expect(
+		page.getByRole('heading', { name: '表示', exact: true }),
+	).toBeVisible()
+}
+
+test('config edits only the open local book that is in the catalog', async ({
+	page,
+}) => {
+	const archive = await makeArchive()
+	const currentId = createHash('sha256').update(archive).digest('hex')
+	const other = {
+		id: 'e'.repeat(64),
+		name: '別の本.epub',
+		format: 'epub',
+		size: 10,
+	}
+	const current = {
+		id: currentId,
+		name: 'current.zip',
+		format: 'zip',
+		size: archive.byteLength,
+		series: '旧シリーズ',
+	}
+	const { patches } = await mockCatalog(page, [current, other])
+	await openLocalBookInSettings(page, 'current.zip', archive)
+	const section = page.getByRole('region', { name: '書籍情報' })
+	await expect(section.getByRole('textbox', { name: '表示名' })).toHaveValue('')
+	await expect(section.getByText('別の本')).toHaveCount(0)
+	await section.getByRole('textbox', { name: '表示名' }).fill('新しい表示名')
+	await section
+		.getByRole('textbox', { name: 'シリーズ（空欄で未設定）' })
+		.fill('新シリーズ')
+	await section.getByRole('button', { name: '書籍情報を保存' }).click()
+	await expect(section.getByText('書籍情報を保存しました。')).toBeVisible()
+	expect(patches).toEqual([
+		{
+			kind: 'books',
+			ids: [currentId],
+			changes: { title: '新しい表示名', series: '新シリーズ' },
+		},
+	])
+	await expect(section.getByRole('textbox', { name: '表示名' })).toHaveValue(
+		'新しい表示名',
+	)
+	await page.setViewportSize({ width: 320, height: 700 })
+	const dimensions = await page.evaluate(() => ({
+		client: document.documentElement.clientWidth,
+		scroll: document.documentElement.scrollWidth,
+	}))
+	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
+})
+
+test('config shows no book editor for an open local file missing from the catalog', async ({
+	page,
+}) => {
+	const archive = await makeArchive()
+	const { listed } = await mockCatalog(page, [
+		{ id: 'f'.repeat(64), name: '別の本.epub', format: 'epub', size: 10 },
+	])
+	await openLocalBookInSettings(page, 'unlisted.zip', archive)
+	await expect.poll(listed).toBeGreaterThan(0)
+	await page.waitForLoadState('networkidle')
+	await expect(page.getByRole('region', { name: '書籍情報' })).toHaveCount(0)
 })

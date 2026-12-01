@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import { CurrentBookEditor } from '#components/library/CurrentBookEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { parseSeriesName } from '#lib/library/metadata'
 import { DEFAULT_SETTINGS, type ReaderSettings } from '#lib/reader/preferences'
@@ -130,6 +131,7 @@ function Config() {
 					</svg>
 				</button>
 			</header>
+			<CurrentBookEditor file={file} />
 			<section className={styles.group} aria-labelledby="display-heading">
 				<h2 id="display-heading">表示</h2>
 				<label className={styles.selectSetting}>
