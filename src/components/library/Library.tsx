@@ -15,12 +15,12 @@ import { useReaderApp } from '#components/providers/ReaderProvider'
 import type { PendingBook } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
-	displayTitle,
 	latestReadBook,
 	selectRelatedSeries,
 	seriesAuthors,
 	sortBooks,
 } from '#lib/library/bookshelf'
+import { fileBaseName } from '#lib/library/file-name'
 import {
 	parseReadLaterSeriesName,
 	validBookMetadata,
@@ -188,7 +188,7 @@ const BookList = ({ books, busyId, openBook }: BookListProps) =>
 						disabled={Boolean(busyId)}
 						onClick={() => openBook(book)}
 					>
-						<span className={styles.name}>{displayTitle(book)}</span>
+						<span className={styles.name}>{book.name}</span>
 						<span className={styles.metadata}>
 							{book.format.toUpperCase()} · {formatSize(book.size)}
 						</span>
@@ -520,12 +520,12 @@ const SeriesProgress = ({
 	return (
 		<button
 			className={styles.resume}
-			aria-label={`続きを読む、${displayTitle(latest.book)}`}
+			aria-label={`続きを読む、${latest.book.name}`}
 			disabled={Boolean(busyId)}
 			onClick={() => openBook(latest.book)}
 		>
 			続きを読む
-			<span>{displayTitle(latest.book).replace(/\.(epub|zip)$/i, '')}</span>
+			<span>{fileBaseName(latest.book.name)}</span>
 		</button>
 	)
 }

@@ -3,7 +3,6 @@ import { useRef, useState } from 'react'
 
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
-	bookListLabel,
 	checkedBooksChange,
 	draftFor,
 	editListLimit,
@@ -29,7 +28,7 @@ const matchesQuery = (book: CloudBook, query: string) =>
 	filterBooks([book], { query, format: 'all' }).length > 0
 
 const fieldLabels: Record<FieldName, string> = {
-	title: '表示名',
+	name: 'ファイル名',
 	authors: '著者（1行に1名）',
 	genre: 'ジャンル（空欄で未分類）',
 	series: 'シリーズ（空欄で未設定）',
@@ -41,13 +40,13 @@ const FieldRow = ({
 	field,
 	onChange,
 	kind = 'text',
-	placeholder,
+	extension,
 }: {
 	name: FieldName
 	field: FieldChoice
 	onChange: (next: FieldChoice) => void
 	kind?: 'text' | 'textarea' | 'select'
-	placeholder?: string
+	extension?: string
 }) => {
 	const label = fieldLabels[name]
 	const handleChange = (value: string) => onChange({ ...field, value })
@@ -84,14 +83,16 @@ const FieldRow = ({
 					onChange={(event) => handleChange(event.currentTarget.value)}
 				/>
 			) : (
-				<input
-					type="text"
-					aria-label={label}
-					value={field.value}
-					placeholder={placeholder}
-					disabled={!field.apply}
-					onChange={(event) => handleChange(event.currentTarget.value)}
-				/>
+				<span className={styles.nameRow}>
+					<input
+						type="text"
+						aria-label={label}
+						value={field.value}
+						disabled={!field.apply}
+						onChange={(event) => handleChange(event.currentTarget.value)}
+					/>
+					{extension && <span className={styles.extension}>{extension}</span>}
+				</span>
 			)}
 		</div>
 	)
@@ -146,7 +147,7 @@ const BookPicker = ({
 								disabled={disabled}
 								onChange={() => onChange(toggleSelection(selected, book.id))}
 							/>
-							{bookListLabel(book)}
+							{book.name}
 						</label>
 					</li>
 				))}
@@ -169,10 +170,13 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 	// A ref closes the gap between two rapid submits before the state update lands.
 	const inFlight = useRef(false)
 	const single = selected.size === 1
+	const singleBook = single
+		? books.find((book) => selected.has(book.id))
+		: undefined
 	const form = useForm({
 		defaultValues: emptyEditForm,
 		onSubmit: async ({ value }) => {
-			const request = checkedBooksChange([...selected], value)
+			const request = checkedBooksChange([...selected], value, singleBook)
 			if (inFlight.current || !request) return
 			inFlight.current = true
 			setSaving(true)
@@ -195,7 +199,7 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 		},
 	})
 	const values = useStore(form.store, (state) => state.values)
-	const request = checkedBooksChange([...selected], values)
+	const request = checkedBooksChange([...selected], values, singleBook)
 
 	// A changed selection starts a fresh draft, so edits never carry over to other books.
 	const changeSelection = (next: Set<string>) => {
@@ -212,10 +216,6 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 	const close = () => {
 		if (!inFlight.current) dialog.current?.close()
 	}
-
-	const singleBook = single
-		? books.find((book) => selected.has(book.id))
-		: undefined
 
 	return (
 		<>
@@ -247,12 +247,12 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 					<fieldset disabled={selected.size === 0 || saving}>
 						<legend>変更内容</legend>
 						{single && (
-							<form.Field name="title">
+							<form.Field name="name">
 								{(field) => (
 									<FieldRow
-										name="title"
+										name="name"
 										field={field.state.value}
-										placeholder={singleBook?.name}
+										extension={singleBook && `.${singleBook.format}`}
 										onChange={field.handleChange}
 									/>
 								)}

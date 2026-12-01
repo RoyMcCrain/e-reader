@@ -32,10 +32,9 @@ export const parseStoredChanges = (row: StoredOverride) => {
 	}
 }
 
-const applyTitle = (book: CloudBook, title: string | undefined) => {
-	if (title === undefined) return
-	if (title === '') delete book.title
-	else book.title = title
+// A rename replaces the file name; the route has already checked the format extension.
+const applyName = (book: CloudBook, name: string | undefined) => {
+	if (name !== undefined) book.name = name
 }
 
 const applyAuthors = (book: CloudBook, authors: string[] | undefined) => {
@@ -59,7 +58,7 @@ const applySeries = (book: CloudBook, series: string | undefined) => {
 }
 
 const applyChanges = (book: CloudBook, changes: Partial<BookChanges>) => {
-	applyTitle(book, changes.title)
+	applyName(book, changes.name)
 	applyAuthors(book, changes.authors)
 	applyGenre(book, changes.genre)
 	applySeries(book, changes.series)
@@ -87,7 +86,7 @@ export const overlayEdits = (
 // The patch carries only the fields that were set; explicit empty values are kept.
 export const editPatch = (changes: BookChanges) => {
 	const patch: Partial<BookChanges> = {}
-	if (changes.title !== undefined) patch.title = changes.title
+	if (changes.name !== undefined) patch.name = changes.name
 	if (changes.authors !== undefined) patch.authors = changes.authors
 	if (changes.genre !== undefined) patch.genre = changes.genre
 	if (changes.series !== undefined) patch.series = changes.series

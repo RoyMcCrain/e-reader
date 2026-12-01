@@ -6,7 +6,6 @@ import { LibraryEditor } from '#components/library/LibraryEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import {
-	displayTitle,
 	filterBooks,
 	formatUploadDay,
 	groupBooks,
@@ -14,6 +13,7 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
+import { fileBaseName } from '#lib/library/file-name'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
 import type { GenreFilter } from '#lib/library/genres'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
@@ -62,7 +62,7 @@ interface BookActions {
 
 export const BookCover = ({
 	book,
-	title = displayTitle(book),
+	title = book.name,
 }: {
 	book: CloudBook
 	title?: string
@@ -86,9 +86,7 @@ export const BookCover = ({
 					onLoad={() => setCoverLoaded(true)}
 				/>
 				<span className={styles.spine} />
-				<span className={styles.coverTitle}>
-					{displayTitle(book).replace(/\.(epub|zip)$/i, '')}
-				</span>
+				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
 				<span className={styles.badge}>{book.format.toUpperCase()}</span>
 			</span>
 			<span className={styles.cardTitle}>{title}</span>
@@ -103,7 +101,7 @@ export const BookshelfBook = ({
 }: BookActions & { book: CloudBook }) => (
 	<button
 		className={styles.book}
-		aria-label={`${displayTitle(book)}、${book.format.toUpperCase()}`}
+		aria-label={`${book.name}、${book.format.toUpperCase()}`}
 		disabled={Boolean(busyId)}
 		onClick={() => openBook(book)}
 	>
@@ -211,7 +209,7 @@ export const SeriesBook = ({
 		className={styles.book}
 		to="/bookshelf/series"
 		search={{ name: book.series, from }}
-		aria-label={`${displayTitle(book)}、${book.format.toUpperCase()}`}
+		aria-label={`${book.name}、${book.format.toUpperCase()}`}
 	>
 		<BookCover book={book} />
 	</Link>

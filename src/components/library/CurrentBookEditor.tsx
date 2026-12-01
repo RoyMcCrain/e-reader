@@ -112,18 +112,21 @@ const CurrentBookForm = ({
 				void form.handleSubmit()
 			}}
 		>
-			<form.Field name="title">
+			<form.Field name="name">
 				{(field) => (
 					<label className={styles.field}>
-						表示名
-						<input
-							type="text"
-							value={field.state.value}
-							disabled={saving}
-							onChange={(event) =>
-								field.handleChange(event.currentTarget.value)
-							}
-						/>
+						ファイル名
+						<span className={styles.nameRow}>
+							<input
+								type="text"
+								value={field.state.value}
+								disabled={saving}
+								onChange={(event) =>
+									field.handleChange(event.currentTarget.value)
+								}
+							/>
+							<span className={styles.extension}>.{book.format}</span>
+						</span>
 					</label>
 				)}
 			</form.Field>

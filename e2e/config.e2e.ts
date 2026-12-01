@@ -176,9 +176,11 @@ test('config edits only the open local book that is in the catalog', async ({
 	const { patches } = await mockCatalog(page, [current, other])
 	await openLocalBookInSettings(page, 'current.zip', archive)
 	const section = page.getByRole('region', { name: '書籍情報' })
-	await expect(section.getByRole('textbox', { name: '表示名' })).toHaveValue('')
+	await expect(
+		section.getByRole('textbox', { name: 'ファイル名' }),
+	).toHaveValue('current')
 	await expect(section.getByText('別の本')).toHaveCount(0)
-	await section.getByRole('textbox', { name: '表示名' }).fill('新しい表示名')
+	await section.getByRole('textbox', { name: 'ファイル名' }).fill('新しい名前')
 	await section
 		.getByRole('textbox', { name: 'シリーズ（空欄で未設定）' })
 		.fill('新シリーズ')
@@ -188,12 +190,12 @@ test('config edits only the open local book that is in the catalog', async ({
 		{
 			kind: 'books',
 			ids: [currentId],
-			changes: { title: '新しい表示名', series: '新シリーズ' },
+			changes: { name: '新しい名前.zip', series: '新シリーズ' },
 		},
 	])
-	await expect(section.getByRole('textbox', { name: '表示名' })).toHaveValue(
-		'新しい表示名',
-	)
+	await expect(
+		section.getByRole('textbox', { name: 'ファイル名' }),
+	).toHaveValue('新しい名前')
 	await page.setViewportSize({ width: 320, height: 700 })
 	const dimensions = await page.evaluate(() => ({
 		client: document.documentElement.clientWidth,

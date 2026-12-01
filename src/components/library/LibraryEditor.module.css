@@ -81,6 +81,21 @@
 	align-items: center;
 	gap: 0.4rem;
 }
+/* The fixed extension sits beside the base name and is not editable. */
+.nameRow {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-width: 0;
+}
+.nameRow input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.extension {
+	flex: 0 0 auto;
+	color: var(--muted);
+}
 .actions {
 	display: flex;
 	flex-wrap: wrap;

@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 
 import { parseBookEditRequest } from '#lib/library/book-edits.ts'
 import type { BookChanges, BookEditRequest } from '#lib/library/book-edits.ts'
+import { fileNameMatchesFormat } from '#lib/library/file-name.ts'
 import type { LibraryResponse } from '#lib/library/types.ts'
 import {
 	applyBookEdit,
@@ -96,6 +97,18 @@ const committedList = (
 		books: overlayEdits(library, withPendingEdit(stored, ids, patch)).books,
 	})
 
+// The extension belongs to the book format, which only the manifest knows.
+const nameFitsTargets = (
+	library: LibraryResponse,
+	edit: Extract<BookEditRequest, { kind: 'books' }>,
+) => {
+	const name = edit.changes.name
+	if (name === undefined) return true
+	return library.books
+		.filter((book) => edit.ids.includes(book.id))
+		.every((book) => fileNameMatchesFormat(name, book.format))
+}
+
 const commitBookEdit = async (
 	db: D1Database,
 	library: LibraryResponse,
@@ -103,6 +116,8 @@ const commitBookEdit = async (
 ) => {
 	if (!everyTargetExists(library, edit.ids))
 		return reply({ error: 'not found' }, 404)
+	if (!nameFitsTargets(library, edit))
+		return reply({ error: 'invalid payload' }, 400)
 	const snapshot = await readEditSnapshot(db)
 	const committed = await applyBookEdit(
 		db,

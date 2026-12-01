@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 
+import { fileBaseName, filenamePattern } from './file-name.ts'
 import { parseBookGenre } from './genres.ts'
 import type { BookGenre } from './genres.ts'
 import { parseAuthorName, parseReadLaterSeriesName } from './metadata.ts'
@@ -8,7 +9,7 @@ export const maxBookEditIds = 1000
 export const maxAuthorsPerBook = 20
 
 export interface BookChanges {
-	title?: string
+	name?: string
 	authors?: string[]
 	genre?: BookGenre | ''
 	series?: string
@@ -38,6 +39,17 @@ const seriesName = v.pipe(
 	v.transform((value) => value.trim()),
 )
 
+// The full file name is checked here; the route adds the extension rule for the book format.
+const fileName = v.pipe(
+	v.string(),
+	v.regex(filenamePattern),
+	v.transform((value) => value.trim()),
+	v.check(
+		(value) => fileBaseName(value) !== '',
+		'ファイル名を入力してください。',
+	),
+)
+
 const bookId = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/u))
 
 const bookIds = v.pipe(
@@ -60,7 +72,7 @@ const authorNames = v.pipe(
 // Empty strings are explicit clears; other values must pass the normal shelf rules.
 const bookChanges = v.pipe(
 	v.strictObject({
-		title: v.exactOptional(v.union([v.literal(''), singleLineName])),
+		name: v.exactOptional(fileName),
 		authors: v.exactOptional(authorNames),
 		genre: v.exactOptional(
 			v.union([
@@ -83,9 +95,8 @@ const booksRequest = v.pipe(
 		changes: bookChanges,
 	}),
 	v.check(
-		(request) =>
-			request.changes.title === undefined || request.ids.length === 1,
-		'表示名は1冊のみ変更できます。',
+		(request) => request.changes.name === undefined || request.ids.length === 1,
+		'ファイル名は1冊のみ変更できます。',
 	),
 )
 
