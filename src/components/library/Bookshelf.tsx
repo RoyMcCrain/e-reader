@@ -7,7 +7,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from 'react'
-import type { ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 
 import { LibraryEditor } from '#components/library/LibraryEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
@@ -20,6 +20,7 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
+import { coverTilt } from '#lib/library/cover-tilt'
 import { fileBaseName } from '#lib/library/file-name'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
 import type { GenreFilter } from '#lib/library/genres'
@@ -119,42 +120,76 @@ export const BookCover = ({
 		if (element.complete && element.naturalWidth > 0) onLoad()
 		return () => element.removeEventListener('load', onLoad)
 	}
+	// Lean the card toward a hovering pointer; touch keeps the gyro/scroll parallax only.
+	const tiltCard = (event: PointerEvent<HTMLSpanElement>) => {
+		if (reducedMotion || event.pointerType !== 'mouse') return
+		const card = event.currentTarget
+		const tilt = coverTilt(
+			card.getBoundingClientRect(),
+			event.clientX,
+			event.clientY,
+		)
+		card.style.setProperty('--tilt-x', `${tilt.rotateX}deg`)
+		card.style.setProperty('--tilt-y', `${tilt.rotateY}deg`)
+		card.style.setProperty('--glare-x', `${tilt.glareX}%`)
+		card.style.setProperty('--glare-y', `${tilt.glareY}%`)
+		card.dataset.tilting = 'true'
+	}
+	const resetCard = (event: PointerEvent<HTMLSpanElement>) => {
+		delete event.currentTarget.dataset.tilting
+	}
 	return (
 		<>
 			<span
-				className={styles.cover}
-				style={{
-					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
-				}}
+				className={styles.coverTilt}
+				onPointerMove={tiltCard}
+				onPointerLeave={resetCard}
 			>
-				{parallaxReady ? (
-					<img-auto-parallax
-						ref={parallaxRef}
-						className={styles.coverParallax}
-						src={src}
-						alt=""
-						loading="lazy"
-						decoding="async"
-						// Plain image without GPU work when motion is unwanted.
-						disabled={reducedMotion}
-						// Custom elements render `true` as an empty attribute; keep the CSS value.
-						data-loaded={String(coverLoaded)}
-					/>
-				) : (
-					// Until (or unless) the parallax element registers, keep the plain cover.
-					<img
-						className={styles.coverImage}
-						src={src}
-						alt=""
-						loading="lazy"
-						decoding="async"
-						data-loaded={coverLoaded}
-						onLoad={() => setCoverLoaded(true)}
-					/>
-				)}
-				<span className={styles.spine} />
-				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
-				<span className={styles.badge}>{book.format.toUpperCase()}</span>
+				<span
+					className={styles.cover}
+					style={{
+						background:
+							coverPalette[book.id.charCodeAt(0) % coverPalette.length],
+					}}
+				>
+					{parallaxReady ? (
+						<img-auto-parallax
+							ref={parallaxRef}
+							className={styles.coverParallax}
+							src={src}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							// Plain image without GPU work when motion is unwanted.
+							disabled={reducedMotion}
+							// Visible depth on small thumbnails: a stronger shift, an idle
+							// drift, every cover leaning toward the pointer anywhere on the
+							// page, and a gentle depth-of-field that follows it.
+							strength={0.08}
+							idle="sway"
+							trigger-hover-target="document"
+							focus-blur={0.35}
+							focus-blur-on="hover"
+							// Custom elements render `true` as an empty attribute; keep the CSS value.
+							data-loaded={String(coverLoaded)}
+						/>
+					) : (
+						// Until (or unless) the parallax element registers, keep the plain cover.
+						<img
+							className={styles.coverImage}
+							src={src}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							data-loaded={coverLoaded}
+							onLoad={() => setCoverLoaded(true)}
+						/>
+					)}
+					<span className={styles.spine} />
+					<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
+					<span className={styles.badge}>{book.format.toUpperCase()}</span>
+					<span className={styles.glare} aria-hidden="true" />
+				</span>
 			</span>
 			<span className={styles.cardTitle}>{title}</span>
 		</>
