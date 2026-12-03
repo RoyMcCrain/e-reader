@@ -28,6 +28,7 @@
 		"@zip.js/zip.js": "2.25.0",
 		"foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
 		"idb": "^8.0.4",
+		"img-auto-parallax": "0.3.2",
 		"jose": "6.2.17",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
