@@ -71,6 +71,7 @@
 	--cover-edge: #ffffff40;
 	--cover-shadow-soft: rgb(37 42 37 / 0.18);
 	--cover-shadow: rgb(37 42 37 / 0.45);
+	--cover-glare: rgb(255 255 255 / 0.32);
 }
 
 * {

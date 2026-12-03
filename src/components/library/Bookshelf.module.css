@@ -307,7 +307,16 @@
 	text-align: left;
 	cursor: pointer;
 }
+/* The lean lives on a wrapper: .cover clips its children with overflow. */
+.coverTilt {
+	display: block;
+	perspective: 700px;
+}
 .cover {
+	transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+	transition:
+		transform 0.45s ease,
+		box-shadow 0.45s ease;
 	position: relative;
 	display: flex;
 	flex-direction: column;
@@ -324,6 +333,45 @@
 		0 1px 2px var(--cover-shadow-soft),
 		0 8px 16px -10px var(--cover-shadow),
 		inset 4px 0 6px var(--cover-highlight);
+}
+.coverTilt[data-tilting='true'] .cover,
+.book:focus-visible .cover {
+	transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+		scale(1.04);
+	transition:
+		transform 0.1s linear,
+		box-shadow 0.3s ease;
+	box-shadow:
+		0 2px 4px var(--cover-shadow-soft),
+		0 18px 28px -12px var(--cover-shadow),
+		inset 4px 0 6px var(--cover-highlight);
+}
+/* Holo-like sheen that follows the pointer while the card leans. */
+.glare {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: radial-gradient(
+		circle at var(--glare-x, 50%) var(--glare-y, 50%),
+		var(--cover-glare),
+		transparent 60%
+	);
+	mix-blend-mode: soft-light;
+	opacity: 0;
+	transition: opacity 0.3s ease;
+}
+.coverTilt[data-tilting='true'] .glare {
+	opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	.cover,
+	.coverTilt[data-tilting='true'] .cover {
+		transform: none;
+		transition: none;
+	}
+	.glare {
+		display: none;
+	}
 }
 .coverImage,
 .coverParallax {
