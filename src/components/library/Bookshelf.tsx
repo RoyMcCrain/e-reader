@@ -136,6 +136,7 @@ export const SaveButton = ({
 }) => (
 	<button
 		type="button"
+		data-save-button
 		className={
 			saved
 				? `${styles.saveButton} ${styles.saveButtonSaved}`
@@ -164,6 +165,7 @@ export const SeriesSaveButton = ({
 }) => (
 	<button
 		type="button"
+		data-save-button
 		className={`${saved ? `${styles.saveButton} ${styles.saveButtonSaved}` : styles.saveButton} ${className ?? ''}`}
 		aria-label={
 			saved
