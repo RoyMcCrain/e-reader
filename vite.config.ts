@@ -1,8 +1,22 @@
 import { mutatorVite } from '@mizchi/mutator-playwright/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'vite-plus'
 import { voidPlugin } from 'void'
+
+// onnxruntime-web references its wasm via import.meta.url, so Vite emits it
+// even though cover-parallax loads it from the CDN (`wasmPaths`). It is over
+// Cloudflare's 25 MiB asset limit, so drop it from the bundle.
+const dropOrtWasm = (): Plugin => ({
+	name: 'drop-ort-wasm',
+	apply: 'build',
+	generateBundle(_, bundle) {
+		for (const name of Object.keys(bundle)) {
+			if (/ort-wasm-simd-threaded.*\.wasm$/.test(name)) delete bundle[name]
+		}
+	},
+})
 
 export default defineConfig({
 	plugins: [
@@ -10,6 +24,7 @@ export default defineConfig({
 		voidPlugin(),
 		tanstackStart(),
 		react({ compiler: true }),
+		dropOrtWasm(),
 	],
 	lint: {
 		plugins: ['typescript', 'react', 'jsx-a11y'],

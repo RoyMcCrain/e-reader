@@ -115,6 +115,10 @@ const RootDocument = () => {
 					console.warn('Service Worker registration failed', error),
 				)
 		}
+		// Client-only custom element for bookshelf covers (extends HTMLElement).
+		void import('#lib/library/cover-parallax').catch((error: unknown) =>
+			console.warn('Cover parallax failed to load', error),
+		)
 	}, [])
 
 	useEffect(() => {

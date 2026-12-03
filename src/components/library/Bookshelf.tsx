@@ -1,5 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from 'react'
 import type { ReactNode } from 'react'
 
 import { LibraryEditor } from '#components/library/LibraryEditor'
@@ -55,6 +62,30 @@ export const coverPalette = [
 	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
 ]
 
+type ParallaxCover = HTMLElement & { complete: boolean; naturalWidth: number }
+
+const isParallaxDefined = () => Boolean(customElements.get('img-auto-parallax'))
+
+const subscribeParallax = (notify: () => void) => {
+	let active = true
+	void customElements.whenDefined('img-auto-parallax').then(() => {
+		if (active) notify()
+	})
+	return () => {
+		active = false
+	}
+}
+
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
+
+const subscribeReducedMotion = (notify: () => void) => {
+	const query = window.matchMedia(reducedMotionQuery)
+	query.addEventListener('change', notify)
+	return () => query.removeEventListener('change', notify)
+}
+
+const prefersReducedMotion = () => window.matchMedia(reducedMotionQuery).matches
+
 interface BookActions {
 	busyId: string
 	openBook: (book: CloudBook) => void
@@ -68,6 +99,26 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const [coverLoaded, setCoverLoaded] = useState(false)
+	const parallaxReady = useSyncExternalStore(
+		subscribeParallax,
+		isParallaxDefined,
+		() => false,
+	)
+	const reducedMotion = useSyncExternalStore(
+		subscribeReducedMotion,
+		prefersReducedMotion,
+		() => false,
+	)
+	const src = `/api/books/${encodeURIComponent(book.id)}/cover`
+	// React does not wire onLoad for custom elements; a callback ref subscribes
+	// at commit and catches covers that finished loading from cache before it.
+	const parallaxRef = (element: ParallaxCover | null) => {
+		if (!element) return
+		const onLoad = () => setCoverLoaded(true)
+		element.addEventListener('load', onLoad)
+		if (element.complete && element.naturalWidth > 0) onLoad()
+		return () => element.removeEventListener('load', onLoad)
+	}
 	return (
 		<>
 			<span
@@ -76,15 +127,31 @@ export const BookCover = ({
 					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
 				}}
 			>
-				<img
-					className={styles.coverImage}
-					src={`/api/books/${encodeURIComponent(book.id)}/cover`}
-					alt=""
-					loading="lazy"
-					decoding="async"
-					data-loaded={coverLoaded}
-					onLoad={() => setCoverLoaded(true)}
-				/>
+				{parallaxReady ? (
+					<img-auto-parallax
+						ref={parallaxRef}
+						className={styles.coverParallax}
+						src={src}
+						alt=""
+						loading="lazy"
+						decoding="async"
+						// Plain image without GPU work when motion is unwanted.
+						disabled={reducedMotion}
+						// Custom elements render `true` as an empty attribute; keep the CSS value.
+						data-loaded={String(coverLoaded)}
+					/>
+				) : (
+					// Until (or unless) the parallax element registers, keep the plain cover.
+					<img
+						className={styles.coverImage}
+						src={src}
+						alt=""
+						loading="lazy"
+						decoding="async"
+						data-loaded={coverLoaded}
+						onLoad={() => setCoverLoaded(true)}
+					/>
+				)}
 				<span className={styles.spine} />
 				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
 				<span className={styles.badge}>{book.format.toUpperCase()}</span>
