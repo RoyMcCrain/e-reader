@@ -12,6 +12,11 @@ declare module 'react' {
 				loading?: 'lazy' | 'eager'
 				decoding?: 'async' | 'sync' | 'auto'
 				disabled?: boolean
+				strength?: number
+				idle?: 'none' | 'sway'
+				'trigger-hover-target'?: string
+				'focus-blur'?: number
+				'focus-blur-on'?: 'always' | 'hover'
 			}
 		}
 	}
