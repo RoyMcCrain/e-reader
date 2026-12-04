@@ -365,6 +365,139 @@ describe('bookshelf helpers', () => {
 			[undefined, ['e']],
 		])
 	})
+
+	test('sorts titles by reading when set, then by name and id for equal readings', () => {
+		const read: CloudBook[] = [
+			{
+				id: 'hoshi-2',
+				name: '星の旅 2.epub',
+				nameKana: 'ほしのたび 02',
+				format: 'epub',
+				size: 1,
+			},
+			{
+				id: 'akai',
+				name: '赤い月.epub',
+				nameKana: 'あかいつき',
+				format: 'epub',
+				size: 1,
+			},
+			{ id: 'sakura', name: 'さくら.epub', format: 'epub', size: 1 },
+			{
+				id: 'hoshi-1',
+				name: '星の旅 1.epub',
+				nameKana: 'ほしのたび 01',
+				format: 'epub',
+				size: 1,
+			},
+		]
+		expect(sortBooks(read, 'title').map(({ id }) => id)).toEqual([
+			'akai',
+			'sakura',
+			'hoshi-1',
+			'hoshi-2',
+		])
+		const sameReading: CloudBook[] = [
+			{
+				id: 'z',
+				name: '同字 2.epub',
+				nameKana: 'おなじ',
+				format: 'epub',
+				size: 1,
+			},
+			{
+				id: 'b',
+				name: '同字 1.epub',
+				nameKana: 'おなじ',
+				format: 'epub',
+				size: 1,
+			},
+			{
+				id: 'a',
+				name: '同字 1.epub',
+				nameKana: 'おなじ',
+				format: 'epub',
+				size: 1,
+			},
+		]
+		expect(sortBooks(sameReading, 'title').map(({ id }) => id)).toEqual([
+			'a',
+			'b',
+			'z',
+		])
+	})
+
+	test('sorts series by reading while keeping same-reading series apart and unassigned books last', () => {
+		const shelf: CloudBook[] = [
+			{ id: 'solo', name: '単独.epub', format: 'epub', size: 1 },
+			{
+				id: 'z1',
+				name: 'Zeta 1.epub',
+				format: 'epub',
+				size: 1,
+				series: 'Zeta',
+				seriesKana: 'ろーた',
+			},
+			{
+				id: 'r2',
+				name: 'ルリ 2.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン',
+				seriesKana: 'るりどらごん',
+			},
+			{
+				id: 'x1',
+				name: '外伝.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン外伝',
+				seriesKana: 'るりどらごん',
+			},
+			{
+				id: 'r1',
+				name: 'ルリ 1.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン',
+				seriesKana: 'るりどらごん',
+			},
+		]
+		expect(sortBooks(shelf, 'series').map(({ id }) => id)).toEqual([
+			'r1',
+			'r2',
+			'x1',
+			'z1',
+			'solo',
+		])
+	})
+
+	test('filters by hiragana readings of the name and series', () => {
+		const read: CloudBook[] = [
+			{
+				id: 'k1',
+				name: '星の旅 1.epub',
+				nameKana: 'ほしのたび 01',
+				format: 'epub',
+				size: 1,
+			},
+			{
+				id: 'k2',
+				name: '赤い月.epub',
+				series: '赤い月',
+				seriesKana: 'あかいつき',
+				format: 'epub',
+				size: 1,
+			},
+			{ id: 'k3', name: '海.epub', format: 'epub', size: 1 },
+		]
+		expect(
+			filterBooks(read, { query: 'ほしの', format: 'all' }).map(({ id }) => id),
+		).toEqual(['k1'])
+		expect(
+			filterBooks(read, { query: 'あかい', format: 'all' }).map(({ id }) => id),
+		).toEqual(['k2'])
+	})
 })
 
 describe('same-author series', () => {

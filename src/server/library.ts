@@ -5,6 +5,7 @@ import { parseBookGenre } from '#lib/library/genres.ts'
 import {
 	parseAuthorList,
 	parseAuthorName,
+	parseKana,
 	validBookMetadata,
 } from '#lib/library/metadata.ts'
 import type { LibraryResponse, CloudBook } from '#lib/library/types'
@@ -65,10 +66,15 @@ const validName = (book: Record<string, unknown>) =>
 const validSize = (size: unknown) =>
 	typeof size === 'number' && Number.isSafeInteger(size) && size > 0
 
-type ManifestBook = Omit<CloudBook, 'author' | 'authors' | 'genre'> & {
+type ManifestBook = Omit<
+	CloudBook,
+	'author' | 'authors' | 'genre' | 'nameKana' | 'seriesKana'
+> & {
 	author?: unknown
 	authors?: unknown
 	genre?: unknown
+	nameKana?: unknown
+	seriesKana?: unknown
 }
 
 const validBook = (value: unknown): value is ManifestBook => {
@@ -80,6 +86,16 @@ const validBook = (value: unknown): value is ManifestBook => {
 		validSize(book.size) &&
 		validBookMetadata(book)
 	)
+}
+
+// Each invalid reading is dropped on its own; the book and its other fields stay.
+const readingFields = (book: ManifestBook) => {
+	const nameKana = parseKana(book.nameKana)
+	const seriesKana = parseKana(book.seriesKana)
+	return {
+		...(nameKana === undefined ? {} : { nameKana }),
+		...(seriesKana === undefined ? {} : { seriesKana }),
+	}
 }
 
 // Unsupported genres are dropped here; the book itself stays listed.
@@ -110,6 +126,7 @@ const toPublicBook = (book: ManifestBook): CloudBook => {
 		...(authorName === undefined ? {} : { author: authorName }),
 		...(authorNames.length === 0 ? {} : { authors: authorNames }),
 		...(bookGenre === undefined ? {} : { genre: bookGenre }),
+		...readingFields(book),
 	}
 }
 

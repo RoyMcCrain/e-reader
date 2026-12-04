@@ -16,11 +16,21 @@ const titleCollator = new Intl.Collator('ja', {
 })
 const normalize = (value: string) =>
 	value.normalize('NFKC').toLocaleLowerCase('ja')
-const compareTitle = (left: CloudBook, right: CloudBook) =>
-	titleCollator.compare(left.name, right.name) ||
-	left.id.localeCompare(right.id)
+// Reading order uses the kana when set; the display name only breaks equal readings.
+const titleKey = (book: CloudBook) => book.nameKana ?? book.name
 const compareSeries = (left: string, right: string) =>
 	titleCollator.compare(left, right)
+const compareTitle = (left: CloudBook, right: CloudBook) =>
+	compareSeries(titleKey(left), titleKey(right)) ||
+	compareSeries(left.name, right.name) ||
+	left.id.localeCompare(right.id)
+// Both books must have a series. Equal readings must not merge different series,
+// so the series name breaks ties.
+const compareSeriesName = (left: CloudBook, right: CloudBook) =>
+	compareSeries(
+		left.seriesKana ?? left.series ?? '',
+		right.seriesKana ?? right.series ?? '',
+	) || compareSeries(left.series ?? '', right.series ?? '')
 const compareNewest = (left: CloudBook, right: CloudBook) => {
 	if (!left.uploadedAt && !right.uploadedAt) return compareTitle(left, right)
 	if (!left.uploadedAt) return 1
@@ -34,7 +44,7 @@ const compareSeriesBooks = (left: CloudBook, right: CloudBook) => {
 	if (left.series === undefined && right.series !== undefined) return 1
 	if (right.series === undefined && left.series !== undefined) return -1
 	if (left.series !== undefined && right.series !== undefined) {
-		const seriesOrder = compareSeries(left.series, right.series)
+		const seriesOrder = compareSeriesName(left, right)
 		if (seriesOrder) return seriesOrder
 	}
 	return compareTitle(left, right)
@@ -68,9 +78,13 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
 		if (!matchesGenre(book, filters.genre)) return false
 		if (terms.length === 0) return true
-		const fields = [book.name, book.series ?? '', ...bookAuthors(book)].map(
-			normalize,
-		)
+		const fields = [
+			book.name,
+			book.nameKana ?? '',
+			book.series ?? '',
+			book.seriesKana ?? '',
+			...bookAuthors(book),
+		].map(normalize)
 		return terms.every((term) => fields.some((field) => field.includes(term)))
 	})
 }
@@ -241,7 +255,7 @@ export const selectRelatedSeries = (
 	}
 	return [...representatives]
 		.map(([series, book]) => ({ series, book }))
-		.sort((left, right) => compareSeries(left.series, right.series))
+		.sort((left, right) => compareSeriesName(left.book, right.book))
 }
 
 export const groupBooks = (books: CloudBook[]) => {

@@ -790,6 +790,48 @@ describe('handleLibrary', () => {
 		failureHeaders(result)
 	})
 
+	test('keeps valid reading fields trimmed and drops only invalid ones', async () => {
+		const kana = {
+			...record,
+			id: 'c'.repeat(64),
+			series: '星',
+			nameKana: '  ほしのたび  ',
+			seriesKana: ' ほし ',
+		}
+		const invalid = {
+			...record,
+			id: 'd'.repeat(64),
+			nameKana: 42,
+			seriesKana: '   ',
+		}
+		const tooLong = {
+			...record,
+			id: 'e'.repeat(64),
+			nameKana: 'あ'.repeat(241),
+			seriesKana: 'ほ'.repeat(240),
+		}
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({ books: [kana, invalid, tooLong] }),
+		})
+		const listed = await handleLibrary(
+			await authorized('/api/books'),
+			envFor(fixture.bucket),
+		)
+		expect(await listed.json()).toEqual({
+			books: [
+				{
+					...record,
+					id: 'c'.repeat(64),
+					series: '星',
+					nameKana: 'ほしのたび',
+					seriesKana: 'ほし',
+				},
+				{ ...record, id: 'd'.repeat(64) },
+				{ ...record, id: 'e'.repeat(64), seriesKana: 'ほ'.repeat(240) },
+			],
+		})
+	})
+
 	test('checks the route and authorization before touching storage; advertises GET only', async () => {
 		const fixture = bucketFor()
 		const outside = await handleLibrary(

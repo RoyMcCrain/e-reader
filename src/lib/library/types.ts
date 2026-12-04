@@ -6,6 +6,8 @@ export interface CloudBook {
 	format: 'epub' | 'zip'
 	size: number
 	series?: string
+	nameKana?: string
+	seriesKana?: string
 	author?: string
 	authors?: string[]
 	uploadedAt?: string

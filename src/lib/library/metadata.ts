@@ -20,6 +20,10 @@ export const parseReadLaterSeriesName = (value: unknown) => {
 export const parseAuthorName = (value: unknown) =>
 	validSingleLine(value) ? value.trim() : undefined
 
+// Reading aids are optional, so an invalid one is dropped without rejecting the book.
+export const parseKana = (value: unknown) =>
+	validSingleLine(value) ? value.trim() : undefined
+
 export const parseAuthorList = (value: unknown) => {
 	if (!Array.isArray(value)) return []
 	return [
