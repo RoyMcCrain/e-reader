@@ -15,8 +15,16 @@ import { hashBook } from '#lib/reader/positions'
 
 import styles from '#components/library/CurrentBookEditor.module.css'
 
-// Finds the catalog book for the open file; any failure simply hides the editor.
-const findCurrentBook = async (file: File, signal: AbortSignal) => {
+type Lookup =
+	| { state: 'found'; book: CloudBook }
+	| { state: 'missing' }
+	| { state: 'failed' }
+
+// Finds the catalog book for the open file, keeping "not in the catalog" apart from errors.
+const findCurrentBook = async (
+	file: File,
+	signal: AbortSignal,
+): Promise<Lookup> => {
 	try {
 		const [response, id] = await Promise.all([
 			fetch('/api/books', { credentials: 'same-origin', signal }),
@@ -24,12 +32,13 @@ const findCurrentBook = async (file: File, signal: AbortSignal) => {
 		])
 		if (!response.ok) {
 			await response.body?.cancel()
-			return undefined
+			return { state: 'failed' }
 		}
 		const books = booksFromResponse(await response.json())
-		return books.find((book) => book.id === id)
+		const book = books.find((entry) => entry.id === id)
+		return book ? { state: 'found', book } : { state: 'missing' }
 	} catch {
-		return undefined
+		return { state: 'failed' }
 	}
 }
 
@@ -191,33 +200,90 @@ const CurrentBookForm = ({
 	)
 }
 
-// Shown only when the open local file is a catalog book; it edits just that one book.
+// Mirrors the form's labels and control heights so the settings below stay put
+// when the lookup finishes. Once settled it stays as an invisible spacer.
+const CurrentBookSkeleton = ({ settled }: { settled: boolean }) => (
+	<div
+		className={
+			settled ? `${styles.form} ${styles.skeletonSettled}` : styles.form
+		}
+		aria-hidden="true"
+	>
+		{[
+			'ファイル名',
+			'著者（1行に1名）',
+			'ジャンル（空欄で未分類）',
+			'シリーズ（空欄で未設定）',
+		].map((label) => (
+			<div key={label} className={styles.field}>
+				{label}
+				<span
+					className={
+						label.startsWith('著者')
+							? `${styles.skeleton} ${styles.skeletonTall}`
+							: styles.skeleton
+					}
+				/>
+			</div>
+		))}
+		<span className={`${styles.skeleton} ${styles.skeletonButton}`} />
+	</div>
+)
+
+const notices = {
+	missing: 'この本は書庫にありません。書庫の本だけ書籍情報を編集できます。',
+	failed: '書籍情報を読み込めませんでした。',
+}
+
+// Shown whenever a book is open; only a catalog book gets the edit form.
 export const CurrentBookEditor = ({ file }: { file: File | undefined }) => {
-	const [found, setFound] = useState<{ file: File; book: CloudBook }>()
+	const [result, setResult] = useState<{ file: File; lookup: Lookup }>()
 
 	useEffect(() => {
 		if (!file) return
 		const controller = new AbortController()
-		void findCurrentBook(file, controller.signal).then((book) => {
-			if (!controller.signal.aborted && book) setFound({ file, book })
+		void findCurrentBook(file, controller.signal).then((lookup) => {
+			if (!controller.signal.aborted) setResult({ file, lookup })
 		})
 		return () => controller.abort()
 	}, [file])
 
+	if (!file) return null
 	// A result for an earlier file is ignored, so the editor never shows another book.
-	if (!file || found?.file !== file) return null
+	const lookup = result?.file === file ? result.lookup : undefined
 	return (
-		<section className={styles.group} aria-labelledby="current-book-heading">
+		<section
+			className={styles.group}
+			aria-labelledby="current-book-heading"
+			aria-busy={lookup === undefined}
+		>
 			<h2 id="current-book-heading">書籍情報</h2>
-			<CurrentBookForm
-				key={found.book.id}
-				book={found.book}
-				onSaved={(book) =>
-					setFound((current) =>
-						current?.file === file ? { file, book } : current,
-					)
-				}
-			/>
+			{lookup?.state === 'found' ? (
+				<CurrentBookForm
+					key={lookup.book.id}
+					book={lookup.book}
+					onSaved={(saved) =>
+						setResult((current) =>
+							current?.file === file
+								? { file, lookup: { state: 'found', book: saved } }
+								: current,
+						)
+					}
+				/>
+			) : (
+				// The skeleton always reserves the form's height; once the lookup ends it
+				// is hidden and the notice sits on top in the same space.
+				<div className={styles.placeholder}>
+					<CurrentBookSkeleton settled={lookup !== undefined} />
+					{lookup === undefined ? (
+						<output className={styles.srOnly}>
+							書籍情報を読み込んでいます…
+						</output>
+					) : (
+						<p className={styles.notice}>{notices[lookup.state]}</p>
+					)}
+				</div>
+			)}
 		</section>
 	)
 }

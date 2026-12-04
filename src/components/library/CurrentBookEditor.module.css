@@ -88,3 +88,65 @@
 	margin: 0;
 	color: var(--brand);
 }
+/* The skeleton reserves the form's height in every state; the notice overlays it. */
+.placeholder {
+	position: relative;
+}
+.skeletonSettled {
+	visibility: hidden;
+}
+.notice {
+	position: absolute;
+	inset: 0 0 auto;
+	margin: 0;
+	color: var(--muted);
+	font-size: 14px;
+	line-height: 1.6;
+}
+/* Placeholder boxes share the real controls' heights so nothing shifts on load. */
+.skeleton {
+	display: block;
+	min-height: 40px;
+	border-radius: 7px;
+	background: linear-gradient(
+		90deg,
+		var(--surface-muted) 25%,
+		var(--surface) 50%,
+		var(--surface-muted) 75%
+	);
+	background-size: 200% 100%;
+	animation: shimmer 1.4s ease-in-out infinite;
+}
+.skeletonTall {
+	min-height: 72px;
+}
+.skeletonButton {
+	justify-self: start;
+	width: 150px;
+	min-height: 44px;
+	border-radius: 9px;
+}
+@keyframes shimmer {
+	from {
+		background-position: 100% 0;
+	}
+	to {
+		background-position: -100% 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.skeleton {
+		animation: none;
+	}
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
