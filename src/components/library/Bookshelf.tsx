@@ -21,6 +21,7 @@ import {
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
 import { coverTilt } from '#lib/library/cover-tilt'
+import { holdDeviceTilt } from '#lib/library/device-tilt'
 import { fileBaseName } from '#lib/library/file-name'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
 import type { GenreFilter } from '#lib/library/genres'
@@ -100,6 +101,8 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const [coverLoaded, setCoverLoaded] = useState(false)
+	// Phones lean every card with the device tilt while covers are on screen.
+	useEffect(() => holdDeviceTilt(), [])
 	const parallaxReady = useSyncExternalStore(
 		subscribeParallax,
 		isParallaxDefined,
@@ -166,6 +169,8 @@ export const BookCover = ({
 							// drift, every cover leaning toward the pointer anywhere on the
 							// page, and a gentle depth-of-field that follows it.
 							strength={0.08}
+							// Phones steer by tilt/scroll, which barely moves a small thumbnail.
+							multiplier='{"gyro":2,"scroll":2}'
 							idle="sway"
 							trigger-hover-target="document"
 							focus-blur={0.35}

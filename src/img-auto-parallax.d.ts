@@ -13,6 +13,7 @@ declare module 'react' {
 				decoding?: 'async' | 'sync' | 'auto'
 				disabled?: boolean
 				strength?: number
+				multiplier?: string
 				idle?: 'none' | 'sway'
 				'trigger-hover-target'?: string
 				'focus-blur'?: number
