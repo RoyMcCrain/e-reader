@@ -93,6 +93,7 @@ test('config overlays a live book and disables its keyboard input', async ({
 const mockCatalog = async (
 	page: import('@playwright/test').Page,
 	catalog: object[],
+	listGate: () => Promise<void> | undefined = () => undefined,
 ) => {
 	const patches: unknown[] = []
 	let committed = catalog
@@ -107,6 +108,7 @@ const mockCatalog = async (
 	await page.route('**/api/books', async (route) => {
 		if (route.request().method() === 'GET') {
 			listed += 1
+			await listGate()
 			return route.fulfill({
 				status: 200,
 				contentType: 'application/json',
@@ -204,15 +206,105 @@ test('config edits only the open local book that is in the catalog', async ({
 	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
 })
 
-test('config shows no book editor for an open local file missing from the catalog', async ({
+test('config holds the book editor space with a skeleton while the catalog loads', async ({
 	page,
 }) => {
 	const archive = await makeArchive()
-	const { listed } = await mockCatalog(page, [
-		{ id: 'f'.repeat(64), name: '別の本.epub', format: 'epub', size: 10 },
-	])
+	const currentId = createHash('sha256').update(archive).digest('hex')
+	// Only lookups made after the file is open are held; the bookshelf list is not.
+	const gate: { hold?: Promise<void> } = {}
+	await mockCatalog(
+		page,
+		[
+			{
+				id: currentId,
+				name: 'current.zip',
+				format: 'zip',
+				size: archive.byteLength,
+			},
+		],
+		() => gate.hold,
+	)
+	await openLocalBookInSettings(page, 'current.zip', archive)
+	let releaseLookup = () => {}
+	gate.hold = new Promise<void>((resolve) => {
+		releaseLookup = resolve
+	})
+	await page.getByRole('button', { name: '読書に戻る' }).click()
+	await revealReader(page)
+	await page.getByRole('button', { name: '設定' }).click()
+	const section = page.getByRole('region', { name: '書籍情報' })
+	await expect(section).toHaveAttribute('aria-busy', 'true')
+	await expect(section.getByText('書籍情報を読み込んでいます…')).toBeAttached()
+	const display = page.getByRole('heading', { name: '表示', exact: true })
+	const before = await display.boundingBox()
+	releaseLookup()
+	await expect(
+		section.getByRole('textbox', { name: 'ファイル名' }),
+	).toHaveValue('current')
+	await expect(section).toHaveAttribute('aria-busy', 'false')
+	const after = await display.boundingBox()
+	expect(before).not.toBeNull()
+	expect(after).not.toBeNull()
+	expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
+})
+
+test('config keeps the book editor space for a local file missing from the catalog', async ({
+	page,
+}) => {
+	const archive = await makeArchive()
+	const gate: { hold?: Promise<void> } = {}
+	await mockCatalog(
+		page,
+		[{ id: 'f'.repeat(64), name: '別の本.epub', format: 'epub', size: 10 }],
+		() => gate.hold,
+	)
 	await openLocalBookInSettings(page, 'unlisted.zip', archive)
-	await expect.poll(listed).toBeGreaterThan(0)
-	await page.waitForLoadState('networkidle')
-	await expect(page.getByRole('region', { name: '書籍情報' })).toHaveCount(0)
+	const section = page.getByRole('region', { name: '書籍情報' })
+	await expect(
+		section.getByText('この本は書庫にありません。', { exact: false }),
+	).toBeVisible()
+	await expect(section.getByRole('textbox')).toHaveCount(0)
+	await expect(section.getByRole('button')).toHaveCount(0)
+	const settled = await page
+		.getByRole('heading', { name: '表示', exact: true })
+		.boundingBox()
+	// Reopening settings shows the skeleton first; the settings must not move.
+	let releaseLookup = () => {}
+	gate.hold = new Promise<void>((resolve) => {
+		releaseLookup = resolve
+	})
+	await page.getByRole('button', { name: '読書に戻る' }).click()
+	await revealReader(page)
+	await page.getByRole('button', { name: '設定' }).click()
+	await expect(section).toHaveAttribute('aria-busy', 'true')
+	const display = page.getByRole('heading', { name: '表示', exact: true })
+	const loading = await display.boundingBox()
+	releaseLookup()
+	await expect(section).toHaveAttribute('aria-busy', 'false')
+	const after = await display.boundingBox()
+	expect(Math.abs(loading!.y - settled!.y)).toBeLessThanOrEqual(1)
+	expect(Math.abs(after!.y - settled!.y)).toBeLessThanOrEqual(1)
+})
+
+test('config tells a failed catalog lookup apart from a missing book', async ({
+	page,
+}) => {
+	const archive = await makeArchive()
+	await mockCatalog(page, [])
+	await openLocalBookInSettings(page, 'any.zip', archive)
+	await page.unroute('**/api/books')
+	await page.route('**/api/books', (route) =>
+		route.fulfill({ status: 503, body: 'unavailable' }),
+	)
+	await page.getByRole('button', { name: '読書に戻る' }).click()
+	await revealReader(page)
+	await page.getByRole('button', { name: '設定' }).click()
+	const section = page.getByRole('region', { name: '書籍情報' })
+	await expect(
+		section.getByText('書籍情報を読み込めませんでした。'),
+	).toBeVisible()
+	await expect(
+		section.getByText('この本は書庫にありません。', { exact: false }),
+	).toHaveCount(0)
 })
