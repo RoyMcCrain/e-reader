@@ -1,13 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import {
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-	useSyncExternalStore,
-} from 'react'
-import type { PointerEvent, ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { LibraryEditor } from '#components/library/LibraryEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
@@ -20,7 +13,6 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
-import { coverTilt } from '#lib/library/cover-tilt'
 import { fileBaseName } from '#lib/library/file-name'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
 import type { GenreFilter } from '#lib/library/genres'
@@ -63,16 +55,6 @@ export const coverPalette = [
 	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
 ]
 
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
-
-const subscribeReducedMotion = (notify: () => void) => {
-	const query = window.matchMedia(reducedMotionQuery)
-	query.addEventListener('change', notify)
-	return () => query.removeEventListener('change', notify)
-}
-
-const prefersReducedMotion = () => window.matchMedia(reducedMotionQuery).matches
-
 interface BookActions {
 	busyId: string
 	openBook: (book: CloudBook) => void
@@ -86,57 +68,26 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const [coverLoaded, setCoverLoaded] = useState(false)
-	const reducedMotion = useSyncExternalStore(
-		subscribeReducedMotion,
-		prefersReducedMotion,
-		() => false,
-	)
-	// Lean the card toward a hovering mouse; touch screens keep a flat card.
-	const tiltCard = (event: PointerEvent<HTMLSpanElement>) => {
-		if (reducedMotion || event.pointerType !== 'mouse') return
-		const card = event.currentTarget
-		const tilt = coverTilt(
-			card.getBoundingClientRect(),
-			event.clientX,
-			event.clientY,
-		)
-		card.style.setProperty('--tilt-x', `${tilt.rotateX}deg`)
-		card.style.setProperty('--tilt-y', `${tilt.rotateY}deg`)
-		card.style.setProperty('--glare-x', `${tilt.glareX}%`)
-		card.style.setProperty('--glare-y', `${tilt.glareY}%`)
-		card.dataset.tilting = 'true'
-	}
-	const resetCard = (event: PointerEvent<HTMLSpanElement>) => {
-		delete event.currentTarget.dataset.tilting
-	}
 	return (
 		<>
 			<span
-				className={styles.coverTilt}
-				onPointerMove={tiltCard}
-				onPointerLeave={resetCard}
+				className={styles.cover}
+				style={{
+					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
+				}}
 			>
-				<span
-					className={styles.cover}
-					style={{
-						background:
-							coverPalette[book.id.charCodeAt(0) % coverPalette.length],
-					}}
-				>
-					<img
-						className={styles.coverImage}
-						src={`/api/books/${encodeURIComponent(book.id)}/cover`}
-						alt=""
-						loading="lazy"
-						decoding="async"
-						data-loaded={coverLoaded}
-						onLoad={() => setCoverLoaded(true)}
-					/>
-					<span className={styles.spine} />
-					<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
-					<span className={styles.badge}>{book.format.toUpperCase()}</span>
-					<span className={styles.glare} aria-hidden="true" />
-				</span>
+				<img
+					className={styles.coverImage}
+					src={`/api/books/${encodeURIComponent(book.id)}/cover`}
+					alt=""
+					loading="lazy"
+					decoding="async"
+					data-loaded={coverLoaded}
+					onLoad={() => setCoverLoaded(true)}
+				/>
+				<span className={styles.spine} />
+				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
+				<span className={styles.badge}>{book.format.toUpperCase()}</span>
 			</span>
 			<span className={styles.cardTitle}>{title}</span>
 		</>
