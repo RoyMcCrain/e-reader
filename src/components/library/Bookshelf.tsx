@@ -21,7 +21,6 @@ import {
 } from '#lib/library/bookshelf'
 import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
 import { coverTilt } from '#lib/library/cover-tilt'
-import { holdDeviceTilt } from '#lib/library/device-tilt'
 import { fileBaseName } from '#lib/library/file-name'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
 import type { GenreFilter } from '#lib/library/genres'
@@ -64,20 +63,6 @@ export const coverPalette = [
 	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
 ]
 
-type ParallaxCover = HTMLElement & { complete: boolean; naturalWidth: number }
-
-const isParallaxDefined = () => Boolean(customElements.get('img-auto-parallax'))
-
-const subscribeParallax = (notify: () => void) => {
-	let active = true
-	void customElements.whenDefined('img-auto-parallax').then(() => {
-		if (active) notify()
-	})
-	return () => {
-		active = false
-	}
-}
-
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
 
 const subscribeReducedMotion = (notify: () => void) => {
@@ -101,29 +86,12 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const [coverLoaded, setCoverLoaded] = useState(false)
-	// Phones lean every card with the device tilt while covers are on screen.
-	useEffect(() => holdDeviceTilt(), [])
-	const parallaxReady = useSyncExternalStore(
-		subscribeParallax,
-		isParallaxDefined,
-		() => false,
-	)
 	const reducedMotion = useSyncExternalStore(
 		subscribeReducedMotion,
 		prefersReducedMotion,
 		() => false,
 	)
-	const src = `/api/books/${encodeURIComponent(book.id)}/cover`
-	// React does not wire onLoad for custom elements; a callback ref subscribes
-	// at commit and catches covers that finished loading from cache before it.
-	const parallaxRef = (element: ParallaxCover | null) => {
-		if (!element) return
-		const onLoad = () => setCoverLoaded(true)
-		element.addEventListener('load', onLoad)
-		if (element.complete && element.naturalWidth > 0) onLoad()
-		return () => element.removeEventListener('load', onLoad)
-	}
-	// Lean the card toward a hovering pointer; touch keeps the gyro/scroll parallax only.
+	// Lean the card toward a hovering mouse; touch screens keep a flat card.
 	const tiltCard = (event: PointerEvent<HTMLSpanElement>) => {
 		if (reducedMotion || event.pointerType !== 'mouse') return
 		const card = event.currentTarget
@@ -155,41 +123,15 @@ export const BookCover = ({
 							coverPalette[book.id.charCodeAt(0) % coverPalette.length],
 					}}
 				>
-					{parallaxReady ? (
-						<img-auto-parallax
-							ref={parallaxRef}
-							className={styles.coverParallax}
-							src={src}
-							alt=""
-							loading="lazy"
-							decoding="async"
-							// Plain image without GPU work when motion is unwanted.
-							disabled={reducedMotion}
-							// Visible depth on small thumbnails: a stronger shift, an idle
-							// drift, every cover leaning toward the pointer anywhere on the
-							// page, and a gentle depth-of-field that follows it.
-							strength={0.08}
-							// Phones steer by tilt/scroll, which barely moves a small thumbnail.
-							multiplier='{"gyro":2,"scroll":2}'
-							idle="sway"
-							trigger-hover-target="document"
-							focus-blur={0.35}
-							focus-blur-on="hover"
-							// Custom elements render `true` as an empty attribute; keep the CSS value.
-							data-loaded={String(coverLoaded)}
-						/>
-					) : (
-						// Until (or unless) the parallax element registers, keep the plain cover.
-						<img
-							className={styles.coverImage}
-							src={src}
-							alt=""
-							loading="lazy"
-							decoding="async"
-							data-loaded={coverLoaded}
-							onLoad={() => setCoverLoaded(true)}
-						/>
-					)}
+					<img
+						className={styles.coverImage}
+						src={`/api/books/${encodeURIComponent(book.id)}/cover`}
+						alt=""
+						loading="lazy"
+						decoding="async"
+						data-loaded={coverLoaded}
+						onLoad={() => setCoverLoaded(true)}
+					/>
 					<span className={styles.spine} />
 					<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
 					<span className={styles.badge}>{book.format.toUpperCase()}</span>

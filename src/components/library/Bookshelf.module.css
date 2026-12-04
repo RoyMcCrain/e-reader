@@ -362,29 +362,9 @@
 .coverTilt[data-tilting='true'] .glare {
 	opacity: 1;
 }
-/* Touch screens have no hover: lean every card with the phone's tilt instead
-   (variables set on <html> by device-tilt.ts once readings arrive). */
-@media (hover: none) and (pointer: coarse) {
-	:root[data-device-tilt='true'] .cover {
-		transform: rotateX(var(--device-tilt-x, 0deg))
-			rotateY(var(--device-tilt-y, 0deg));
-		transition:
-			transform 0.15s linear,
-			box-shadow 0.3s ease;
-	}
-	:root[data-device-tilt='true'] .glare {
-		background: radial-gradient(
-			circle at var(--device-glare-x, 50%) var(--device-glare-y, 50%),
-			var(--cover-glare),
-			transparent 60%
-		);
-		opacity: 1;
-	}
-}
 @media (prefers-reduced-motion: reduce) {
 	.cover,
-	.coverTilt[data-tilting='true'] .cover,
-	:root[data-device-tilt='true'] .cover {
+	.coverTilt[data-tilting='true'] .cover {
 		transform: none;
 		transition: none;
 	}
@@ -392,26 +372,17 @@
 		display: none;
 	}
 }
-.coverImage,
-.coverParallax {
+.coverImage {
 	position: absolute;
 	inset: 0;
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
-}
-.coverImage,
-.coverParallax::part(img) {
 	background: var(--cover-base);
 	opacity: 0;
 }
-/* Hidden until loaded so a failed cover keeps the gradient visible. */
-.coverImage[data-loaded='true'],
-.coverParallax[data-loaded='true']::part(img) {
+.coverImage[data-loaded='true'] {
 	opacity: 1;
-}
-.coverParallax:not([data-loaded='true'])::part(canvas) {
-	visibility: hidden;
 }
 .spine {
 	position: absolute;
