@@ -285,14 +285,24 @@ const FilterControls = ({
 	)
 }
 
-export const LocalFileButton = () => {
+interface LocalFileButtonProps {
+	iconOnly?: boolean
+}
+
+export const LocalFileButton = ({ iconOnly = false }: LocalFileButtonProps) => {
 	const { setFile } = useReaderApp()
 	const input = useRef<HTMLInputElement>(null)
 	const [message, setMessage] = useState('')
+	const label = 'ファイルを開く'
 	return (
 		<>
-			<button type="button" onClick={() => input.current?.click()}>
-				ファイルを開く
+			<button
+				type="button"
+				aria-label={iconOnly ? label : undefined}
+				title={iconOnly ? label : undefined}
+				onClick={() => input.current?.click()}
+			>
+				{iconOnly ? <Icon name="folder-open" /> : label}
 			</button>
 			<input
 				ref={input}
@@ -813,15 +823,19 @@ const BookshelfHeader = ({
 			<strong className={styles.mark}>栞</strong>
 			<span>BOOKSHELF</span>
 		</a>
-		<nav aria-label="メインナビゲーション">
-			<Link to="/history">履歴</Link>
-			<LocalFileButton />
+		<nav className={styles.shelfNav} aria-label="メインナビゲーション">
+			<Link to="/history" aria-label="履歴" title="履歴">
+				<Icon name="clock" />
+			</Link>
+			<LocalFileButton iconOnly />
 			{onBooksSaved && <LibraryEditor books={books} onSaved={onBooksSaved} />}
 			<Link
 				to="/config"
 				search={{ from: '/bookshelf', name: undefined, origin: undefined }}
+				aria-label="設定"
+				title="設定"
 			>
-				設定
+				<Icon name="settings" />
 			</Link>
 		</nav>
 	</header>

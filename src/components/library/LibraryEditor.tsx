@@ -1,6 +1,7 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useRef, useState } from 'react'
 
+import { Icon } from '#components/reader/Icon'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
 	checkedBooksChange,
@@ -219,8 +220,14 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 
 	return (
 		<>
-			<button type="button" onClick={() => dialog.current?.showModal()}>
-				書籍情報を編集
+			<button
+				type="button"
+				aria-haspopup="dialog"
+				aria-label="書籍情報を編集"
+				title="書籍情報を編集"
+				onClick={() => dialog.current?.showModal()}
+			>
+				<Icon name="pencil" />
 			</button>
 			<dialog
 				ref={dialog}

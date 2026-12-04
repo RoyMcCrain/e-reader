@@ -74,6 +74,35 @@
 .header nav a:hover {
 	background: var(--surface);
 }
+.header .shelfNav {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+.header .shelfNav > :is(a, button) {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: var(--control-h);
+	height: var(--control-h);
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--ink);
+	cursor: pointer;
+}
+.header .shelfNav > :is(a, button):hover {
+	background: var(--surface);
+}
+.header .shelfNav > [role='alert'] {
+	order: 1;
+	flex: 0 0 100%;
+	padding-top: 0.35rem;
+	color: var(--error);
+	font-size: 0.85rem;
+	text-align: end;
+	overflow-wrap: anywhere;
+}
 
 .intro {
 	max-width: 1240px;
@@ -507,7 +536,7 @@
 	}
 }
 @media (max-width: 360px) {
-	.header nav {
+	.header nav:not(.shelfNav) {
 		width: 100%;
 		justify-content: space-between;
 		margin-inline-start: 0;

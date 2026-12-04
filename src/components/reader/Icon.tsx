@@ -34,6 +34,15 @@ const paths: Record<string, ReactNode> = {
 		</>
 	),
 	bookmark: <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
+	'folder-open': (
+		<path d="M3 19V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 8H3Z" />
+	),
+	pencil: (
+		<>
+			<path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+			<path d="m13.5 6.5 4 4" />
+		</>
+	),
 	toc: (
 		<>
 			<path d="M8 6h12M8 12h12M8 18h12" />

@@ -1812,6 +1812,25 @@ test('bulk edit changes only the ticked genre and keeps each other field', async
 	})
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.goto('/bookshelf')
+	const nav = page.getByRole('navigation', { name: 'メインナビゲーション' })
+	const headerActions = [
+		nav.getByRole('link', { name: '履歴', exact: true }),
+		nav.getByRole('button', { name: 'ファイルを開く', exact: true }),
+		nav.getByRole('button', { name: '書籍情報を編集', exact: true }),
+		nav.getByRole('link', { name: '設定', exact: true }),
+	]
+	const headerTops = new Set<number>()
+	for (const action of headerActions) {
+		await expect(action).toBeInViewport({ ratio: 1 })
+		await expect(action).toHaveText('')
+		await expect(action.locator('svg')).toBeVisible()
+		const box = await action.boundingBox()
+		expect(box).not.toBeNull()
+		expect(box!.width).toBe(44)
+		expect(box!.height).toBe(44)
+		headerTops.add(Math.round(box!.y))
+	}
+	expect(headerTops.size).toBe(1)
 	await page.getByRole('button', { name: '書籍情報を編集' }).click()
 	const dialog = page.getByRole('dialog', { name: '書籍情報を編集' })
 	await dialog.getByRole('checkbox', { name: '編集B.epub' }).check()
