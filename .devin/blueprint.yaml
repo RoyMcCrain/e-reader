@@ -21,6 +21,11 @@ initialize:
       export VP_HOME="$HOME/.vite-plus" PATH="$HOME/.vite-plus/bin:$PATH"
       vp install --frozen-lockfile
       vp exec playwright install-deps chromium
+  - name: Install R2 tools
+    # docs/r2-manual.md の手順で使う。認証は Devin の Secret CLOUDFLARE_API_TOKEN（R2 読み書き + D1 Read）で行い、ここでは書かない。
+    run: |
+      sudo apt-get update -qq
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq imagemagick jq
 
 maintenance:
   # 差分ビルドでは initialize も前回の $ENVRC も引き継がれないため、PATH はここで毎回設定する。
@@ -33,6 +38,11 @@ maintenance:
       vp exec void prepare
       vp exec void db migrate
       vp exec playwright install chromium
+      # cf はプレビュー版で vp 管理の Node に依存するため、版を固定してリポジトリ外に入れる。
+      # npm は ~/.vite-plus/bin のシム経由で .node-version の Node を使う。
+      npm install --global --prefix "$HOME/.cf-cli" cf@1.0.0-rc.7
+      # shellcheck disable=SC2016 # $ENVRC 読み込み時に展開させる
+      printf '%s\n' 'export PATH="$HOME/.cf-cli/bin:$PATH"' >> "$ENVRC"
 
 knowledge:
   - name: lint
@@ -57,9 +67,20 @@ knowledge:
     contents: |
       vp dev  # http://localhost:5173
       Cloudflare Access / R2 / D1 がない環境では http://localhost:5173/?mock=1 で MSW モックを使う（?mock=0 で解除）。
+  - name: r2
+    contents: |
+      本番 R2（e-reader-books）を操作する前に docs/r2-manual.md を最後まで読み、その手順と停止条件に従う。
+      認証は Devin の Secret CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID。最初に cf auth whoami で確認する。
+      トークンの値を表示・ログ出力・ファイル保存しない。
+      書庫全体に影響する library.json の削除や一括上書きは、ユーザーの明示なしに行わない。
+  - name: d1
+    contents: |
+      本番 D1（e-reader-db）は読み取り専用。トークンには D1 Read しかなく、書き込みや --remote のマイグレーションはしない。
+      DB の UUID は cf d1 list で調べ、cf d1 query <uuid> --sql "SELECT ..." で参照する。
+      library_book_edits（アプリ内の書誌編集）は R2 の library.json より優先される。R2 を直しても表示が変わらないときはここを確認する。
+      reading_positions は読書位置。本を作り直して ID（SHA-256）が変わると、旧 ID の行が取り残される。移し替えが必要ならユーザーに依頼する。
   - name: rules
     contents: |
       作業前に AGENTS.md（テスト・mutation の方針）と DESIGN.md（CSS・UI の規約）を読む。
-      本番 R2（e-reader-books）や library.json を変更する前に docs/r2-manual.md を最後まで読む。
       main への push で本番へ自動デプロイされるため、手動デプロイはしない。
       .env、書籍データ（*.epub / *.zip）、library.json、トークン、実際の許可メールアドレスはコミットしない。
