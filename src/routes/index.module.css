@@ -148,23 +148,6 @@
 	font-size: 0.875rem;
 	color: var(--muted);
 }
-.foot {
-	text-align: center;
-	color: var(--muted);
-	font-size: 0.875rem;
-	line-height: 1.9;
-}
-.settingsLink {
-	margin-bottom: 12px;
-	padding: 7px 16px;
-	border: 1px solid var(--border-soft);
-	border-radius: 8px;
-	background: transparent;
-	color: var(--brand);
-	font: inherit;
-	font-size: 1rem;
-	cursor: pointer;
-}
 .removeButton {
 	margin-top: 6px;
 	min-height: 1.9rem;
