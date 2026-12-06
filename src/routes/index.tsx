@@ -293,11 +293,13 @@ const RandomPickup = ({
 	savedIds,
 	saveBusyId,
 	onToggleSave,
+	onReroll,
 }: {
 	books: CloudBook[]
 	savedIds: Set<string>
 	saveBusyId: string
 	onToggleSave: (book: CloudBook) => void
+	onReroll: () => void
 }) => {
 	if (books.length === 0) return null
 	return (
@@ -305,6 +307,9 @@ const RandomPickup = ({
 			<div className={styles.previewHead}>
 				<h2 id="top-random-heading">ランダムピックアップ</h2>
 				<span>最大{randomPickupLimit}</span>
+				<button className={styles.rerollButton} onClick={onReroll}>
+					再生成
+				</button>
 			</div>
 			<ul className={styles.previewGrid}>
 				{books.map((book) => (
@@ -455,6 +460,9 @@ function Home() {
 						savedIds={savedIds}
 						saveBusyId={saves.saveBusyId}
 						onToggleSave={saves.toggleSave}
+						onReroll={() =>
+							setRandomBooks(pickRandomBooks(books, randomPickupLimit))
+						}
 					/>
 				</>
 			)}
