@@ -1,0 +1,65 @@
+# Devin 環境の blueprint。スキーマ: https://docs.devin.ai/onboard-devin/environment/blueprint-reference
+# CI（.github/workflows/ci-cd.yml）と同じツールチェーン（Vite+ / Node は .node-version / pnpm は packageManager）に揃える。
+
+clone:
+  # mutator --since や履歴調査に使うため、履歴は全件取得する（depth は既定の 0）。
+  submodules: false
+  lfs: false
+
+initialize:
+  - name: Install Vite+ (vp)
+    # VP_HOME 未指定だと XDG 分割配置になり得るので、bin を ~/.vite-plus/bin に固定する。
+    run: |
+      export VP_HOME="$HOME/.vite-plus"
+      curl -fsSL https://vite.plus | bash
+    env:
+      VP_VERSION: '1.7.0' # package.json の vite-plus と揃える
+      VP_NODE_MANAGER: 'yes'
+  - name: Install Playwright system dependencies (needs node_modules)
+    # playwright CLI を解決するため先に依存を入れる。ブラウザー本体は lockfile の Playwright に追従させるため maintenance で入れる。
+    run: |
+      export VP_HOME="$HOME/.vite-plus" PATH="$HOME/.vite-plus/bin:$PATH"
+      vp install --frozen-lockfile
+      vp exec playwright install-deps chromium
+
+maintenance:
+  # 差分ビルドでは initialize も前回の $ENVRC も引き継がれないため、PATH はここで毎回設定する。
+  - name: Install dependencies and generated files
+    run: |
+      export VP_HOME="$HOME/.vite-plus" PATH="$HOME/.vite-plus/bin:$PATH"
+      # shellcheck disable=SC2016 # $ENVRC 読み込み時に展開させる
+      printf '%s\n' 'export VP_HOME="$HOME/.vite-plus"' 'export PATH="$HOME/.vite-plus/bin:$PATH"' >> "$ENVRC"
+      vp install --frozen-lockfile
+      vp exec void prepare
+      vp exec void db migrate
+      vp exec playwright install chromium
+
+knowledge:
+  - name: lint
+    contents: |
+      vp check            # fmt + 型情報つき lint + 型チェック
+      vp lint
+      vp fmt --check      # 整形の修正は vp fmt
+      vp exec tsc --noEmit
+  - name: test
+    contents: |
+      vp test --config vitest.config.ts   # src 配下の単体テスト（CI と同じ）
+      vp run test:r2                      # Miniflare のローカル R2
+      vp run test:d1                      # Miniflare のローカル D1
+      CI=true vp run test:e2e --workers 1 # Playwright E2E（e2e/ 配下）
+      非 E2E テストは対応コードの隣に <module>.test.ts で置く。
+      Mutation testing は任意の診断: vp run test:mutator --include <実装ファイル>（詳細は AGENTS.md）。
+  - name: build
+    contents: |
+      vp build
+      CI=true vp run test:pwa --workers 1  # 本番ビルドの PWA smoke test
+  - name: dev
+    contents: |
+      vp dev  # http://localhost:5173
+      Cloudflare Access / R2 / D1 がない環境では http://localhost:5173/?mock=1 で MSW モックを使う（?mock=0 で解除）。
+  - name: rules
+    contents: |
+      作業前に AGENTS.md（テスト・mutation の方針）と DESIGN.md（CSS・UI の規約）を読む。
+      本番 R2（e-reader-books）や library.json を変更する前に docs/r2-manual.md を最後まで読む。
+      main への push で本番へ自動デプロイされるため、手動デプロイはしない。
+      .env、書籍データ（*.epub / *.zip）、library.json、トークン、実際の許可メールアドレスはコミットしない。
