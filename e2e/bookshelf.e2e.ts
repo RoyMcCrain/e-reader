@@ -1326,6 +1326,45 @@ test('resume banner keeps the shelf footer pinned to the viewport', async ({
 	}
 })
 
+test('phone shelf footer can be hidden and restored without clearing filters', async ({
+	page,
+}) => {
+	await mockLibrary(page, books)
+	await page.setViewportSize({ width: 320, height: 700 })
+	await page.goto('/bookshelf')
+	const footer = page.getByRole('contentinfo', {
+		name: '本棚の絞り込みと表示設定',
+	})
+	const scroller = page.getByRole('main')
+	const search = footer.getByRole('searchbox')
+	const hide = page.getByRole('button', { name: '表示設定を隠す' })
+	const show = page.getByRole('button', { name: '表示設定を開く' })
+	await expect(hide).toHaveAttribute('aria-expanded', 'true')
+	await search.fill('巻')
+	const expandedHeight = await scroller.evaluate(
+		(element) => element.clientHeight,
+	)
+
+	await hide.click()
+	await expect(footer).toBeHidden()
+	await expect(show).toHaveAttribute('aria-expanded', 'false')
+	await expect(show).toBeFocused()
+	await expect(show).toBeInViewport({ ratio: 1 })
+	expect(
+		await scroller.evaluate((element) => element.clientHeight),
+	).toBeGreaterThan(expandedHeight)
+
+	await show.click()
+	await expect(search).toHaveValue('巻')
+	await hide.click()
+	await page.reload()
+	await expect(show).toBeVisible()
+	await expect(footer).toBeHidden()
+	await page.setViewportSize({ width: 1280, height: 800 })
+	await expect(footer).toBeVisible()
+	await expect(show).toBeHidden()
+})
+
 test('long shelf returns to the top with a back-to-top button at phone width', async ({
 	page,
 }) => {

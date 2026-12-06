@@ -852,11 +852,33 @@ const scrollToSeriesShelf = (container: HTMLElement, seriesTarget: string) => {
 		section.getBoundingClientRect().top - container.getBoundingClientRect().top
 }
 
+const shelfFooterStorageKey = 'shiori.bookshelf.footer-collapsed.v1'
+
+const readShelfFooterCollapsed = () => {
+	try {
+		return globalThis.localStorage?.getItem(shelfFooterStorageKey) === '1'
+	} catch {
+		return false
+	}
+}
+
 const BookshelfContent = (props: BookshelfContentProps) => {
 	const { books, filtered, seriesTarget } = props
 	const ready = !props.loading && !props.listError
 	const scroller = useRef<HTMLElement>(null)
 	const [showBackToTop, setShowBackToTop] = useState(false)
+	const [footerCollapsed, setFooterCollapsed] = useState(
+		readShelfFooterCollapsed,
+	)
+	const toggleFooter = () => {
+		const next = !footerCollapsed
+		setFooterCollapsed(next)
+		try {
+			globalThis.localStorage?.setItem(shelfFooterStorageKey, next ? '1' : '0')
+		} catch {
+			// Storage can be disabled or full; the toggle still works in memory.
+		}
+	}
 	const backToTop = () => {
 		const element = scroller.current
 		if (!element) return
@@ -892,15 +914,30 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 				<BookshelfResults {...props} />
 			</main>
 			{ready && (
-				<footer className={styles.footer} aria-label="本棚の絞り込みと表示設定">
-					<FilterControls
-						query={props.query}
-						setQuery={props.setQuery}
-						genre={props.genre}
-						setGenre={props.setGenre}
-						sort={props.sort}
-						setSort={props.setSort}
-					/>
+				<div className={styles.footerArea} data-collapsed={footerCollapsed}>
+					<button
+						type="button"
+						className={styles.footerToggle}
+						aria-controls="bookshelf-footer"
+						aria-expanded={!footerCollapsed}
+						onClick={toggleFooter}
+					>
+						{footerCollapsed ? '表示設定を開く' : '表示設定を隠す'}
+					</button>
+					<footer
+						id="bookshelf-footer"
+						className={styles.footer}
+						aria-label="本棚の絞り込みと表示設定"
+					>
+						<FilterControls
+							query={props.query}
+							setQuery={props.setQuery}
+							genre={props.genre}
+							setGenre={props.setGenre}
+							sort={props.sort}
+							setSort={props.setSort}
+						/>
+					</footer>
 					{showBackToTop && (
 						<button
 							type="button"
@@ -911,7 +948,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 							<Icon name="up" />
 						</button>
 					)}
-				</footer>
+				</div>
 			)}
 		</div>
 	)
