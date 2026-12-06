@@ -59,12 +59,14 @@
 }
 .previewHead {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 8px;
 	margin: 28px 0 12px;
 }
 .previewHead h2 {
 	margin: 0;
+	white-space: nowrap;
 	color: var(--brand);
 	font-size: 18px;
 }
@@ -160,6 +162,24 @@
 	font-weight: 600;
 	white-space: nowrap;
 	cursor: pointer;
+}
+.rerollButton {
+	margin-left: auto;
+	min-height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--brand);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--brand);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.rerollButton:focus-visible {
+	outline: 2px solid var(--brand);
+	outline-offset: 2px;
 }
 .error {
 	color: var(--error);

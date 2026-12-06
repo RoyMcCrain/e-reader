@@ -64,6 +64,35 @@ test('top previews at most ten new books without a file input', async ({
 	)
 })
 
+test('top rerolls the random pickup on demand', async ({ page }) => {
+	// Fixed random values make the picks predictable: value % pool size is the splice index.
+	await page.addInitScript(() => {
+		const state = globalThis as typeof globalThis & { randomValue: number }
+		state.randomValue = 0
+		const original = crypto.getRandomValues.bind(crypto)
+		crypto.getRandomValues = (array) => {
+			if (!(array instanceof Uint32Array)) return original(array)
+			array.fill(state.randomValue)
+			return array
+		}
+	})
+	await mockBooks(page, books)
+	await page.goto('/')
+	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
+	await expect(random.getByRole('link', { name: /B1\.epub/ })).toBeVisible()
+	await expect(random.getByRole('link', { name: /B11\.epub/ })).toHaveCount(0)
+
+	await page.evaluate(() => {
+		;(globalThis as typeof globalThis & { randomValue: number }).randomValue =
+			11
+	})
+	await random.getByRole('button', { name: '再生成' }).click()
+
+	await expect(random.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
+	await expect(random.getByRole('link', { name: /B1\.epub/ })).toHaveCount(0)
+	await expect(random.getByRole('link')).toHaveCount(10)
+})
+
 test('settings are available from the bookshelf instead of the top page', async ({
 	page,
 }) => {
