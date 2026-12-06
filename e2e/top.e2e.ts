@@ -93,6 +93,25 @@ test('top rerolls the random pickup on demand', async ({ page }) => {
 	await expect(random.getByRole('link')).toHaveCount(10)
 })
 
+test('settings are available from the bookshelf instead of the top page', async ({
+	page,
+}) => {
+	await mockBooks(page, books)
+	await page.goto('/')
+	await expect(
+		page.getByRole('heading', { name: 'ランダムピックアップ' }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', { name: '設定', exact: true }),
+	).toHaveCount(0)
+	await expect(page.getByText('本は読書時に取得します。')).toHaveCount(0)
+	await expect(page.getByText(/操作：画面の左右端をタップ/)).toHaveCount(0)
+
+	await page.getByRole('link', { name: '本棚を開く' }).click()
+	await page.getByRole('link', { name: '設定', exact: true }).click()
+	await expect(page.getByRole('heading', { name: '表示' })).toBeVisible()
+})
+
 test('top shows recently read books in recency order capped at ten', async ({
 	page,
 }) => {
