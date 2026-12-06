@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
 import {
@@ -324,7 +324,6 @@ const RandomPickup = ({
 }
 
 function Home() {
-	const navigate = useNavigate()
 	const [books, setBooks] = useState<CloudBook[]>([])
 	const [randomBooks, setRandomBooks] = useState<CloudBook[]>([])
 	const [loading, setLoading] = useState(true)
@@ -458,25 +457,6 @@ function Home() {
 					/>
 				</>
 			)}
-			<footer className={styles.foot}>
-				<button
-					className={styles.settingsLink}
-					onClick={() =>
-						void navigate({
-							to: '/config',
-							search: { from: undefined, name: undefined, origin: undefined },
-						})
-					}
-				>
-					設定
-				</button>
-				<br />
-				本は読書時に取得します。
-				<br />
-				<span>
-					操作：画面の左右端をタップ · ← → · Space / PageUp / PageDown
-				</span>
-			</footer>
 		</main>
 	)
 }
