@@ -37,6 +37,18 @@ const paths: Record<string, ReactNode> = {
 	'folder-open': (
 		<path d="M3 19V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 8H3Z" />
 	),
+	'panel-bottom-open': (
+		<>
+			<rect x="3" y="3" width="18" height="18" rx="2" />
+			<path d="M3 15h18M9 11l3-3 3 3" />
+		</>
+	),
+	'panel-bottom-close': (
+		<>
+			<rect x="3" y="3" width="18" height="18" rx="2" />
+			<path d="M3 15h18M9 8l3 3 3-3" />
+		</>
+	),
 	pencil: (
 		<>
 			<path d="M4 20h4L19 9l-4-4L4 16v4Z" />

@@ -523,15 +523,15 @@
 		inset-block-end: calc(100% + 0.75rem);
 		inset-inline-start: max(1rem, env(safe-area-inset-left));
 		z-index: 1;
-		display: block;
-		min-height: var(--control-h);
-		padding: 0 0.85rem;
+		display: inline-grid;
+		place-items: center;
+		width: var(--control-h);
+		height: var(--control-h);
+		padding: 0;
 		border: 1px solid var(--accent);
-		border-radius: 999px;
+		border-radius: 50%;
 		background: var(--paper);
 		color: var(--accent);
-		font-size: 0.8rem;
-		font-weight: 600;
 		cursor: pointer;
 	}
 	.footerToggle:hover {

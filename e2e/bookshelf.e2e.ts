@@ -1340,6 +1340,7 @@ test('phone shelf footer can be hidden and restored without clearing filters', a
 	const hide = page.getByRole('button', { name: '表示設定を隠す' })
 	const show = page.getByRole('button', { name: '表示設定を開く' })
 	await expect(hide).toHaveAttribute('aria-expanded', 'true')
+	await expect(hide).toHaveAttribute('title', '表示設定を隠す')
 	await search.fill('巻')
 	const expandedHeight = await scroller.evaluate(
 		(element) => element.clientHeight,
@@ -1348,6 +1349,7 @@ test('phone shelf footer can be hidden and restored without clearing filters', a
 	await hide.click()
 	await expect(footer).toBeHidden()
 	await expect(show).toHaveAttribute('aria-expanded', 'false')
+	await expect(show).toHaveAttribute('title', '表示設定を開く')
 	await expect(show).toBeFocused()
 	await expect(show).toBeInViewport({ ratio: 1 })
 	expect(

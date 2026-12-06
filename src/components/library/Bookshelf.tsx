@@ -870,6 +870,9 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 	const [footerCollapsed, setFooterCollapsed] = useState(
 		readShelfFooterCollapsed,
 	)
+	const footerToggleLabel = footerCollapsed
+		? '表示設定を開く'
+		: '表示設定を隠す'
 	const toggleFooter = () => {
 		const next = !footerCollapsed
 		setFooterCollapsed(next)
@@ -918,11 +921,17 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 					<button
 						type="button"
 						className={styles.footerToggle}
+						aria-label={footerToggleLabel}
+						title={footerToggleLabel}
 						aria-controls="bookshelf-footer"
 						aria-expanded={!footerCollapsed}
 						onClick={toggleFooter}
 					>
-						{footerCollapsed ? '表示設定を開く' : '表示設定を隠す'}
+						<Icon
+							name={
+								footerCollapsed ? 'panel-bottom-open' : 'panel-bottom-close'
+							}
+						/>
 					</button>
 					<footer
 						id="bookshelf-footer"
