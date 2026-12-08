@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { coverPalette } from '#components/library/Bookshelf'
-import { booksFromResponse } from '#components/library/Library'
+import { readCatalog } from '#lib/library/catalog'
 import type { CloudBook } from '#lib/library/types'
 import { readLastSession, type LastSession } from '#lib/reader/last-session'
 import { hashBook } from '#lib/reader/positions'
@@ -34,20 +34,9 @@ const findCloudBook = async (
 	bookId: string,
 	signal: AbortSignal,
 ): Promise<CloudBook | undefined> => {
-	try {
-		const response = await fetch('/api/books', {
-			credentials: 'same-origin',
-			signal,
-		})
-		if (!response.ok) {
-			await response.body?.cancel()
-			return undefined
-		}
-		const books = booksFromResponse(await response.json())
-		return books.find((book) => book.id === bookId)
-	} catch {
-		return undefined
-	}
+	const result = await readCatalog(signal).catch(() => undefined)
+	if (!result?.ok) return undefined
+	return result.books.find((book) => book.id === bookId)
 }
 
 const downloadBook = async (book: CloudBook, format: LastSession['format']) => {

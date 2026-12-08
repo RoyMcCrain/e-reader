@@ -13,11 +13,11 @@ import {
 	type SetStateAction,
 } from 'react'
 
-import { booksFromResponse } from '#components/library/Library'
 import { Icon } from '#components/reader/Icon'
 import { ReaderProgress } from '#components/reader/ReaderProgress'
 import { useReaderChrome } from '#components/reader/useReaderChrome'
 import { downloadBookFile } from '#lib/library/book-file'
+import { readCatalog } from '#lib/library/catalog'
 import { findNextBook } from '#lib/library/next-book'
 import type { CloudBook } from '#lib/library/types'
 import { openImageArchive } from '#lib/reader/archive'
@@ -1339,15 +1339,13 @@ export const Reader = ({
 	useEffect(() => {
 		if (!atEnd) return
 		let cancelled = false
+		const controller = new AbortController()
 		const loadNext = async () => {
 			try {
-				const response = await fetch('/api/books', {
-					credentials: 'same-origin',
-				})
-				if (!response.ok) throw new Error('library unavailable')
-				const books = booksFromResponse(await response.json())
+				const result = await readCatalog(controller.signal)
+				if (!result.ok) throw new Error('library unavailable')
 				if (cancelled) return
-				setNextBook(findNextBook(books, file.name))
+				setNextBook(findNextBook(result.books, file.name))
 				setNextChecked(true)
 			} catch {
 				if (cancelled) return
@@ -1358,6 +1356,7 @@ export const Reader = ({
 		void loadNext()
 		return () => {
 			cancelled = true
+			controller.abort()
 			nextRequest.current?.abort()
 			nextRequest.current = null
 			setNextBook(undefined)

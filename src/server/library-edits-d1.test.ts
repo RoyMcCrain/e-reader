@@ -189,6 +189,7 @@ void test('edits are stored in D1 only and overlay the GET list without touching
 	})
 	assert.equal(result.status, 200)
 	assert.equal(result.headers.get('Cache-Control'), 'private, no-store')
+	assert.match(result.headers.get('X-Library-Session') ?? '', /^[0-9a-f]{64}$/)
 	const body = (await result.json()) as { books: Record<string, unknown>[] }
 	const edited = byId(body.books, ids.a)
 	assert.equal(edited?.name, 'Renamed.epub')
@@ -290,7 +291,7 @@ void test('reports 503 when D1 is unavailable for writes', async () => {
 	assert.equal(result.status, 503)
 })
 
-void test('advertises GET and PATCH on the books list', async () => {
+void test('advertises GET, HEAD and PATCH on the books list', async () => {
 	const post = await handleLibrary(
 		new Request(`${origin}/api/books`, {
 			method: 'POST',
@@ -299,7 +300,7 @@ void test('advertises GET and PATCH on the books list', async () => {
 		envFor(),
 	)
 	assert.equal(post.status, 405)
-	assert.equal(post.headers.get('Allow'), 'GET, PATCH')
+	assert.equal(post.headers.get('Allow'), 'GET, HEAD, PATCH')
 })
 
 void test('renames a series for all its volumes and moves saved series without losing the newer timestamp', async () => {

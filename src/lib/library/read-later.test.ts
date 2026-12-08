@@ -7,6 +7,8 @@ import {
 	fetchMergedSaves,
 	listReadLater,
 	listReadLaterState,
+	loadReadLaterSources,
+	mergeReadLater,
 	mergeSavedBooks,
 	mergeSavedSeries,
 	removeReadLater,
@@ -320,5 +322,46 @@ describe('fetchMergedReadLater', () => {
 		expect(merged.books).toHaveLength(1)
 		expect(merged.books[0]).toMatchObject({ bookId: id(1), local: true })
 		expect(merged.series).toEqual([])
+	})
+})
+
+describe('loadReadLaterSources and mergeReadLater', () => {
+	test('loads device and server sources once, then merges with any later book list', async () => {
+		await saveOfflineBook(book(1), new Blob(['x']))
+		const requests: string[] = []
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			requests.push(input instanceof Request ? input.url : input.toString())
+			return jsonResponse(200, {
+				saves: [{ bookId: id(2), savedAt: 3 }],
+				seriesSaves: [{ series: 'Saga', savedAt: 4 }],
+			})
+		}) as typeof fetch
+
+		const sources = await loadReadLaterSources()
+		expect(sources.local[0]).not.toHaveProperty('blob')
+		// Ids without any metadata are dropped; book 2 appears once the catalog arrives.
+		const withoutCatalog = mergeReadLater([], sources)
+		const withCatalog = mergeReadLater(
+			[seriesBook(1, 'Saga'), book(2)],
+			sources,
+		)
+
+		expect(requests).toEqual(['/api/read-later'])
+		expect(withoutCatalog.books.map((save) => save.bookId)).toEqual([id(1)])
+		// Device save (now, in ms) is newer than the server's seconds-based save.
+		expect(withCatalog.books.map((save) => save.bookId)).toEqual([id(1), id(2)])
+		expect(withCatalog.series).toEqual([
+			{ series: 'Saga', savedAt: 4_000, books: [seriesBook(1, 'Saga')] },
+		])
+	})
+
+	test('keeps device-only saves and no series when the server fails', async () => {
+		await saveOfflineBook(book(1), new Blob(['x']))
+		globalThis.fetch = (async () => jsonResponse(503, {})) as typeof fetch
+
+		const sources = await loadReadLaterSources()
+
+		expect(sources.remote).toBeUndefined()
+		expect(mergeReadLater([book(1)], sources).series).toEqual([])
 	})
 })

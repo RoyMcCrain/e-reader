@@ -181,9 +181,21 @@ const putReadLaterSeries = (name: string | undefined) => {
 	return HttpResponse.json({ saved: { series: name, savedAt } })
 }
 
+const catalogHeaders = {
+	'X-Library-Session': 'mock-session',
+	'Cache-Control': 'private, no-store',
+}
+
 export const handlers = [
+	http.head(
+		'*/api/books',
+		() => new HttpResponse(null, { headers: catalogHeaders }),
+	),
 	http.get('*/api/books', async () =>
-		HttpResponse.json({ books: (await loadMockLibrary()).books }),
+		HttpResponse.json(
+			{ books: (await loadMockLibrary()).books },
+			{ headers: catalogHeaders },
+		),
 	),
 	http.get('*/api/books/:id/cover', () =>
 		HttpResponse.text('Not found', { status: 404 }),

@@ -9,7 +9,7 @@ import {
 	validBookMetadata,
 } from '#lib/library/metadata.ts'
 import type { LibraryResponse, CloudBook } from '#lib/library/types'
-import { checkAccess, type AccessEnv } from '#server/access.ts'
+import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import { extractCover, type CoverImage } from '#server/cover.ts'
 import { handleBookEdit } from '#server/library-edits-route.ts'
 import { overlayEdits, readEditSnapshot } from '#server/library-edits.ts'
@@ -43,6 +43,18 @@ const storedCoverKinds = [
 	{ ext: 'jpg', contentType: 'image/jpeg' },
 	{ ext: 'png', contentType: 'image/png' },
 ] as const
+
+// Opaque per-session fingerprint: a SHA-256 of the verified assertion, never the token or identity.
+const sessionHeader = 'X-Library-Session'
+const sessionStamp = async (token: string) => {
+	const digest = await crypto.subtle.digest(
+		'SHA-256',
+		new TextEncoder().encode(token),
+	)
+	return [...new Uint8Array(digest)]
+		.map((byte) => byte.toString(16).padStart(2, '0'))
+		.join('')
+}
 
 const response = (
 	body: BodyInit | null,
@@ -321,21 +333,40 @@ const serveBookList = async (env: LibraryEnv) => {
 const serveEdit = (request: Request, env: LibraryEnv) =>
 	handleBookEdit(request, env.DB, () => readManifest(env.BOOKS))
 
+const withSession = (result: Response, stamp: string) => {
+	if (result.ok) result.headers.set(sessionHeader, stamp)
+	return result
+}
+
+// Only catalog operations need a stamp; cover and book downloads skip the digest.
+const serveListRoute = async (request: Request, env: LibraryEnv) => {
+	const stamp = await sessionStamp(
+		request.headers.get('Cf-Access-Jwt-Assertion')!,
+	)
+	if (request.method === 'HEAD') return withSession(response(null, 200), stamp)
+	if (request.method === 'PATCH')
+		return withSession(await serveEdit(request, env), stamp)
+	return withSession(await serveBookList(env), stamp)
+}
+
 const serveLibrary = async (
 	request: Request,
 	env: LibraryEnv,
 	pathname: string,
 ) => {
 	try {
-		if (request.method === 'PATCH' && pathname === '/api/books')
-			return await serveEdit(request, env)
+		if (pathname === '/api/books') {
+			if (
+				request.method === 'GET' ||
+				request.method === 'HEAD' ||
+				request.method === 'PATCH'
+			)
+				return await serveListRoute(request, env)
+			return response('Method not allowed', 405, { Allow: 'GET, HEAD, PATCH' })
+		}
 		if (request.method !== 'GET')
-			return response('Method not allowed', 405, {
-				Allow: pathname === '/api/books' ? 'GET, PATCH' : 'GET',
-			})
-		return pathname === '/api/books'
-			? await serveBookList(env)
-			: await serveBookAsset(env, pathname)
+			return response('Method not allowed', 405, { Allow: 'GET' })
+		return await serveBookAsset(env, pathname)
 	} catch {
 		return response('Service unavailable', 503)
 	}
@@ -345,11 +376,11 @@ export const handleLibrary = async (request: Request, env: LibraryEnv) => {
 	const { pathname } = new URL(request.url)
 	if (pathname !== '/api/books' && !pathname.startsWith('/api/books/'))
 		return response('Not found', 404)
-	const authStatus = await checkAccess(request, env)
-	if (authStatus !== 200)
+	const auth = await verifiedSubject(request, env)
+	if (auth.status !== 200)
 		return response(
-			authStatus === 503 ? 'Service unavailable' : 'Unauthorized',
-			authStatus,
+			auth.status === 503 ? 'Service unavailable' : 'Unauthorized',
+			auth.status,
 		)
 	return serveLibrary(request, env, pathname)
 }

@@ -22,6 +22,7 @@
 		"typecheck": "vp exec tsc --noEmit"
 	},
 	"dependencies": {
+		"@tanstack/query-core": "^5.108.7",
 		"@tanstack/react-form": "1.33.6",
 		"@tanstack/react-router": "^1.169.5",
 		"@tanstack/react-start": "^1.169.5",
