@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 
 import {
@@ -20,24 +20,28 @@ import {
 	seriesAuthors,
 	sortBooks,
 } from '#lib/library/bookshelf'
+import { readCatalog } from '#lib/library/catalog'
+import { subscribeCatalogDenied } from '#lib/library/catalog-access'
 import { fileBaseName } from '#lib/library/file-name'
-import {
-	parseReadLaterSeriesName,
-	validBookMetadata,
-} from '#lib/library/metadata'
+import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import {
 	loadOfflineFile,
 	removeOfflineBook,
 	saveOfflineBook,
 } from '#lib/library/offline-books'
 import {
-	fetchMergedReadLater,
+	loadReadLaterSources,
+	mergeReadLater,
 	removeReadLater,
 	removeReadLaterSeries,
 	saveReadLater,
 	saveReadLaterSeries,
 } from '#lib/library/read-later'
-import type { SavedBook, SavedSeries } from '#lib/library/read-later'
+import type {
+	ReadLaterSources,
+	SavedBook,
+	SavedSeries,
+} from '#lib/library/read-later'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -55,56 +59,8 @@ const formatSize = (size: number) =>
 	size < 1024 * 1024
 		? `${Math.max(1, Math.round(size / 1024))} KB`
 		: `${(size / (1024 * 1024)).toFixed(1)} MB`
-const validId = (id: unknown) =>
-	typeof id === 'string' && /^[a-f\d]{64}$/i.test(id)
-const validFormat = (format: unknown) => format === 'epub' || format === 'zip'
-const validSize = (size: unknown) =>
-	typeof size === 'number' && Number.isFinite(size) && size >= 0
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-const validBook = (value: unknown): value is CloudBook => {
-	if (!isRecord(value)) return false
-	const book = value
-	return (
-		validId(book.id) &&
-		typeof book.name === 'string' &&
-		validFormat(book.format) &&
-		validSize(book.size) &&
-		validBookMetadata(book)
-	)
-}
 
-export const booksFromResponse = (value: unknown): CloudBook[] => {
-	if (!isRecord(value) || !Array.isArray(value.books))
-		throw new Error('Invalid book list response')
-	return value.books.filter(validBook)
-}
-
-const getBooksError = (
-	response: Response,
-): 'auth' | 'offline' | 'unavailable' | '' => {
-	if (response.status === 401 || response.status === 403) return 'auth'
-	if (response.status === 503) return 'unavailable'
-	return response.ok ? '' : 'offline'
-}
-
-const applyBooksResponse = async (
-	response: Response,
-	setBooks: (books: CloudBook[]) => void,
-	setListError: (error: 'auth' | 'offline' | 'unavailable' | '') => void,
-	controller: AbortController,
-) => {
-	if (controller.signal.aborted) return
-	const error = getBooksError(response)
-	if (error) {
-		await response.body?.cancel()
-		if (!controller.signal.aborted) setListError(error)
-		return
-	}
-	const result: unknown = await response.json()
-	if (!controller.signal.aborted) setBooks(booksFromResponse(result))
-}
-
+// Reads the shared catalog; retries and stale display are handled in the catalog module.
 const loadBooks = async (
 	setBooks: (books: CloudBook[]) => void,
 	setListError: (error: 'auth' | 'offline' | 'unavailable' | '') => void,
@@ -113,17 +69,17 @@ const loadBooks = async (
 ) => {
 	setLoading(true)
 	setListError('')
-	try {
-		const response = await fetch('/api/books', {
-			credentials: 'same-origin',
-			signal: controller.signal,
-		})
-		await applyBooksResponse(response, setBooks, setListError, controller)
-	} catch {
-		if (!controller.signal.aborted) setListError('offline')
-	} finally {
-		if (!controller.signal.aborted) setLoading(false)
+	const result = await readCatalog(controller.signal).catch(
+		() => ({ ok: false, error: 'offline' }) as const,
+	)
+	if (controller.signal.aborted) return
+	if (result.ok) setBooks(result.books)
+	else {
+		// A failed read must not keep showing the previous list.
+		setBooks([])
+		setListError(result.error)
 	}
+	setLoading(false)
 }
 
 const downloadBook = async (
@@ -271,12 +227,13 @@ const openCloudBook = async (
 }
 
 // Saves are the union of the server list and IndexedDB; this hook keeps the shelf in step.
+// Sources reload on mount and after mutations; the latest book list is merged in
+// render, so a catalog arrival never re-reads storage or the server.
 export const useOfflineSaves = (
 	books: CloudBook[],
 	setDownloadError: (message: string) => void,
 ) => {
-	const [savedBooks, setSavedBooks] = useState<SavedBook[]>([])
-	const [savedSeries, setSavedSeries] = useState<SavedSeries[]>([])
+	const [sources, setSources] = useState<ReadLaterSources>()
 	const [seriesBusy, setSeriesBusy] = useState<Set<string>>(new Set())
 	const [saveBusyId, setSaveBusyId] = useState('')
 	const inFlight = useRef(new Set<string>())
@@ -285,20 +242,28 @@ export const useOfflineSaves = (
 	const reloadSaves = useCallback(() => {
 		reloadId.current += 1
 		const current = reloadId.current
-		const reload: Promise<void> = fetchMergedReadLater(books)
-			.then((saves) => {
+		const reload: Promise<void> = loadReadLaterSources()
+			.then((loaded) => {
 				// A newer reload owns state; wait so series locks follow the latest state.
 				if (reloadId.current !== current) return latestReload.current
-				setSavedBooks(saves.books)
-				setSavedSeries(saves.series)
+				setSources(loaded)
 			})
 			.catch(() => {})
 		latestReload.current = reload
 		return reload
-	}, [books])
+	}, [])
 	useEffect(() => {
 		void reloadSaves()
 	}, [reloadSaves])
+	const merged = useMemo(
+		() =>
+			sources
+				? mergeReadLater(books, sources)
+				: { books: [] as SavedBook[], series: [] as SavedSeries[] },
+		[books, sources],
+	)
+	const savedBooks = merged.books
+	const savedSeries = merged.series
 	const settle = async (bookId: string, action: () => Promise<void>) => {
 		if (inFlight.current.has(bookId)) return
 		inFlight.current.add(bookId)
@@ -400,6 +365,7 @@ export const useOfflineSaves = (
 		removeSave,
 		toggleSeries,
 		removeSeries,
+		reloadSaves,
 	}
 }
 
@@ -685,14 +651,25 @@ export const Library = ({
 		removeSave,
 		toggleSeries,
 		removeSeries,
+		reloadSaves,
 	} = useOfflineSaves(books, setDownloadError)
 	const savedIds = new Set(savedBooks.map((save) => save.bookId))
 
 	useEffect(() => {
 		const controller = new AbortController()
 		listController.current = controller
+		// A denial clears the list and any pending reader at once.
+		const unsubscribe = subscribeCatalogDenied(() => {
+			listController.current?.abort()
+			cancelPending.current?.()
+			cancelPending.current = null
+			setBooks([])
+			setListError('auth')
+			setLoading(false)
+		})
 		void loadBooks(setBooks, setListError, setLoading, controller)
 		return () => {
+			unsubscribe()
 			listController.current?.abort()
 			cancelPending.current?.()
 			cancelPending.current = null
@@ -779,7 +756,11 @@ export const Library = ({
 				savedIds={savedIds}
 				saveBusyId={saveBusyId}
 				toggleBookSave={toggleSave}
-				onRenamed={setBooks}
+				onRenamed={(renamed) => {
+					setBooks(renamed)
+					// The rename also moves the saved series on the server.
+					void reloadSaves()
+				}}
 			/>
 		)
 	return (

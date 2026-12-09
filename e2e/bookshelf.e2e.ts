@@ -1917,6 +1917,26 @@ test('bulk edit changes only the ticked genre and keeps each other field', async
 	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
 })
 
+test('losing catalog access during an edit removes the displayed cloud volume', async ({
+	page,
+}) => {
+	await mockLibrary(page, books)
+	await page.goto('/bookshelf/series?name=星の旅')
+	const volume = page.getByRole('button', {
+		name: '巻2.epub、EPUB',
+		exact: true,
+	})
+	await expect(volume).toBeVisible()
+	await page.route('**/api/books', (route) =>
+		route.fulfill({ status: 403, body: '' }),
+	)
+	await page.getByRole('button', { name: 'シリーズ名を変更' }).click()
+	await page.getByRole('textbox', { name: '新しいシリーズ名' }).fill('別名')
+	await page.getByRole('button', { name: 'シリーズ名を保存' }).click()
+	await expect(page.getByText(/本を読むにはログインが必要/)).toBeAttached()
+	await expect(volume).toHaveCount(0)
+})
+
 test('renaming a series moves the page to the new name and keeps the return origin', async ({
 	page,
 }) => {
@@ -1930,7 +1950,11 @@ test('renaming a series moves the page to the new name and keeps the return orig
 		},
 	]
 	let committed = shelf
-	await mockLibrary(page, shelf)
+	const saves = {
+		saves: [],
+		seriesSaves: [{ series: '旧シリーズ', savedAt: 100 }],
+	}
+	await mockLibrary(page, shelf, undefined, [], saves)
 	await page.route('**/api/books', async (route) => {
 		if (route.request().method() === 'GET')
 			return route.fulfill({
@@ -1939,6 +1963,7 @@ test('renaming a series moves the page to the new name and keeps the return orig
 				body: JSON.stringify({ books: committed }),
 			})
 		committed = committed.map((book) => ({ ...book, series: '新シリーズ' }))
+		saves.seriesSaves = [{ series: '新シリーズ', savedAt: 100 }]
 		await route.fulfill({
 			status: 200,
 			contentType: 'application/json',
@@ -1955,6 +1980,11 @@ test('renaming a series moves the page to the new name and keeps the return orig
 	await page.getByRole('button', { name: 'シリーズ名を保存' }).click()
 	await expect(
 		page.getByRole('heading', { level: 1, name: '新シリーズ', exact: true }),
+	).toBeVisible()
+	await expect(
+		page.getByRole('button', {
+			name: '新シリーズシリーズの保存済みを取り消す',
+		}),
 	).toBeVisible()
 	const url = new URL(page.url())
 	expect(url.pathname).toBe('/bookshelf/series')

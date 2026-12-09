@@ -1,7 +1,6 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
 
-import { booksFromResponse } from '#components/library/Library'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
 	buildCurrentBookChange,
@@ -10,6 +9,7 @@ import {
 	genreChoices,
 } from '#lib/library/book-edit-form'
 import type { CurrentBookValues } from '#lib/library/book-edit-form'
+import { readCatalog } from '#lib/library/catalog'
 import type { CloudBook } from '#lib/library/types'
 import { hashBook } from '#lib/reader/positions'
 
@@ -26,16 +26,12 @@ const findCurrentBook = async (
 	signal: AbortSignal,
 ): Promise<Lookup> => {
 	try {
-		const [response, id] = await Promise.all([
-			fetch('/api/books', { credentials: 'same-origin', signal }),
+		const [result, id] = await Promise.all([
+			readCatalog(signal),
 			hashBook(file),
 		])
-		if (!response.ok) {
-			await response.body?.cancel()
-			return { state: 'failed' }
-		}
-		const books = booksFromResponse(await response.json())
-		const book = books.find((entry) => entry.id === id)
+		if (!result.ok) return { state: 'failed' }
+		const book = result.books.find((entry) => entry.id === id)
 		return book ? { state: 'found', book } : { state: 'missing' }
 	} catch {
 		return { state: 'failed' }

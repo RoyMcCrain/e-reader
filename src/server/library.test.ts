@@ -854,7 +854,61 @@ describe('handleLibrary', () => {
 			404, 401, 405,
 		])
 		expect(anonymousCover.status).toBe(401)
-		expect(method.headers.get('Allow')).toBe('GET, PATCH')
+		expect(method.headers.get('Allow')).toBe('GET, HEAD, PATCH')
 		expect(fixture.gets).toEqual([])
+	})
+
+	test('HEAD checks access and returns the session stamp without reading storage', async () => {
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({ books: [record] }),
+		})
+		const token = await tokenFor()
+		const head = await handleLibrary(
+			new Request('https://reader.example/api/books', {
+				method: 'HEAD',
+				headers: { 'Cf-Access-Jwt-Assertion': token },
+			}),
+			envFor(fixture.bucket),
+		)
+		expect(head.status).toBe(200)
+		failureHeaders(head)
+		const stamp = head.headers.get('X-Library-Session')
+		expect(stamp).toMatch(/^[0-9a-f]{64}$/)
+		expect(stamp).not.toContain(token)
+		expect(fixture.gets).toEqual([])
+	})
+
+	test('HEAD without a verified assertion is refused with no stamp', async () => {
+		const fixture = bucketFor()
+		const anonymous = await handleLibrary(
+			new Request('https://reader.example/api/books', { method: 'HEAD' }),
+			envFor(fixture.bucket),
+		)
+		expect(anonymous.status).toBe(401)
+		expect(anonymous.headers.get('X-Library-Session')).toBeNull()
+		failureHeaders(anonymous)
+		expect(fixture.gets).toEqual([])
+	})
+
+	test('GET stamps the list with the session of its assertion, so a new session gets a new stamp', async () => {
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({ books: [record] }),
+		})
+		const first = await handleLibrary(
+			await authorized('/api/books'),
+			envFor(fixture.bucket),
+		)
+		const head = await handleLibrary(
+			await authorized('/api/books', 'HEAD'),
+			envFor(fixture.bucket),
+		)
+		const second = await handleLibrary(
+			await requestFor('/api/books', await tokenFor({ sid: 'second' })),
+			envFor(fixture.bucket),
+		)
+		const stamp = first.headers.get('X-Library-Session')
+		expect(stamp).toMatch(/^[0-9a-f]{64}$/)
+		expect(head.headers.get('X-Library-Session')).toBe(stamp)
+		expect(second.headers.get('X-Library-Session')).not.toBe(stamp)
 	})
 })

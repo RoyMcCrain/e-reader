@@ -230,27 +230,47 @@ export const mergeSavedSeries = (
 		)
 }
 
-// A failed local read or server read degrades to the other source instead of failing.
-export const fetchMergedSaves = async (
-	books: CloudBook[],
-): Promise<SavedBook[]> => {
-	const [local, remote] = await Promise.all([
-		listOfflineSaves().catch((): LocalSave[] => []),
-		listReadLater(),
-	])
-	return mergeSavedBooks(books, local, remote)
+// Raw sources with no book list: device metadata (no Blob) and the server state.
+export interface ReadLaterSources {
+	local: LocalSave[]
+	remote: ReadLaterState | undefined
 }
+
+// A failed local read or server read degrades to the other source instead of failing.
+export const loadReadLaterSources = async (): Promise<ReadLaterSources> => {
+	const [local, remote] = await Promise.all([
+		listOfflineSaves()
+			.then((saves) =>
+				saves.map(({ bookId, name, format, size, savedAt }) => ({
+					bookId,
+					name,
+					format,
+					size,
+					savedAt,
+				})),
+			)
+			.catch((): LocalSave[] => []),
+		listReadLaterState(),
+	])
+	return { local, remote }
+}
+
+// Pure merge of the latest book list with raw sources; never reads storage or the network.
+export const mergeReadLater = (
+	books: CloudBook[],
+	sources: ReadLaterSources,
+): MergedReadLater => ({
+	books: mergeSavedBooks(books, sources.local, sources.remote?.books),
+	series: mergeSavedSeries(books, sources.remote?.series ?? []),
+})
 
 // Server failure yields local books and no series, matching fetchMergedSaves.
 export const fetchMergedReadLater = async (
 	books: CloudBook[],
-): Promise<MergedReadLater> => {
-	const [local, state] = await Promise.all([
-		listOfflineSaves().catch((): LocalSave[] => []),
-		listReadLaterState(),
-	])
-	return {
-		books: mergeSavedBooks(books, local, state?.books),
-		series: mergeSavedSeries(books, state?.series ?? []),
-	}
-}
+): Promise<MergedReadLater> =>
+	mergeReadLater(books, await loadReadLaterSources())
+
+// A failed local read or server read degrades to the other source instead of failing.
+export const fetchMergedSaves = async (
+	books: CloudBook[],
+): Promise<SavedBook[]> => (await fetchMergedReadLater(books)).books

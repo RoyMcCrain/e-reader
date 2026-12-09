@@ -7,7 +7,7 @@ import {
 	SeriesBook,
 	ShelfItem,
 } from '#components/library/Bookshelf'
-import { booksFromResponse, useOfflineSaves } from '#components/library/Library'
+import { useOfflineSaves } from '#components/library/Library'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
@@ -17,6 +17,8 @@ import {
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
+import { readCatalog } from '#lib/library/catalog'
+import { subscribeCatalogDenied } from '#lib/library/catalog-access'
 import { loadOfflineFile } from '#lib/library/offline-books'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
@@ -24,12 +26,6 @@ import type { CloudBook } from '#lib/library/types'
 import styles from '#routes/index.module.css'
 
 type LoadError = 'auth' | 'offline' | 'unavailable' | ''
-
-const loadErrorOf = (response: Response): LoadError => {
-	if (response.status === 401 || response.status === 403) return 'auth'
-	if (response.status === 503) return 'unavailable'
-	return response.ok ? '' : 'offline'
-}
 
 const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => {
 	const track = useRef<HTMLUListElement>(null)
@@ -339,38 +335,36 @@ function Home() {
 	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
 	useEffect(() => {
 		const controller = new AbortController()
+		// A denial clears the list at once and stops any read still in flight.
+		const unsubscribe = subscribeCatalogDenied(() => {
+			controller.abort()
+			setBooks([])
+			setRandomBooks([])
+			setListError('auth')
+			setLoading(false)
+		})
 		void (async () => {
 			setLoading(true)
 			setListError('')
-			try {
-				const response = await fetch('/api/books', {
-					credentials: 'same-origin',
-					signal: controller.signal,
-				})
-				const error = loadErrorOf(response)
-				if (error) {
-					await response.body?.cancel()
-					if (!controller.signal.aborted) {
-						setListError(error)
-						setLoading(false)
-					}
-					return
-				}
-				const result: unknown = await response.json()
-				if (!controller.signal.aborted) {
-					const loaded = booksFromResponse(result)
-					setBooks(loaded)
-					setRandomBooks(pickRandomBooks(loaded, randomPickupLimit))
-					setLoading(false)
-				}
-			} catch {
-				if (!controller.signal.aborted) {
-					setListError('offline')
-					setLoading(false)
-				}
+			const result = await readCatalog(controller.signal).catch(
+				() => ({ ok: false, error: 'offline' }) as const,
+			)
+			if (controller.signal.aborted) return
+			if (result.ok) {
+				setBooks(result.books)
+				setRandomBooks(pickRandomBooks(result.books, randomPickupLimit))
+			} else {
+				// A failed read must not keep showing the previous list.
+				setBooks([])
+				setRandomBooks([])
+				setListError(result.error)
 			}
+			setLoading(false)
 		})()
-		return () => controller.abort()
+		return () => {
+			unsubscribe()
+			controller.abort()
+		}
 	}, [retryKey])
 	const newBooks = sortBooks(
 		books.filter((book) => book.uploadedAt),
