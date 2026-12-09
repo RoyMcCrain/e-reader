@@ -1,11 +1,13 @@
-import { useHydrated } from '@tanstack/react-router'
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { coverPalette } from '#components/library/Bookshelf'
+import { resumePanelId } from '#components/library/ResumeToggle'
+import { useReaderApp } from '#components/providers/ReaderProvider'
+import { Icon } from '#components/reader/Icon'
 import { readCatalog } from '#lib/library/catalog'
 import type { CloudBook } from '#lib/library/types'
-import { readLastSession, type LastSession } from '#lib/reader/last-session'
+import type { LastSession } from '#lib/reader/last-session'
 import { hashBook } from '#lib/reader/positions'
 
 import styles from '#components/library/LastSessionResume.module.css'
@@ -19,16 +21,6 @@ interface ResumeBannerProps {
 	hasCover: boolean
 	action: ReactNode
 	error: string
-}
-
-const resumeCollapsedStorageKey = 'shiori.reader.resume-collapsed.v1'
-
-const readResumeCollapsed = () => {
-	try {
-		return globalThis.localStorage?.getItem(resumeCollapsedStorageKey) === '1'
-	} catch {
-		return false
-	}
 }
 
 const mimeFor = (format: LastSession['format']) =>
@@ -122,7 +114,6 @@ const ResumeBanner = ({
 		<div className={styles.row}>
 			<Thumbnail bookId={session.bookId} hasCover={hasCover} />
 			<div className={styles.body}>
-				<p className={styles.label}>前回の続き</p>
 				<p className={styles.title} title={session.name}>
 					{stripExtension(session.name)}
 				</p>
@@ -170,11 +161,13 @@ const CloudResume = ({
 			error={error}
 			action={
 				<button
+					type="button"
 					className={styles.action}
+					aria-label="続きを読む"
 					disabled={busy}
 					onClick={() => void open()}
 				>
-					続きを読む
+					<Icon name="play" />
 				</button>
 			}
 		/>
@@ -219,9 +212,10 @@ const LocalResume = ({
 					<button
 						type="button"
 						className={styles.action}
+						aria-label="ファイルを選んで再開"
 						onClick={() => input.current?.click()}
 					>
-						ファイルを選んで再開
+						<Icon name="folder-open" />
 					</button>
 					<input
 						ref={input}
@@ -240,29 +234,9 @@ const LocalResume = ({
 	)
 }
 
-// Read once on the client after hydration so server HTML matches the first client render.
 export const LastSessionResume = ({ onOpen }: LastSessionResumeProps) => {
-	const hydrated = useHydrated()
-	const [session] = useState<LastSession | undefined>(() =>
-		typeof window === 'undefined' ? undefined : readLastSession(),
-	)
+	const { lastSession: session, resumeCollapsed: collapsed } = useReaderApp()
 	const [cloud, setCloud] = useState<CloudBook>()
-	const panelId = useId()
-	const [collapsed, setCollapsed] = useState(
-		() => typeof window !== 'undefined' && readResumeCollapsed(),
-	)
-	const toggle = () => {
-		const next = !collapsed
-		setCollapsed(next)
-		try {
-			globalThis.localStorage?.setItem(
-				resumeCollapsedStorageKey,
-				next ? '1' : '0',
-			)
-		} catch {
-			// Storage can be disabled or full; the toggle still works in memory.
-		}
-	}
 	// The local banner shows at once; this cloud lookup upgrades it when the book is catalogued.
 	const lookupCloud = useCallback(
 		(section: HTMLElement | null) => {
@@ -275,30 +249,20 @@ export const LastSessionResume = ({ onOpen }: LastSessionResumeProps) => {
 		},
 		[session],
 	)
-	if (!hydrated || !session) return null
+	if (!session) return null
 	return (
 		<section
 			ref={lookupCloud}
+			id={resumePanelId}
 			className={styles.resume}
+			hidden={collapsed}
 			aria-label="前回の続き"
 		>
-			<div id={panelId} className={styles.details} hidden={collapsed}>
-				{cloud ? (
-					<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
-				) : (
-					<LocalResume session={session} onOpen={onOpen} />
-				)}
-			</div>
-			<button
-				type="button"
-				className={styles.toggle}
-				aria-label={collapsed ? '前回の続きを表示' : '前回の続きを隠す'}
-				aria-expanded={!collapsed}
-				aria-controls={panelId}
-				onClick={toggle}
-			>
-				{collapsed ? '前回の続きを表示' : '隠す'}
-			</button>
+			{cloud?.id === session.bookId ? (
+				<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
+			) : (
+				<LocalResume session={session} onOpen={onOpen} />
+			)}
 		</section>
 	)
 }

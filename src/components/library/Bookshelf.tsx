@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import { useCarouselTrack } from '#components/library/carousel-scroll'
 import { LibraryEditor } from '#components/library/LibraryEditor'
+import { ResumeToggle } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import {
@@ -798,6 +799,7 @@ const BookshelfHeader = ({
 			</Link>
 			<LocalFileButton iconOnly />
 			{onBooksSaved && <LibraryEditor books={books} onSaved={onBooksSaved} />}
+			<ResumeToggle />
 			<Link
 				to="/config"
 				search={{ from: '/bookshelf', name: undefined, origin: undefined }}
@@ -872,6 +874,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 	)
 	return (
 		<div className={styles.layout}>
+			<BookshelfHeader books={books} onBooksSaved={props.onBooksSaved} />
 			<main
 				ref={attachScroller}
 				className={styles.page}
@@ -880,7 +883,6 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 					setShowBackToTop(event.currentTarget.scrollTop > 320)
 				}
 			>
-				<BookshelfHeader books={books} onBooksSaved={props.onBooksSaved} />
 				<div className={styles.intro}>
 					<p className={styles.eyebrow}>あなたの本を、あなたの端末で。</p>
 					<h1>本棚</h1>

@@ -1320,7 +1320,10 @@ test('resume banner keeps the shelf footer pinned to the viewport', async ({
 		await expect(footer).toBeInViewport({ ratio: 1 })
 		expect(await page.evaluate(() => window.scrollY)).toBe(0)
 		const scroller = page.getByRole('main')
-		await expect(scroller).toBeVisible()
+		// The fixed header and footer must leave room for a full touch target.
+		expect(
+			await scroller.evaluate((el) => el.clientHeight),
+		).toBeGreaterThanOrEqual(44)
 		await scroller.evaluate((element) => {
 			element.scrollTop = element.scrollHeight
 		})

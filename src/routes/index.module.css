@@ -1,5 +1,5 @@
 .home {
-	min-height: 100dvh;
+	min-height: 100%;
 	display: flex;
 	flex-direction: column;
 	padding: max(32px, env(safe-area-inset-top))
@@ -17,6 +17,11 @@
 	align-items: center;
 	gap: 12px;
 	color: var(--brand-alt);
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 2;
+	padding-block: 8px;
+	background: var(--paper);
 }
 .brand > span {
 	display: grid;
@@ -31,6 +36,9 @@
 .brand small {
 	font-size: 10px;
 	letter-spacing: 0.16em;
+}
+.brand > button {
+	margin-inline-start: auto;
 }
 .bookshelfLink {
 	color: var(--brand);

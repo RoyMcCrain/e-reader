@@ -1,7 +1,15 @@
 import { useHydrated } from '@tanstack/react-router'
-import { createContext, useContext, useMemo, useRef, useState } from 'react'
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useMemo,
+	useRef,
+	useState,
+} from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 
+import { readLastSession, type LastSession } from '#lib/reader/last-session'
 import {
 	DEFAULT_SETTINGS,
 	normalizeSettings,
@@ -16,6 +24,9 @@ export interface PendingBook {
 }
 
 interface ReaderApp {
+	lastSession: LastSession | undefined
+	resumeCollapsed: boolean
+	toggleResume: () => void
 	file: File | undefined
 	setFile: (file: File | undefined) => void
 	pendingBook: PendingBook | undefined
@@ -30,11 +41,38 @@ interface ReaderProviderProps {
 }
 
 const ReaderContext = createContext<ReaderApp | undefined>(undefined)
+const resumeCollapsedStorageKey = 'shiori.reader.resume-collapsed.v1'
+
+const readResumeCollapsed = () => {
+	if (typeof window === 'undefined') return false
+	try {
+		return globalThis.localStorage?.getItem(resumeCollapsedStorageKey) === '1'
+	} catch {
+		return false
+	}
+}
 
 export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 	const [file, setFile] = useState<File | undefined>()
 	const [pendingBook, setPendingBook] = useState<PendingBook | undefined>()
 	const hydrated = useHydrated()
+	const [resumeCollapsed, setResumeCollapsed] = useState(readResumeCollapsed)
+	const lastSession = useMemo(
+		() => (hydrated && !file && !pendingBook ? readLastSession() : undefined),
+		[hydrated, file, pendingBook],
+	)
+	const toggleResume = useCallback(() => {
+		const next = !resumeCollapsed
+		setResumeCollapsed(next)
+		try {
+			globalThis.localStorage?.setItem(
+				resumeCollapsedStorageKey,
+				next ? '1' : '0',
+			)
+		} catch {
+			// Storage can be disabled or full; the toggle still works in memory.
+		}
+	}, [resumeCollapsed])
 	const [settings, setSettings] = useState<ReaderSettings>(() =>
 		typeof window === 'undefined' ? DEFAULT_SETTINGS : readSettings(),
 	)
@@ -50,6 +88,9 @@ export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 
 	const value = useMemo<ReaderApp>(
 		() => ({
+			lastSession,
+			resumeCollapsed: hydrated && resumeCollapsed,
+			toggleResume,
 			file,
 			setFile,
 			pendingBook,
@@ -61,7 +102,15 @@ export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 				),
 			resetSettings: () => commitSettings(DEFAULT_SETTINGS),
 		}),
-		[file, pendingBook, visibleSettings],
+		[
+			file,
+			pendingBook,
+			visibleSettings,
+			lastSession,
+			hydrated,
+			resumeCollapsed,
+			toggleResume,
+		],
 	)
 	return (
 		<ReaderContext.Provider value={value}>{children}</ReaderContext.Provider>

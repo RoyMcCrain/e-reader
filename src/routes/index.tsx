@@ -14,6 +14,7 @@ import {
 	useCatalogScreen,
 	useRecency,
 } from '#components/library/library-sources'
+import { ResumeToggle } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
@@ -301,10 +302,11 @@ function Home() {
 	).slice(0, 10)
 	return (
 		<main className={styles.home}>
-			<div className={styles.brand}>
+			<header className={styles.brand}>
 				<span>栞</span>
 				<small>SHIORI · BROWSER READER</small>
-			</div>
+				<ResumeToggle />
+			</header>
 			<section className={styles.intro}>
 				<h1>
 					ページをひらいて、

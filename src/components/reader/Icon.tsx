@@ -37,6 +37,19 @@ const paths: Record<string, ReactNode> = {
 	'folder-open': (
 		<path d="M3 19V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 8H3Z" />
 	),
+	'panel-top-open': (
+		<>
+			<rect x="3" y="3" width="18" height="18" rx="2" />
+			<path d="M3 9h18M9 13l3 3 3-3" />
+		</>
+	),
+	'panel-top-close': (
+		<>
+			<rect x="3" y="3" width="18" height="18" rx="2" />
+			<path d="M3 9h18M9 16l3-3 3 3" />
+		</>
+	),
+	play: <path d="m8 5 11 7-11 7V5Z" />,
 	'panel-bottom-open': (
 		<>
 			<rect x="3" y="3" width="18" height="18" rx="2" />
