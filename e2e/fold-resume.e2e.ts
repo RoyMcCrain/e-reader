@@ -198,12 +198,36 @@ test('a cloud book resumes with 続きを読む until its final page is read', a
 	await expect(page.getByRole('img', { name: '画像 2 / 3' })).toBeVisible()
 
 	await page.reload()
-	const resume = resumeSection(page).getByRole('button', { name: '続きを読む' })
+	await page.setViewportSize({ width: 390, height: 320 })
+	const section = resumeSection(page)
+	const resume = section.getByRole('button', { name: '続きを読む' })
 	await expect(resume).toBeVisible()
-	await expect(resumeSection(page).getByTitle('comic.zip')).toBeVisible()
+	await expect(section.getByTitle('comic.zip')).toBeVisible()
 	await expect(
-		resumeSection(page).getByRole('progressbar', { name: '前回の進捗' }),
+		section.getByRole('progressbar', { name: '前回の進捗' }),
 	).toHaveAttribute('aria-valuenow', '67')
+	const expanded = await section.boundingBox()
+	const hide = section.getByRole('button', { name: '前回の続きを隠す' })
+	await expect(hide).toHaveAttribute('aria-expanded', 'true')
+	await hide.focus()
+	await page.keyboard.press('Enter')
+	const show = section.getByRole('button', { name: '前回の続きを表示' })
+	await expect(show).toBeFocused()
+	await expect(show).toHaveAttribute('aria-expanded', 'false')
+	await expect(resume).toBeHidden()
+	await expect(section.getByTitle('comic.zip')).toBeHidden()
+	await expect(
+		section.getByRole('progressbar', { name: '前回の進捗' }),
+	).toBeHidden()
+	const collapsed = await section.boundingBox()
+	expect(collapsed?.height).toBeLessThan(expanded?.height ?? 0)
+
+	await page.reload()
+	await expect(show).toBeVisible()
+	await expect(resume).toBeHidden()
+	await show.click()
+	await expect(hide).toBeFocused()
+	await expect(resume).toBeVisible()
 	await resume.click()
 	await expect(page.getByRole('img', { name: '画像 2 / 3' })).toBeVisible()
 	await turnPage(page, true)

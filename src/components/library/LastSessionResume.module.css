@@ -1,15 +1,47 @@
-/* The shell is a flex column; without these the one-line title widens the page. */
+/* Let the book title shrink beside both actions on narrow screens. */
 .resume {
 	box-sizing: border-box;
+	display: flex;
 	width: min(100% - 16px, 960px);
 	min-width: 0;
 	margin: 8px auto;
 	padding: 6px 10px;
-	border: 1px solid #dcd6c8;
+	align-items: center;
+	gap: 8px;
+	border: 1px solid var(--line);
 	border-radius: 12px;
-	background: #fffdf8;
-	color: #282c25;
+	background: var(--paper);
+	color: var(--text-strong);
 	text-align: left;
+}
+/* Folded: only the pill remains, so no card chrome around it. */
+.resume:has(> [hidden]) {
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	justify-content: center;
+}
+.details {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.toggle {
+	flex: 0 0 auto;
+	min-height: 36px;
+	padding: 6px 12px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--paper);
+	color: var(--brand);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.toggle:focus-visible {
+	outline: 3px solid var(--focus-ring);
+	outline-offset: 1px;
 }
 .row {
 	display: flex;
@@ -25,6 +57,12 @@
 	overflow: hidden;
 	border-radius: 2px 5px 5px 2px;
 	box-shadow: 0 1px 2px rgb(37 42 37 / 0.2);
+}
+@media (max-width: 360px) {
+	/* Give the longer local-file action room when there is no cover to show. */
+	.thumb:empty {
+		display: none;
+	}
 }
 .thumbImage {
 	position: absolute;
@@ -46,13 +84,13 @@
 	margin: 0;
 }
 .label {
-	color: #676a63;
+	color: var(--text-sub);
 	font-size: 11px;
 	line-height: 14px;
 }
 .title {
 	overflow: hidden;
-	color: #282c25;
+	color: var(--text-strong);
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 17px;
@@ -70,27 +108,27 @@
 	height: 4px;
 	overflow: hidden;
 	border-radius: 999px;
-	background: #dcd6c8;
+	background: var(--line);
 }
 .fill {
 	position: absolute;
 	inset: 0 auto 0 0;
 	border-radius: inherit;
-	background: #52694e;
+	background: var(--brand);
 }
 .percent {
 	flex: 0 0 auto;
-	color: #676a63;
+	color: var(--text-sub);
 	font-size: 11px;
 	font-variant-numeric: tabular-nums;
 }
 .action {
 	flex: 0 0 auto;
 	padding: 7px 10px;
-	border: 1px solid #52694e;
+	border: 1px solid var(--brand);
 	border-radius: 8px;
-	background: #52694e;
-	color: #fff;
+	background: var(--brand);
+	color: var(--white);
 	font: inherit;
 	font-size: 12px;
 	font-weight: 600;
@@ -103,7 +141,7 @@
 }
 .error {
 	margin: 6px 0 2px;
-	color: #a6372c;
+	color: var(--error);
 	font-size: 12px;
 	overflow-wrap: anywhere;
 }

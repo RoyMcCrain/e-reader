@@ -1,6 +1,6 @@
 import { useHydrated } from '@tanstack/react-router'
-import { useCallback, useRef, useState } from 'react'
-import type { ReactNode, Ref } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { coverPalette } from '#components/library/Bookshelf'
 import { readCatalog } from '#lib/library/catalog'
@@ -19,7 +19,16 @@ interface ResumeBannerProps {
 	hasCover: boolean
 	action: ReactNode
 	error: string
-	sectionRef?: Ref<HTMLElement>
+}
+
+const resumeCollapsedStorageKey = 'shiori.reader.resume-collapsed.v1'
+
+const readResumeCollapsed = () => {
+	try {
+		return globalThis.localStorage?.getItem(resumeCollapsedStorageKey) === '1'
+	} catch {
+		return false
+	}
 }
 
 const mimeFor = (format: LastSession['format']) =>
@@ -108,9 +117,8 @@ const ResumeBanner = ({
 	hasCover,
 	action,
 	error,
-	sectionRef,
 }: ResumeBannerProps) => (
-	<section ref={sectionRef} className={styles.resume} aria-label="前回の続き">
+	<>
 		<div className={styles.row}>
 			<Thumbnail bookId={session.bookId} hasCover={hasCover} />
 			<div className={styles.body}>
@@ -129,7 +137,7 @@ const ResumeBanner = ({
 				{error}
 			</p>
 		)}
-	</section>
+	</>
 )
 
 const CloudResume = ({
@@ -176,11 +184,9 @@ const CloudResume = ({
 const LocalResume = ({
 	session,
 	onOpen,
-	sectionRef,
 }: {
 	session: LastSession
 	onOpen: (file: File) => void
-	sectionRef: Ref<HTMLElement>
 }) => {
 	const input = useRef<HTMLInputElement>(null)
 	const [error, setError] = useState('')
@@ -207,7 +213,6 @@ const LocalResume = ({
 		<ResumeBanner
 			session={session}
 			hasCover={false}
-			sectionRef={sectionRef}
 			error={error}
 			action={
 				<>
@@ -242,6 +247,22 @@ export const LastSessionResume = ({ onOpen }: LastSessionResumeProps) => {
 		typeof window === 'undefined' ? undefined : readLastSession(),
 	)
 	const [cloud, setCloud] = useState<CloudBook>()
+	const panelId = useId()
+	const [collapsed, setCollapsed] = useState(
+		() => typeof window !== 'undefined' && readResumeCollapsed(),
+	)
+	const toggle = () => {
+		const next = !collapsed
+		setCollapsed(next)
+		try {
+			globalThis.localStorage?.setItem(
+				resumeCollapsedStorageKey,
+				next ? '1' : '0',
+			)
+		} catch {
+			// Storage can be disabled or full; the toggle still works in memory.
+		}
+	}
 	// The local banner shows at once; this cloud lookup upgrades it when the book is catalogued.
 	const lookupCloud = useCallback(
 		(section: HTMLElement | null) => {
@@ -255,9 +276,29 @@ export const LastSessionResume = ({ onOpen }: LastSessionResumeProps) => {
 		[session],
 	)
 	if (!hydrated || !session) return null
-	return cloud ? (
-		<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
-	) : (
-		<LocalResume session={session} onOpen={onOpen} sectionRef={lookupCloud} />
+	return (
+		<section
+			ref={lookupCloud}
+			className={styles.resume}
+			aria-label="前回の続き"
+		>
+			<div id={panelId} className={styles.details} hidden={collapsed}>
+				{cloud ? (
+					<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
+				) : (
+					<LocalResume session={session} onOpen={onOpen} />
+				)}
+			</div>
+			<button
+				type="button"
+				className={styles.toggle}
+				aria-label={collapsed ? '前回の続きを表示' : '前回の続きを隠す'}
+				aria-expanded={!collapsed}
+				aria-controls={panelId}
+				onClick={toggle}
+			>
+				{collapsed ? '前回の続きを表示' : '隠す'}
+			</button>
+		</section>
 	)
 }
