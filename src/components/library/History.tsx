@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
 
 import {
 	BookshelfBook,
@@ -8,10 +7,9 @@ import {
 	LocalFileButton,
 } from '#components/library/Bookshelf'
 import type { BookshelfProps } from '#components/library/Bookshelf'
-import { useReaderApp } from '#components/providers/ReaderProvider'
+import { useRecency } from '#components/library/library-sources'
 import { formatReadAt, selectHistoryEntries } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
-import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
@@ -65,6 +63,63 @@ const BookEntry = ({
 	</li>
 )
 
+interface HistoryBodyProps {
+	recent: ReturnType<typeof useRecency>
+	entries: HistoryEntry[]
+	hasHistory: boolean
+	busyId: string
+	openBook: (book: CloudBook) => void
+}
+
+const HistoryBody = ({
+	recent,
+	entries,
+	hasHistory,
+	busyId,
+	openBook,
+}: HistoryBodyProps) => {
+	if (recent.loading || recent.values === undefined) {
+		return recent.failed ? (
+			<div>
+				<p>読書履歴を取得できませんでした。</p>
+				<button onClick={recent.reload}>再試行</button>
+			</div>
+		) : (
+			<p>読書履歴を確認しています…</p>
+		)
+	}
+	return (
+		<section className={styles.section} aria-labelledby="history-heading">
+			<div className={styles.sectionHead}>
+				<h2 id="history-heading">読書履歴</h2>
+				<span>{entries.length} 件</span>
+			</div>
+			{entries.length ? (
+				<ul className={styles.grid}>
+					{entries.map((entry) =>
+						entry.kind === 'series' ? (
+							<SeriesEntry key={`series:${entry.series}`} entry={entry} />
+						) : (
+							<BookEntry
+								key={entry.book.id}
+								entry={entry}
+								busyId={busyId}
+								openBook={openBook}
+							/>
+						),
+					)}
+				</ul>
+			) : (
+				<p>
+					{hasHistory
+						? '読んだ本は見つかりません。'
+						: 'まだ読んだ本がありません。'}
+				</p>
+			)}
+		</section>
+	)
+}
+
 export const History = ({
 	books,
 	loading,
@@ -74,29 +129,9 @@ export const History = ({
 	openBook,
 	downloadError,
 }: BookshelfProps) => {
-	const { file } = useReaderApp()
-	const [recency, setRecency] = useState<Record<string, number>>()
-	const [recencyError, setRecencyError] = useState(false)
-	const previousFile = useRef(file)
-	const requestId = useRef(0)
-	const mounted = useRef(false)
-	useEffect(() => {
-		const firstRender = !mounted.current
-		const returnedToHistory =
-			previousFile.current !== undefined && file === undefined
-		mounted.current = true
-		previousFile.current = file
-		if (!firstRender && !returnedToHistory) return
-		requestId.current += 1
-		const current = requestId.current
-		setRecency(undefined)
-		setRecencyError(false)
-		void fetchRecency().then((values) => {
-			if (current !== requestId.current) return
-			if (values === undefined) setRecencyError(true)
-			else setRecency(values)
-		})
-	}, [file])
+	// Reloads when the reader closes; a refetch shows the checking state, like the first load.
+	const recent = useRecency({ keepPrevious: false, reloadOnClose: true })
+	const recency = recent.loading ? undefined : recent.values
 	const entries = recency ? selectHistoryEntries(books, recency) : []
 	const hasHistory = recency !== undefined && Object.keys(recency).length > 0
 	const ready = !loading && !listError
@@ -134,65 +169,15 @@ export const History = ({
 					listError={listError}
 					retry={retry}
 				/>
-				{ready &&
-					(recency === undefined ? (
-						recencyError ? (
-							<div>
-								<p>読書履歴を取得できませんでした。</p>
-								<button
-									onClick={() => {
-										requestId.current += 1
-										const current = requestId.current
-										setRecencyError(false)
-										void fetchRecency().then((values) => {
-											if (current !== requestId.current) return
-											if (values === undefined) setRecencyError(true)
-											else setRecency(values)
-										})
-									}}
-								>
-									再試行
-								</button>
-							</div>
-						) : (
-							<p>読書履歴を確認しています…</p>
-						)
-					) : (
-						<section
-							className={styles.section}
-							aria-labelledby="history-heading"
-						>
-							<div className={styles.sectionHead}>
-								<h2 id="history-heading">読書履歴</h2>
-								<span>{entries.length} 件</span>
-							</div>
-							{entries.length ? (
-								<ul className={styles.grid}>
-									{entries.map((entry) =>
-										entry.kind === 'series' ? (
-											<SeriesEntry
-												key={`series:${entry.series}`}
-												entry={entry}
-											/>
-										) : (
-											<BookEntry
-												key={entry.book.id}
-												entry={entry}
-												busyId={busyId}
-												openBook={openBook}
-											/>
-										),
-									)}
-								</ul>
-							) : (
-								<p>
-									{hasHistory
-										? '読んだ本は見つかりません。'
-										: 'まだ読んだ本がありません。'}
-								</p>
-							)}
-						</section>
-					))}
+				{ready && (
+					<HistoryBody
+						recent={recent}
+						entries={entries}
+						hasHistory={hasHistory}
+						busyId={busyId}
+						openBook={openBook}
+					/>
+				)}
 				{ready && recency !== undefined && (
 					<>
 						{busyId && <output>本をダウンロードしています…</output>}

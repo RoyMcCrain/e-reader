@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { useCarouselTrack } from '#components/library/carousel-scroll'
 import { LibraryEditor } from '#components/library/LibraryEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
@@ -347,7 +348,6 @@ const RecentBooks = ({
 					listLabel="最近アップロードされた本の一覧"
 					prevLabel="最近アップロードされた本を前へ"
 					nextLabel="最近アップロードされた本を次へ"
-					itemCount={recent.length}
 				>
 					{recent.map((book) => (
 						<ShelfItem key={book.id} book={book} {...save}>
@@ -376,7 +376,6 @@ interface CarouselProps {
 	listLabel: string
 	prevLabel: string
 	nextLabel: string
-	itemCount: number
 	children: ReactNode
 }
 
@@ -384,37 +383,9 @@ const Carousel = ({
 	listLabel,
 	prevLabel,
 	nextLabel,
-	itemCount,
 	children,
 }: CarouselProps) => {
-	const track = useRef<HTMLUListElement>(null)
-	const [scrollState, setScrollState] = useState('none')
-	useEffect(() => {
-		const element = track.current
-		const carousel = element?.parentElement
-		if (!element || !carousel) return
-		const update = () => {
-			if (element.scrollWidth <= carousel.clientWidth)
-				return setScrollState('none')
-			if (element.scrollLeft <= 1) return setScrollState('start')
-			if (element.scrollLeft >= element.scrollWidth - element.clientWidth - 1)
-				return setScrollState('end')
-			setScrollState('middle')
-		}
-		update()
-		element.addEventListener('scroll', update)
-		let frame = 0
-		const observer = new ResizeObserver(() => {
-			cancelAnimationFrame(frame)
-			frame = requestAnimationFrame(update)
-		})
-		observer.observe(element)
-		return () => {
-			element.removeEventListener('scroll', update)
-			observer.disconnect()
-			cancelAnimationFrame(frame)
-		}
-	}, [itemCount])
+	const { track, attach, scrollState } = useCarouselTrack()
 	const scroll = (direction: number) =>
 		track.current?.scrollBy({
 			left: direction * track.current.clientWidth * 0.8,
@@ -428,7 +399,7 @@ const Carousel = ({
 			>
 				‹
 			</button>
-			<ul ref={track} aria-label={listLabel}>
+			<ul ref={attach} aria-label={listLabel}>
 				{children}
 			</ul>
 			<button
@@ -453,7 +424,6 @@ export const RelatedSeriesCarousel = ({
 		listLabel="同じ著者の別シリーズの一覧"
 		prevLabel="同じ著者の別シリーズを前へ"
 		nextLabel="同じ著者の別シリーズを次へ"
-		itemCount={entries.length}
 	>
 		{entries.map(({ series, book }) => (
 			<li key={series}>
@@ -485,7 +455,6 @@ const SeriesCarousel = ({
 		listLabel={`${name}の本`}
 		prevLabel={`${name}を前へ`}
 		nextLabel={`${name}を次へ`}
-		itemCount={books.length}
 	>
 		{books.map((book) => (
 			<ShelfItem key={book.id} book={book} {...save}>
@@ -892,14 +861,19 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 		).matches
 		element.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
 	}
-	useLayoutEffect(() => {
-		if (!ready || seriesTarget === undefined || !scroller.current) return
-		scrollToSeriesShelf(scroller.current, seriesTarget)
-	}, [seriesTarget, ready])
+	// Positions the shelf when the page becomes ready or the target changes, before paint.
+	const attachScroller = useCallback(
+		(element: HTMLElement | null) => {
+			scroller.current = element
+			if (element && ready && seriesTarget !== undefined)
+				scrollToSeriesShelf(element, seriesTarget)
+		},
+		[ready, seriesTarget],
+	)
 	return (
 		<div className={styles.layout}>
 			<main
-				ref={scroller}
+				ref={attachScroller}
 				className={styles.page}
 				tabIndex={-1}
 				onScroll={(event) =>

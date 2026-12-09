@@ -28,6 +28,26 @@ export default defineConfig({
 			typeAware: true,
 			typeCheck: true,
 		},
+		overrides: [
+			{
+				files: ['src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],
+				rules: {
+					'no-restricted-imports': [
+						'error',
+						{
+							paths: [
+								{
+									name: 'react',
+									importNames: ['useEffect'],
+									allowTypeImports: true,
+								},
+							],
+						},
+					],
+					'no-restricted-properties': ['error', { property: 'useEffect' }],
+				},
+			},
+		],
 		rules: {
 			'typescript/no-floating-promises': 'error',
 			'typescript/await-thenable': 'error',

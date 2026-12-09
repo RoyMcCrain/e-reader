@@ -6,7 +6,7 @@ import {
 	useLocation,
 	useNavigate,
 } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
 import { LastSessionResume } from '#components/library/LastSessionResume'
 import {
@@ -16,6 +16,7 @@ import {
 import { Reader } from '#components/reader/Reader'
 import { ReaderLoading } from '#components/reader/ReaderLoading'
 import { parseSeriesName } from '#lib/library/metadata'
+import { flushPendingPositions } from '#lib/reader/positions'
 
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
@@ -27,6 +28,21 @@ const readerOrigin = (pathname: string) =>
 		? pathname
 		: undefined
 
+const bindPositionRetries = (shell: HTMLDivElement | null) => {
+	if (!shell) return
+	const controller = new AbortController()
+	const retry = () => {
+		if (document.visibilityState !== 'hidden')
+			void flushPendingPositions().catch(() => {})
+	}
+	const { signal } = controller
+	window.addEventListener('online', retry, { signal })
+	window.addEventListener('pagehide', retry, { signal })
+	document.addEventListener('visibilitychange', retry, { signal })
+	retry()
+	return () => controller.abort()
+}
+
 const AppShell = () => {
 	const { file, setFile, settings, pendingBook } = useReaderApp()
 	const navigate = useNavigate()
@@ -35,7 +51,7 @@ const AppShell = () => {
 	const reading = Boolean(file || pendingBook)
 	const from = readerOrigin(pathname)
 	return (
-		<div className={shellStyles.shell}>
+		<div className={shellStyles.shell} ref={bindPositionRetries}>
 			{file && (
 				<div
 					className={shellStyles.readerShell}
@@ -104,43 +120,50 @@ const mockRequested = () => {
 	}
 }
 
+if (
+	typeof window !== 'undefined' &&
+	import.meta.env.PROD &&
+	'serviceWorker' in navigator
+) {
+	void navigator.serviceWorker
+		.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+		.catch((error: unknown) =>
+			console.warn('Service Worker registration failed', error),
+		)
+}
+
+// Dev-only readiness gate: children wait for the one-time MSW startup (or its skip).
+let mockGateOpen = !import.meta.env.DEV
+const mockGateListeners = new Set<() => void>()
+const subscribeMockGate = (listener: () => void) => {
+	mockGateListeners.add(listener)
+	return () => {
+		mockGateListeners.delete(listener)
+	}
+}
+const openMockGate = () => {
+	mockGateOpen = true
+	for (const listener of mockGateListeners) listener()
+}
+const startMockGate = async () => {
+	if (!mockRequested()) return
+	try {
+		const { startMockWorker } = await import('#mocks/browser')
+		await startMockWorker()
+	} catch (error: unknown) {
+		console.warn('MSW mock failed', error)
+	}
+}
+if (typeof window !== 'undefined' && import.meta.env.DEV)
+	void startMockGate().finally(openMockGate)
+
 const RootDocument = () => {
-	const [mockReady, setMockReady] = useState(!import.meta.env.DEV)
-
-	useEffect(() => {
-		if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-			void navigator.serviceWorker
-				.register('/sw.js', { scope: '/', updateViaCache: 'none' })
-				.catch((error: unknown) =>
-					console.warn('Service Worker registration failed', error),
-				)
-		}
-	}, [])
-
-	useEffect(() => {
-		if (!import.meta.env.DEV) return
-		let active = true
-		if (!mockRequested()) {
-			void Promise.resolve().then(() => {
-				if (active) setMockReady(true)
-			})
-			return () => {
-				active = false
-			}
-		}
-		void import('#mocks/browser')
-			.then(({ startMockWorker }) => startMockWorker())
-			.then(() => {
-				if (active) setMockReady(true)
-			})
-			.catch((error: unknown) => {
-				console.warn('MSW mock failed', error)
-				if (active) setMockReady(true)
-			})
-		return () => {
-			active = false
-		}
-	}, [])
+	// Server and first hydration render use the same snapshot (the gate is closed in dev).
+	const mockReady = useSyncExternalStore(
+		subscribeMockGate,
+		() => mockGateOpen,
+		() => !import.meta.env.DEV,
+	)
 
 	return (
 		<html lang="ja">

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import {
 	BookCover,
@@ -7,57 +7,28 @@ import {
 	SeriesBook,
 	ShelfItem,
 } from '#components/library/Bookshelf'
+import { useCarouselTrack } from '#components/library/carousel-scroll'
 import { useOfflineSaves } from '#components/library/Library'
+import {
+	randomPickupLimit,
+	useCatalogScreen,
+	useRecency,
+} from '#components/library/library-sources'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
 	formatReadAt,
-	pickRandomBooks,
 	selectHistoryEntries,
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
-import { readCatalog } from '#lib/library/catalog'
-import { subscribeCatalogDenied } from '#lib/library/catalog-access'
 import { loadOfflineFile } from '#lib/library/offline-books'
-import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#routes/index.module.css'
 
-type LoadError = 'auth' | 'offline' | 'unavailable' | ''
-
 const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => {
-	const track = useRef<HTMLUListElement>(null)
-	const [scrollState, setScrollState] = useState<
-		'none' | 'start' | 'middle' | 'end'
-	>('none')
-	useEffect(() => {
-		const element = track.current
-		const carousel = element?.parentElement
-		if (!element || !carousel) return
-		const update = () => {
-			if (element.scrollWidth <= carousel.clientWidth)
-				return setScrollState('none')
-			if (element.scrollLeft <= 1) return setScrollState('start')
-			if (element.scrollLeft >= element.scrollWidth - element.clientWidth - 1)
-				return setScrollState('end')
-			setScrollState('middle')
-		}
-		update()
-		element.addEventListener('scroll', update)
-		let frame = 0
-		const observer = new ResizeObserver(() => {
-			cancelAnimationFrame(frame)
-			frame = requestAnimationFrame(update)
-		})
-		observer.observe(element)
-		return () => {
-			element.removeEventListener('scroll', update)
-			observer.disconnect()
-			cancelAnimationFrame(frame)
-		}
-	}, [entries])
+	const { track, attach, scrollState } = useCarouselTrack()
 	const scroll = (direction: number) =>
 		track.current?.scrollBy({
 			left: direction * track.current.clientWidth * 0.8,
@@ -74,7 +45,7 @@ const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => {
 				</button>
 			)}
 			<ul
-				ref={track}
+				ref={attach}
 				className={styles.recentTrack}
 				aria-label="最近読んだ本のリスト"
 			>
@@ -120,17 +91,9 @@ const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => {
 }
 
 const RecentBooksPreview = ({ books }: { books: CloudBook[] }) => {
-	const [recency, setRecency] = useState<Record<string, number>>()
-	useEffect(() => {
-		const controller = new AbortController()
-		void fetchRecency(controller.signal).then((values) => {
-			if (!controller.signal.aborted) setRecency(values)
-		})
-		return () => controller.abort()
-	}, [])
-	const entries = recency
-		? selectHistoryEntries(books, recency).slice(0, 10)
-		: []
+	// Loads once on mount; the preview stays hidden until read positions arrive.
+	const { values } = useRecency({ keepPrevious: true, reloadOnClose: false })
+	const entries = values ? selectHistoryEntries(books, values).slice(0, 10) : []
 	if (entries.length === 0) return null
 	return (
 		<section className={styles.preview} aria-labelledby="top-recent-heading">
@@ -204,13 +167,13 @@ const OfflinePreview = ({
 }: OfflineSaves & { setSaveError: (message: string) => void }) => {
 	const { setFile } = useReaderApp()
 	const [busyId, setBusyId] = useState('')
-	const alive = useRef(true)
 	const pending = useRef<AbortController | null>(null)
-	useEffect(() => {
-		alive.current = true
+	// Leaving this section must also cancel any pending book open.
+	const attachSection = useCallback((element: HTMLElement | null) => {
+		if (!element) return undefined
 		return () => {
-			alive.current = false
 			pending.current?.abort()
+			pending.current = null
 		}
 	}, [])
 	const openSaved = async (
@@ -218,7 +181,7 @@ const OfflinePreview = ({
 		signal: AbortSignal,
 	): Promise<void> => {
 		const saved = await loadOfflineFile(bookId).catch(() => undefined)
-		if (!alive.current || signal.aborted) return
+		if (signal.aborted) return
 		if (saved) setFile(saved)
 		else setSaveError(offlineOpenFailed)
 	}
@@ -231,10 +194,10 @@ const OfflinePreview = ({
 		setSaveError('')
 		try {
 			const file = await downloadBookFile(book, controller.signal)
-			if (!alive.current || controller.signal.aborted) return
+			if (controller.signal.aborted) return
 			setFile(file)
 		} catch {
-			if (!alive.current || controller.signal.aborted) return
+			if (controller.signal.aborted) return
 			await openSaved(book.id, controller.signal)
 		} finally {
 			if (pending.current === controller) pending.current = null
@@ -244,7 +207,11 @@ const OfflinePreview = ({
 	const savedCount = savedBooks.length + savedSeries.length
 	if (savedCount === 0) return null
 	return (
-		<section className={styles.preview} aria-labelledby="top-offline-heading">
+		<section
+			ref={attachSection}
+			className={styles.preview}
+			aria-labelledby="top-offline-heading"
+		>
 			<div className={styles.previewHead}>
 				<h2 id="top-offline-heading">後で読む</h2>
 				<span>{savedCount}件</span>
@@ -281,8 +248,6 @@ const OfflinePreview = ({
 		</section>
 	)
 }
-
-const randomPickupLimit = 10
 
 const RandomPickup = ({
 	books,
@@ -325,47 +290,11 @@ const RandomPickup = ({
 }
 
 function Home() {
-	const [books, setBooks] = useState<CloudBook[]>([])
-	const [randomBooks, setRandomBooks] = useState<CloudBook[]>([])
-	const [loading, setLoading] = useState(true)
-	const [listError, setListError] = useState<LoadError>('')
-	const [retryKey, setRetryKey] = useState(0)
 	const [saveError, setSaveError] = useState('')
+	const catalog = useCatalogScreen({ withPickup: true })
+	const { books, random: randomBooks, loading, listError } = catalog
 	const saves = useOfflineSaves(books, setSaveError)
 	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
-	useEffect(() => {
-		const controller = new AbortController()
-		// A denial clears the list at once and stops any read still in flight.
-		const unsubscribe = subscribeCatalogDenied(() => {
-			controller.abort()
-			setBooks([])
-			setRandomBooks([])
-			setListError('auth')
-			setLoading(false)
-		})
-		void (async () => {
-			setLoading(true)
-			setListError('')
-			const result = await readCatalog(controller.signal).catch(
-				() => ({ ok: false, error: 'offline' }) as const,
-			)
-			if (controller.signal.aborted) return
-			if (result.ok) {
-				setBooks(result.books)
-				setRandomBooks(pickRandomBooks(result.books, randomPickupLimit))
-			} else {
-				// A failed read must not keep showing the previous list.
-				setBooks([])
-				setRandomBooks([])
-				setListError(result.error)
-			}
-			setLoading(false)
-		})()
-		return () => {
-			unsubscribe()
-			controller.abort()
-		}
-	}, [retryKey])
 	const newBooks = sortBooks(
 		books.filter((book) => book.uploadedAt),
 		'newest',
@@ -416,7 +345,7 @@ function Home() {
 							? '本は現在利用できません。'
 							: '本を確認できませんでした。'}
 					</p>
-					<button onClick={() => setRetryKey((key) => key + 1)}>再試行</button>
+					<button onClick={catalog.retry}>再試行</button>
 				</div>
 			) : books.length === 0 ? (
 				<p>本はありません。</p>
@@ -453,9 +382,7 @@ function Home() {
 						savedIds={savedIds}
 						saveBusyId={saves.saveBusyId}
 						onToggleSave={saves.toggleSave}
-						onReroll={() =>
-							setRandomBooks(pickRandomBooks(books, randomPickupLimit))
-						}
+						onReroll={catalog.reroll}
 					/>
 				</>
 			)}
