@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { coverPalette } from '#components/library/Bookshelf'
-import { resumePanelId } from '#components/library/ResumeToggle'
+import { ResumeToggle, resumePanelId } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { readCatalog } from '#lib/library/catalog'
@@ -251,18 +251,21 @@ export const LastSessionResume = ({ onOpen }: LastSessionResumeProps) => {
 	)
 	if (!session) return null
 	return (
-		<section
-			ref={lookupCloud}
-			id={resumePanelId}
-			className={styles.resume}
-			hidden={collapsed}
-			aria-label="前回の続き"
-		>
-			{cloud?.id === session.bookId ? (
-				<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
-			) : (
-				<LocalResume session={session} onOpen={onOpen} />
-			)}
-		</section>
+		<>
+			<ResumeToggle />
+			<section
+				ref={lookupCloud}
+				id={resumePanelId}
+				className={styles.resume}
+				hidden={collapsed}
+				aria-label="前回の続き"
+			>
+				{cloud?.id === session.bookId ? (
+					<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
+				) : (
+					<LocalResume session={session} onOpen={onOpen} />
+				)}
+			</section>
+		</>
 	)
 }

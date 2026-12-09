@@ -2,13 +2,21 @@
 	visibility: hidden;
 }
 .shell {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	height: 100vh;
 	height: 100dvh;
+	/* Shared by the corner toggle, the banner and the collapsed clearance. */
+	--resume-corner-start: max(8px, env(safe-area-inset-left));
+	--resume-corner-end: calc(var(--resume-corner-start) + 44px + 8px);
+}
+/* Published only while the resume toggle is collapsed; the id matches ResumeToggle's aria-controls. */
+[aria-controls='last-session-resume'][aria-expanded='false'] ~ .shellBody {
+	--resume-corner-clearance: var(--resume-corner-end);
 }
 .shellBody {
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	min-height: 0;
 	overflow-y: auto;
 }

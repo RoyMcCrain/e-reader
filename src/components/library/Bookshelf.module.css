@@ -28,7 +28,11 @@
 	flex: none;
 	width: 100%;
 	max-width: calc(1240px + var(--page-inline-start) + var(--page-inline-end));
-	padding-inline: var(--page-inline-start) var(--page-inline-end);
+	padding-inline-start: max(
+		var(--page-inline-start),
+		var(--resume-corner-clearance, 0px)
+	);
+	padding-inline-end: var(--page-inline-end);
 	margin-inline: auto;
 	min-height: 72px;
 	display: flex;

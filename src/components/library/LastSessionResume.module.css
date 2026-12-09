@@ -1,8 +1,13 @@
 .resume {
 	box-sizing: border-box;
-	width: min(100% - 16px, 960px);
+	width: min(
+		100% - var(--resume-corner-end) - max(8px, env(safe-area-inset-right)),
+		960px
+	);
 	min-width: 0;
-	margin: 8px auto;
+	/* Clears the corner toggle on narrow screens; centred once the width allows. */
+	margin: max(8px, env(safe-area-inset-top)) 0 8px
+		max(var(--resume-corner-end), calc(50% - 480px));
 	padding: 6px 10px;
 	border: 1px solid var(--line);
 	border-radius: 12px;
@@ -11,15 +16,18 @@
 	text-align: left;
 }
 .resumeToggle {
+	position: absolute;
+	z-index: 3;
+	inset-block-start: max(env(safe-area-inset-top), 8px);
+	inset-inline-start: var(--resume-corner-start);
 	display: inline-flex;
 	width: 44px;
-	min-width: 44px;
 	height: 44px;
 	align-items: center;
 	justify-content: center;
 	padding: 0;
 	border: 1px solid var(--line);
-	border-radius: 8px;
+	border-radius: 50%;
 	background: var(--paper);
 	color: var(--brand);
 	cursor: pointer;

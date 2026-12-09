@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 
 import { useCarouselTrack } from '#components/library/carousel-scroll'
 import { LibraryEditor } from '#components/library/LibraryEditor'
-import { ResumeToggle } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import {
@@ -799,7 +798,6 @@ const BookshelfHeader = ({
 			</Link>
 			<LocalFileButton iconOnly />
 			{onBooksSaved && <LibraryEditor books={books} onSaved={onBooksSaved} />}
-			<ResumeToggle />
 			<Link
 				to="/config"
 				search={{ from: '/bookshelf', name: undefined, origin: undefined }}
@@ -892,49 +890,45 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 				</div>
 				<BookshelfResults {...props} />
 			</main>
-			{ready && (
-				<div className={styles.footerArea} data-collapsed={footerCollapsed}>
+			<div className={styles.footerArea} data-collapsed={footerCollapsed}>
+				<button
+					type="button"
+					className={styles.footerToggle}
+					aria-label={footerToggleLabel}
+					title={footerToggleLabel}
+					aria-controls="bookshelf-footer"
+					aria-expanded={!footerCollapsed}
+					onClick={toggleFooter}
+				>
+					<Icon
+						name={footerCollapsed ? 'panel-bottom-open' : 'panel-bottom-close'}
+					/>
+				</button>
+				<footer
+					id="bookshelf-footer"
+					className={styles.footer}
+					aria-label="本棚の絞り込みと表示設定"
+				>
+					<FilterControls
+						query={props.query}
+						setQuery={props.setQuery}
+						genre={props.genre}
+						setGenre={props.setGenre}
+						sort={props.sort}
+						setSort={props.setSort}
+					/>
+				</footer>
+				{showBackToTop && (
 					<button
 						type="button"
-						className={styles.footerToggle}
-						aria-label={footerToggleLabel}
-						title={footerToggleLabel}
-						aria-controls="bookshelf-footer"
-						aria-expanded={!footerCollapsed}
-						onClick={toggleFooter}
+						className={styles.backToTop}
+						aria-label="先頭へ戻る"
+						onClick={backToTop}
 					>
-						<Icon
-							name={
-								footerCollapsed ? 'panel-bottom-open' : 'panel-bottom-close'
-							}
-						/>
+						<Icon name="up" />
 					</button>
-					<footer
-						id="bookshelf-footer"
-						className={styles.footer}
-						aria-label="本棚の絞り込みと表示設定"
-					>
-						<FilterControls
-							query={props.query}
-							setQuery={props.setQuery}
-							genre={props.genre}
-							setGenre={props.setGenre}
-							sort={props.sort}
-							setSort={props.setSort}
-						/>
-					</footer>
-					{showBackToTop && (
-						<button
-							type="button"
-							className={styles.backToTop}
-							aria-label="先頭へ戻る"
-							onClick={backToTop}
-						>
-							<Icon name="up" />
-						</button>
-					)}
-				</div>
-			)}
+				)}
+			</div>
 		</div>
 	)
 }
