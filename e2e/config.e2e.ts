@@ -38,6 +38,12 @@ test('config overlays a live book and disables its keyboard input', async ({
 }) => {
 	await page.goto('/config')
 	await page.waitForLoadState('networkidle')
+	await expect(page.getByRole('combobox', { name: '見開き' })).toBeVisible()
+	expect(
+		await page.evaluate(() =>
+			localStorage.getItem('shiori.reader.settings.v1'),
+		),
+	).toBeNull()
 	await page.getByRole('combobox', { name: '見開き' }).selectOption('single')
 	await page.getByRole('button', { name: '戻る' }).click()
 	await page.waitForLoadState('networkidle')
@@ -87,6 +93,10 @@ test('config overlays a live book and disables its keyboard input', async ({
 	expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain(
 		'file',
 	)
+	await page.getByRole('button', { name: '初期設定に戻す' }).click()
+	await expect(page.getByLabel('行間の値')).toHaveValue('1.8')
+	await expect.poll(() => persistedNumber(page, 'lineHeight')).toBe(1.8)
+	await expect.poll(() => persistedNumber(page, 'fontSize')).toBe(18)
 })
 
 // Synthetic catalog for the open file; the id is the file's own SHA-256 so the match is real.

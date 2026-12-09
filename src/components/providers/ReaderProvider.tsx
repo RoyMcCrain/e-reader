@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { useHydrated } from '@tanstack/react-router'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 
-import { flushPendingPositions } from '#lib/reader/positions'
 import {
 	DEFAULT_SETTINGS,
 	normalizeSettings,
@@ -34,35 +34,19 @@ const ReaderContext = createContext<ReaderApp | undefined>(undefined)
 export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 	const [file, setFile] = useState<File | undefined>()
 	const [pendingBook, setPendingBook] = useState<PendingBook | undefined>()
-	const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS)
-	const [hydrated, setHydrated] = useState(false)
+	const hydrated = useHydrated()
+	const [settings, setSettings] = useState<ReaderSettings>(() =>
+		typeof window === 'undefined' ? DEFAULT_SETTINGS : readSettings(),
+	)
+	const latestSettings = useRef(settings)
+	// Defaults until hydration so SSR and the first client render agree.
+	const visibleSettings = hydrated ? settings : DEFAULT_SETTINGS
 
-	useEffect(() => {
-		// Read browser storage after SSR hydration so the initial renders agree.
-		// oxlint-disable-next-line react/set-state-in-effect
-		setSettings(readSettings())
-		setHydrated(true)
-	}, [])
-
-	useEffect(() => {
-		if (hydrated) writeSettings(settings)
-	}, [hydrated, settings])
-
-	useEffect(() => {
-		const retry = () => {
-			if (document.visibilityState === 'hidden') return
-			void flushPendingPositions().catch(() => {})
-		}
-		retry()
-		window.addEventListener('online', retry)
-		window.addEventListener('pagehide', retry)
-		document.addEventListener('visibilitychange', retry)
-		return () => {
-			window.removeEventListener('online', retry)
-			window.removeEventListener('pagehide', retry)
-			document.removeEventListener('visibilitychange', retry)
-		}
-	}, [])
+	const commitSettings = (next: ReaderSettings) => {
+		latestSettings.current = next
+		writeSettings(next)
+		setSettings(next)
+	}
 
 	const value = useMemo<ReaderApp>(
 		() => ({
@@ -70,12 +54,14 @@ export const ReaderProvider = ({ children }: ReaderProviderProps) => {
 			setFile,
 			pendingBook,
 			setPendingBook,
-			settings,
+			settings: visibleSettings,
 			updateSettings: (patch) =>
-				setSettings((current) => normalizeSettings({ ...current, ...patch })),
-			resetSettings: () => setSettings(DEFAULT_SETTINGS),
+				commitSettings(
+					normalizeSettings({ ...latestSettings.current, ...patch }),
+				),
+			resetSettings: () => commitSettings(DEFAULT_SETTINGS),
 		}),
-		[file, pendingBook, settings],
+		[file, pendingBook, visibleSettings],
 	)
 	return (
 		<ReaderContext.Provider value={value}>{children}</ReaderContext.Provider>

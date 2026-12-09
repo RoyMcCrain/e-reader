@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useHydrated } from '@tanstack/react-router'
+import { useCallback, useRef, useState } from 'react'
+import type { ReactNode, Ref } from 'react'
 
 import { coverPalette } from '#components/library/Bookshelf'
 import { readCatalog } from '#lib/library/catalog'
@@ -13,16 +14,12 @@ interface LastSessionResumeProps {
 	onOpen: (file: File) => void
 }
 
-interface Resume {
-	session: LastSession
-	cloud: CloudBook | undefined
-}
-
 interface ResumeBannerProps {
 	session: LastSession
 	hasCover: boolean
 	action: ReactNode
 	error: string
+	sectionRef?: Ref<HTMLElement>
 }
 
 const mimeFor = (format: LastSession['format']) =>
@@ -111,8 +108,9 @@ const ResumeBanner = ({
 	hasCover,
 	action,
 	error,
+	sectionRef,
 }: ResumeBannerProps) => (
-	<section className={styles.resume} aria-label="前回の続き">
+	<section ref={sectionRef} className={styles.resume} aria-label="前回の続き">
 		<div className={styles.row}>
 			<Thumbnail bookId={session.bookId} hasCover={hasCover} />
 			<div className={styles.body}>
@@ -178,9 +176,11 @@ const CloudResume = ({
 const LocalResume = ({
 	session,
 	onOpen,
+	sectionRef,
 }: {
 	session: LastSession
 	onOpen: (file: File) => void
+	sectionRef: Ref<HTMLElement>
 }) => {
 	const input = useRef<HTMLInputElement>(null)
 	const [error, setError] = useState('')
@@ -207,6 +207,7 @@ const LocalResume = ({
 		<ResumeBanner
 			session={session}
 			hasCover={false}
+			sectionRef={sectionRef}
 			error={error}
 			action={
 				<>
@@ -234,28 +235,29 @@ const LocalResume = ({
 	)
 }
 
-// Read after mount so server-rendered HTML matches the first client render.
+// Read once on the client after hydration so server HTML matches the first client render.
 export const LastSessionResume = ({ onOpen }: LastSessionResumeProps) => {
-	const [resume, setResume] = useState<Resume>()
-	useEffect(() => {
-		const session = readLastSession()
-		if (!session) return
-		const controller = new AbortController()
-		// oxlint-disable-next-line react/set-state-in-effect -- local resume needs no network, so it must render before the cloud lookup.
-		setResume({ session, cloud: undefined })
-		void findCloudBook(session.bookId, controller.signal).then((cloud) => {
-			if (cloud && !controller.signal.aborted) setResume({ session, cloud })
-		})
-		return () => controller.abort()
-	}, [])
-	if (!resume) return null
-	return resume.cloud ? (
-		<CloudResume
-			session={resume.session}
-			cloud={resume.cloud}
-			onOpen={onOpen}
-		/>
+	const hydrated = useHydrated()
+	const [session] = useState<LastSession | undefined>(() =>
+		typeof window === 'undefined' ? undefined : readLastSession(),
+	)
+	const [cloud, setCloud] = useState<CloudBook>()
+	// The local banner shows at once; this cloud lookup upgrades it when the book is catalogued.
+	const lookupCloud = useCallback(
+		(section: HTMLElement | null) => {
+			if (!section || !session) return
+			const controller = new AbortController()
+			void findCloudBook(session.bookId, controller.signal).then((found) => {
+				if (found && !controller.signal.aborted) setCloud(found)
+			})
+			return () => controller.abort()
+		},
+		[session],
+	)
+	if (!hydrated || !session) return null
+	return cloud ? (
+		<CloudResume session={session} cloud={cloud} onOpen={onOpen} />
 	) : (
-		<LocalResume session={resume.session} onOpen={onOpen} />
+		<LocalResume session={session} onOpen={onOpen} sectionRef={lookupCloud} />
 	)
 }

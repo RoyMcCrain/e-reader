@@ -1,5 +1,5 @@
 import { useForm, useStore } from '@tanstack/react-form'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
@@ -234,21 +234,25 @@ const notices = {
 // Shown whenever a book is open; only a catalog book gets the edit form.
 export const CurrentBookEditor = ({ file }: { file: File | undefined }) => {
 	const [result, setResult] = useState<{ file: File; lookup: Lookup }>()
-
-	useEffect(() => {
-		if (!file) return
-		const controller = new AbortController()
-		void findCurrentBook(file, controller.signal).then((lookup) => {
-			if (!controller.signal.aborted) setResult({ file, lookup })
-		})
-		return () => controller.abort()
-	}, [file])
+	// Runs when the section mounts or the file changes; cleanup aborts the stale lookup.
+	const lookupRef = useCallback(
+		(section: HTMLElement | null) => {
+			if (!section || !file) return
+			const controller = new AbortController()
+			void findCurrentBook(file, controller.signal).then((lookup) => {
+				if (!controller.signal.aborted) setResult({ file, lookup })
+			})
+			return () => controller.abort()
+		},
+		[file],
+	)
 
 	if (!file) return null
 	// A result for an earlier file is ignored, so the editor never shows another book.
 	const lookup = result?.file === file ? result.lookup : undefined
 	return (
 		<section
+			ref={lookupRef}
 			className={styles.group}
 			aria-labelledby="current-book-heading"
 			aria-busy={lookup === undefined}

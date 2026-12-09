@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 
 import {
@@ -10,6 +10,11 @@ import {
 	SeriesSaveButton,
 } from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
+import {
+	useCatalogScreen,
+	useReadLaterSources,
+	useRecency,
+} from '#components/library/library-sources'
 import { SeriesRename } from '#components/library/SeriesRename'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import type { PendingBook } from '#components/providers/ReaderProvider'
@@ -20,8 +25,6 @@ import {
 	seriesAuthors,
 	sortBooks,
 } from '#lib/library/bookshelf'
-import { readCatalog } from '#lib/library/catalog'
-import { subscribeCatalogDenied } from '#lib/library/catalog-access'
 import { fileBaseName } from '#lib/library/file-name'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import {
@@ -30,19 +33,13 @@ import {
 	saveOfflineBook,
 } from '#lib/library/offline-books'
 import {
-	loadReadLaterSources,
 	mergeReadLater,
 	removeReadLater,
 	removeReadLaterSeries,
 	saveReadLater,
 	saveReadLaterSeries,
 } from '#lib/library/read-later'
-import type {
-	ReadLaterSources,
-	SavedBook,
-	SavedSeries,
-} from '#lib/library/read-later'
-import { fetchRecency } from '#lib/library/recency'
+import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Library.module.css'
@@ -55,32 +52,17 @@ interface LibraryProps {
 	seriesFrom?: SeriesFrom
 }
 
+// Returns the release callback; it only runs on denial or unmount, never during render.
+const releasePendingReader =
+	(cancelPending: LibraryProps['cancelPending']) => () => {
+		cancelPending.current?.()
+		cancelPending.current = null
+	}
+
 const formatSize = (size: number) =>
 	size < 1024 * 1024
 		? `${Math.max(1, Math.round(size / 1024))} KB`
 		: `${(size / (1024 * 1024)).toFixed(1)} MB`
-
-// Reads the shared catalog; retries and stale display are handled in the catalog module.
-const loadBooks = async (
-	setBooks: (books: CloudBook[]) => void,
-	setListError: (error: 'auth' | 'offline' | 'unavailable' | '') => void,
-	setLoading: (loading: boolean) => void,
-	controller: AbortController,
-) => {
-	setLoading(true)
-	setListError('')
-	const result = await readCatalog(controller.signal).catch(
-		() => ({ ok: false, error: 'offline' }) as const,
-	)
-	if (controller.signal.aborted) return
-	if (result.ok) setBooks(result.books)
-	else {
-		// A failed read must not keep showing the previous list.
-		setBooks([])
-		setListError(result.error)
-	}
-	setLoading(false)
-}
 
 const downloadBook = async (
 	book: CloudBook,
@@ -233,28 +215,11 @@ export const useOfflineSaves = (
 	books: CloudBook[],
 	setDownloadError: (message: string) => void,
 ) => {
-	const [sources, setSources] = useState<ReadLaterSources>()
+	// Sources load on mount; reloadSaves resolves once the latest reload has landed.
+	const { sources, reload: reloadSaves } = useReadLaterSources()
 	const [seriesBusy, setSeriesBusy] = useState<Set<string>>(new Set())
 	const [saveBusyId, setSaveBusyId] = useState('')
 	const inFlight = useRef(new Set<string>())
-	const reloadId = useRef(0)
-	const latestReload = useRef(Promise.resolve())
-	const reloadSaves = useCallback(() => {
-		reloadId.current += 1
-		const current = reloadId.current
-		const reload: Promise<void> = loadReadLaterSources()
-			.then((loaded) => {
-				// A newer reload owns state; wait so series locks follow the latest state.
-				if (reloadId.current !== current) return latestReload.current
-				setSources(loaded)
-			})
-			.catch(() => {})
-		latestReload.current = reload
-		return reload
-	}, [])
-	useEffect(() => {
-		void reloadSaves()
-	}, [reloadSaves])
 	const merged = useMemo(
 		() =>
 			sources
@@ -437,40 +402,10 @@ const SeriesBackLink = ({ from, name }: { from?: SeriesFrom; name?: string }) =>
 		</Link>
 	)
 
-const loadRecency = (
-	requestId: { current: number },
-	setRecency: (values: Record<string, number>) => void,
-) => {
-	requestId.current += 1
-	const current = requestId.current
-	// Keep the previous mark while refetching or after a failed refetch.
-	void fetchRecency().then((values) => {
-		if (values && current === requestId.current) setRecency(values)
-	})
-}
-
-// Loads read positions on mount and again after the reader closes.
+// Read positions load on mount and again after the reader closes; a failed refetch keeps the previous marks.
 const useLatestRead = (books: CloudBook[], ready: boolean) => {
-	const { file } = useReaderApp()
-	const [recency, setRecency] = useState<Record<string, number>>()
-	const requestId = useRef(0)
-	const wasOpen = useRef(false)
-	useEffect(() => {
-		loadRecency(requestId, setRecency)
-		return () => {
-			requestId.current += 1
-		}
-	}, [])
-	useEffect(() => {
-		if (file !== undefined) {
-			wasOpen.current = true
-			return
-		}
-		if (!wasOpen.current) return
-		wasOpen.current = false
-		loadRecency(requestId, setRecency)
-	}, [file])
-	return ready && recency ? latestReadBook(books, recency) : undefined
+	const { values } = useRecency({ keepPrevious: true, reloadOnClose: true })
+	return ready && values ? latestReadBook(books, values) : undefined
 }
 
 const SeriesProgress = ({
@@ -634,14 +569,12 @@ export const Library = ({
 	seriesFrom,
 }: LibraryProps) => {
 	const { setFile, setPendingBook } = useReaderApp()
-	const [books, setBooks] = useState<CloudBook[]>([])
-	const [loading, setLoading] = useState(true)
-	const [listError, setListError] = useState<
-		'auth' | 'offline' | 'unavailable' | ''
-	>('')
+	// A denial or unmount releases any pending reader, so none outlives the list.
+	const { books, loading, listError, retry, setBooks } = useCatalogScreen({
+		release: releasePendingReader(cancelPending),
+	})
 	const [busyId, setBusyId] = useState('')
 	const [downloadError, setDownloadError] = useState('')
-	const listController = useRef<AbortController | null>(null)
 	const {
 		savedBooks,
 		savedSeries,
@@ -655,27 +588,6 @@ export const Library = ({
 	} = useOfflineSaves(books, setDownloadError)
 	const savedIds = new Set(savedBooks.map((save) => save.bookId))
 
-	useEffect(() => {
-		const controller = new AbortController()
-		listController.current = controller
-		// A denial clears the list and any pending reader at once.
-		const unsubscribe = subscribeCatalogDenied(() => {
-			listController.current?.abort()
-			cancelPending.current?.()
-			cancelPending.current = null
-			setBooks([])
-			setListError('auth')
-			setLoading(false)
-		})
-		void loadBooks(setBooks, setListError, setLoading, controller)
-		return () => {
-			unsubscribe()
-			listController.current?.abort()
-			cancelPending.current?.()
-			cancelPending.current = null
-		}
-	}, [cancelPending])
-
 	const actions: DownloadActions = {
 		setBusyId,
 		setDownloadError,
@@ -684,13 +596,6 @@ export const Library = ({
 	}
 	const openBook = (book: CloudBook) => {
 		if (!cancelPending.current) void openCloudBook(book, actions, cancelPending)
-	}
-
-	const retry = () => {
-		listController.current?.abort()
-		const controller = new AbortController()
-		listController.current = controller
-		void loadBooks(setBooks, setListError, setLoading, controller)
 	}
 
 	if (presentation === 'bookshelf')
@@ -770,12 +675,7 @@ export const Library = ({
 				loading={loading}
 				listError={listError}
 				books={books}
-				retry={() => {
-					listController.current?.abort()
-					const controller = new AbortController()
-					listController.current = controller
-					void loadBooks(setBooks, setListError, setLoading, controller)
-				}}
+				retry={retry}
 			/>
 			{!loading && !listError && (
 				<BookList books={books} busyId={busyId} openBook={openBook} />

@@ -1501,8 +1501,9 @@ test('reads the next series volume after the last page', async ({ page }) => {
 const mockNextVolumePair = async (
 	page: Page,
 	serveSecond: (route: Route, archive: Buffer) => Promise<void>,
+	firstPages = 1,
 ) => {
-	const first = await makeZip(1)
+	const first = await makeZip(firstPages)
 	const second = await makeZip(2)
 	const volumes = [
 		{
@@ -1554,8 +1555,9 @@ const mockNextVolumePair = async (
 		.getByRole('region', { name: '最近アップロードされた本' })
 		.getByRole('button', { name: '01_星の旅.zip、ZIP' })
 		.click()
-	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
-	await page.getByRole('button', { name: '次の巻を読む' }).click()
+	await expect(
+		page.getByRole('img', { name: `画像 1 / ${firstPages}` }),
+	).toBeVisible()
 }
 
 test('a stale next-volume download does not reopen the reader', async ({
@@ -1569,6 +1571,7 @@ test('a stale next-volume download does not reopen the reader', async ({
 			body: archive,
 		})
 	})
+	await page.getByRole('button', { name: '次の巻を読む' }).click()
 	await revealReader(page)
 	await page.getByRole('button', { name: '本を閉じる' }).click()
 	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
@@ -1584,6 +1587,7 @@ test('shows an error when the next volume fails to download', async ({
 	await mockNextVolumePair(page, (route) =>
 		route.fulfill({ status: 500, body: 'unexpected book request' }),
 	)
+	await page.getByRole('button', { name: '次の巻を読む' }).click()
 	await expect(page.getByRole('alert')).toHaveText(
 		'次の巻を開けませんでした。通信状況を確認して、もう一度お試しください。',
 	)
@@ -1596,6 +1600,62 @@ test('shows an error when the next volume fails to download', async ({
 	expect(card!.x + card!.width).toBeLessThanOrEqual(305)
 	expect(card!.y).toBeGreaterThanOrEqual(0)
 	expect(card!.y + card!.height).toBeLessThanOrEqual(568)
+})
+
+test('retries the next volume after returning from the last page mid-download', async ({
+	page,
+}) => {
+	let markFirstRequested = () => {}
+	const firstRequested = new Promise<void>((resolve) => {
+		markFirstRequested = resolve
+	})
+	let releaseFirst = () => {}
+	const firstReleased = new Promise<void>((resolve) => {
+		releaseFirst = resolve
+	})
+	let requests = 0
+	try {
+		await mockNextVolumePair(
+			page,
+			async (route, archive) => {
+				requests += 1
+				if (requests > 1)
+					return route.fulfill({
+						status: 200,
+						contentType: 'application/zip',
+						body: archive,
+					})
+				markFirstRequested()
+				await firstReleased
+				await route
+					.fulfill({
+						status: 200,
+						contentType: 'application/zip',
+						body: archive,
+					})
+					.catch(() => undefined)
+			},
+			2,
+		)
+		await revealReader(page)
+		await turnPage(page, true)
+		await expect(page.getByRole('img', { name: '画像 2 / 2' })).toBeVisible()
+		const nextCard = page.getByRole('region', { name: '次の巻', exact: true })
+		await nextCard.getByRole('button', { name: '次の巻を読む' }).click()
+		await firstRequested
+		await turnPage(page, false)
+		await expect(page.getByRole('img', { name: '画像 1 / 2' })).toBeVisible()
+		await turnPage(page, true)
+		await expect(page.getByRole('img', { name: '画像 2 / 2' })).toBeVisible()
+		const retry = nextCard.getByRole('button', { name: '次の巻を読む' })
+		await expect(retry).toBeEnabled()
+		await retry.click()
+		await expect(
+			page.getByRole('heading', { name: '02_星の旅.zip', exact: true }),
+		).toBeVisible()
+	} finally {
+		releaseFirst()
+	}
 })
 
 test('shows a close card at the end when there is no next volume', async ({

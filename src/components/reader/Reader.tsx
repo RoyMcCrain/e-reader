@@ -1,7 +1,6 @@
 import type { TocItem } from 'foliate-js/epub.js'
 import {
-	useEffect,
-	useEffectEvent,
+	Component,
 	useLayoutEffect,
 	useMemo,
 	useCallback,
@@ -10,6 +9,7 @@ import {
 	type Dispatch,
 	type MutableRefObject,
 	type ReactNode,
+	type Ref,
 	type SetStateAction,
 } from 'react'
 
@@ -346,7 +346,7 @@ interface ReaderStageProps {
 	archive: Archive | null
 	indices: number[]
 	urls: string[]
-	host: React.RefObject<HTMLDivElement | null>
+	host: Ref<HTMLDivElement>
 	padding: string
 	gutter: number
 	count: number
@@ -615,86 +615,166 @@ const openReaderFile = async (options: OpenReaderFileOptions) => {
 	if (file.name.toLowerCase().endsWith('.epub')) return openEpubFile(options)
 	throw new Error('EPUBまたは画像ZIPを選んでください。')
 }
-const useResizeColumns = (
-	host: React.RefObject<HTMLDivElement | null>,
-	settings: ReaderSettings,
+const useBindHost = (
+	hostRef: MutableRefObject<HTMLDivElement | null>,
+	spread: ReaderSettings['spread'],
 	columnsRef: MutableRefObject<1 | 2>,
 	setColumns: Dispatch<SetStateAction<1 | 2>>,
-) => {
-	useEffect(() => {
-		const node = host.current
-		if (!node) return
-		const observe = (width: number) => {
-			const count = columnsForWidth(settings.spread, width)
-			columnsRef.current = count
-			setColumns(count)
-		}
-		const observer = new ResizeObserver(([entry]) =>
-			observe(entry.contentRect.width),
-		)
-		observer.observe(node)
-		const computed = getComputedStyle(node)
-		observe(
-			node.clientWidth -
-				Number.parseFloat(computed.paddingLeft) -
-				Number.parseFloat(computed.paddingRight),
-		)
-		return () => observer.disconnect()
-	}, [
-		host,
-		settings.spread,
-		settings.marginLeft,
-		settings.marginRight,
-		columnsRef,
-		setColumns,
-	])
-}
-const useOpenFile = ({
-	file,
-	active,
-	settings,
-	host,
-	refs,
-	setters,
-	setArchive,
-	setToc,
-	setUrls,
-	setShowToc,
-	setLoading,
-	setDirection,
-	setHasSession,
-	setPositionStatus,
-	setRemoteCFI,
-	setConflictPosition,
-	refreshPosition,
-}: {
+) =>
+	useCallback(
+		(node: HTMLDivElement | null) => {
+			if (!node) return
+			hostRef.current = node
+			const observe = (width: number) => {
+				const count = columnsForWidth(spread, width)
+				columnsRef.current = count
+				setColumns(count)
+			}
+			const observer = new ResizeObserver(([entry]) =>
+				observe(entry.contentRect.width),
+			)
+			observer.observe(node)
+			const computed = getComputedStyle(node)
+			observe(
+				node.clientWidth -
+					Number.parseFloat(computed.paddingLeft) -
+					Number.parseFloat(computed.paddingRight),
+			)
+			return () => {
+				observer.disconnect()
+				hostRef.current = null
+			}
+		},
+		[hostRef, spread, columnsRef, setColumns],
+	)
+
+interface ReaderLifecycleProps {
 	file: File
-	active: boolean
 	settings: ReaderSettings
+	active: boolean
+	columns: 1 | 2
+	loading: boolean
+	archive: Archive | null
+	atEnd: boolean
 	host: React.RefObject<HTMLDivElement | null>
 	refs: ZipRefs
 	setters: ZipSetters
-	setArchive: Dispatch<SetStateAction<Archive | null>>
-	setToc: Dispatch<SetStateAction<TocItem[]>>
+	setArchive: OpenReaderFileOptions['setArchive']
+	setToc: OpenReaderFileOptions['setToc']
 	setUrls: Dispatch<SetStateAction<string[]>>
 	setShowToc: Dispatch<SetStateAction<boolean>>
 	setLoading: Dispatch<SetStateAction<boolean>>
-	setDirection: Dispatch<SetStateAction<'ltr' | 'rtl'>>
-	setHasSession: Dispatch<SetStateAction<boolean>>
-	setPositionStatus: Dispatch<SetStateAction<string>>
-	setRemoteCFI: Dispatch<SetStateAction<RemotePosition | undefined>>
-	setConflictPosition: (value: RemotePosition | null | undefined) => void
+	setDirection: OpenReaderFileOptions['setDirection']
+	setHasSession: OpenReaderFileOptions['setHasSession']
+	setPositionStatus: OpenReaderFileOptions['setPositionStatus']
+	setRemoteCFI: OpenReaderFileOptions['setRemoteCFI']
+	setConflictPosition: OpenReaderFileOptions['setConflictPosition']
 	refreshPosition: OpenReaderFileOptions['refreshPosition']
-}) => {
-	const currentOpenOptions = useEffectEvent(() => ({ active, settings }))
-	useEffect(() => {
-		const { generation: generationRef, lead: leadRef } = refs
+	turn: (next: boolean, swipeDirection?: SwipeDirection) => void
+	choiceInFlight: MutableRefObject<boolean>
+	nextRequest: MutableRefObject<AbortController | null>
+	setNextBook: Dispatch<SetStateAction<CloudBook | undefined>>
+	setNextBusy: Dispatch<SetStateAction<boolean>>
+	setNextError: Dispatch<SetStateAction<string>>
+	setNextChecked: Dispatch<SetStateAction<boolean>>
+	children: ReactNode
+}
+
+const configKeys = ['settings', 'columns', 'loading', 'archive'] as const
+const activeKeys = ['active', 'loading', 'turn'] as const
+
+// Owns the imperative reader session for one mounted reader. Mount opens the
+// file, update pushes settings/columns/active/loading into it without reopening,
+// and unmount or a file change closes it and aborts pending work.
+class ReaderLifecycle extends Component<ReaderLifecycleProps> {
+	private openController: AbortController | null = null
+	private lookup: AbortController | null = null
+	private unbindInput: (() => void) | undefined = undefined
+
+	componentDidMount() {
+		window.addEventListener('online', this.retry)
+		document.addEventListener('visibilitychange', this.retry)
+		this.openFile()
+	}
+
+	componentDidUpdate(previous: ReaderLifecycleProps) {
+		if (this.props.file !== previous.file) this.replaceFile()
+		else if (this.props.atEnd !== previous.atEnd) this.syncNext()
+		if (this.changed(previous, configKeys)) this.configure()
+		if (this.changed(previous, activeKeys)) this.activate()
+	}
+
+	componentWillUnmount() {
+		window.removeEventListener('online', this.retry)
+		document.removeEventListener('visibilitychange', this.retry)
+		this.closeFile()
+		this.stopNext()
+		this.unbindInput?.()
+		this.unbindInput = undefined
+	}
+
+	render() {
+		return this.props.children
+	}
+
+	private changed(
+		previous: ReaderLifecycleProps,
+		keys: readonly (keyof ReaderLifecycleProps)[],
+	) {
+		return keys.some((key) => this.props[key] !== previous[key])
+	}
+
+	private replaceFile() {
+		this.closeFile()
+		this.openFile()
+		this.syncNext()
+	}
+
+	private retry = () => {
+		const { refs, choiceInFlight, refreshPosition } = this.props
+		const current = refs.session.current
+		if (
+			current?.kind !== 'epub' ||
+			!current.bookId ||
+			document.visibilityState === 'hidden' ||
+			choiceInFlight.current
+		)
+			return
+		void refreshPosition({
+			epub: current.epub,
+			bookId: current.bookId,
+			id: refs.generation.current,
+			signal: new AbortController().signal,
+			rememberResume: current.rememberResume,
+		})
+	}
+
+	private openFile() {
+		const {
+			file,
+			active,
+			settings,
+			host,
+			refs,
+			setters,
+			setArchive,
+			setToc,
+			setUrls,
+			setShowToc,
+			setLoading,
+			setDirection,
+			setHasSession,
+			setPositionStatus,
+			setRemoteCFI,
+			setConflictPosition,
+			refreshPosition,
+		} = this.props
 		const controller = new AbortController()
+		this.openController = controller
+		const generationRef = refs.generation
 		const id = ++generationRef.current
 		const hostNode = host.current
 		if (!hostNode) return
-		const { active: currentActive, settings: currentSettings } =
-			currentOpenOptions()
 		setLoading(true)
 		setters.setError('')
 		setters.setProgress(0)
@@ -709,12 +789,12 @@ const useOpenFile = ({
 		setRemoteCFI(undefined)
 		setConflictPosition(undefined)
 		setShowToc(false)
-		leadRef.current = 0
+		refs.lead.current = 0
 		void openReaderFile({
 			file,
 			id,
-			active: currentActive,
-			settings: currentSettings,
+			active,
+			settings,
 			host: hostNode,
 			signal: controller.signal,
 			refs,
@@ -737,43 +817,97 @@ const useOpenFile = ({
 				setters.setError(messageFor(cause))
 				setLoading(false)
 			})
+	}
+
+	private closeFile() {
+		const { refs } = this.props
+		this.openController?.abort()
+		this.openController = null
+		refs.generation.current++
+		refs.bookId.current = undefined
+		refs.fileName.current = ''
+		refs.animation.current?.cancel()
+		refs.animation.current = null
+		refs.swipe.current = null
+		const previous = refs.session.current
+		refs.session.current = null
+		if (previous?.kind === 'zip') void previous.archive.close()
+		if (previous?.kind === 'epub') void previous.epub.close()
+	}
+
+	private configure() {
+		const { refs, setters, settings, columns, archive } = this.props
+		const current = refs.session.current
+		if (current?.kind === 'epub') void current.epub.configure(settings, columns)
+		if (current?.kind === 'zip' && archive) scheduleZipUpdate(refs, setters)
+	}
+
+	private activate() {
+		const { refs, active } = this.props
+		this.unbindInput?.()
+		this.unbindInput = undefined
+		const current = refs.session.current
+		if (current?.kind === 'epub') current.epub.setActive(active)
+		if (active) this.bindZipInput()
+		else this.pause()
+	}
+
+	private pause() {
+		const { refs } = this.props
+		refs.animation.current?.cancel()
+		refs.animation.current = null
+		refs.swipe.current = null
+	}
+
+	private bindZipInput() {
+		const { refs, setters, host, turn } = this.props
+		if (!host.current || refs.session.current?.kind !== 'zip') return
+		scheduleZipUpdate(refs, setters)
+		this.unbindInput = bindHostInput(host.current, 'ltr', turn)
+	}
+
+	private syncNext() {
+		this.stopNext()
 		const {
-			animation: animationRef,
-			session: sessionRef,
-			swipe: swipeRef,
-			bookId: bookIdRef,
-			fileName: fileNameRef,
-		} = refs
-		return () => {
-			controller.abort()
-			generationRef.current++
-			bookIdRef.current = undefined
-			fileNameRef.current = ''
-			animationRef.current?.cancel()
-			animationRef.current = null
-			swipeRef.current = null
-			const previous = sessionRef.current
-			sessionRef.current = null
-			if (previous?.kind === 'zip') void previous.archive.close()
-			if (previous?.kind === 'epub') void previous.epub.close()
+			atEnd,
+			file,
+			setNextBook,
+			setNextBusy,
+			setNextError,
+			setNextChecked,
+		} = this.props
+		setNextBusy(false)
+		setNextBook(undefined)
+		setNextError('')
+		setNextChecked(false)
+		if (!atEnd) return
+		const controller = new AbortController()
+		this.lookup = controller
+		void this.lookupNext(controller.signal, file.name)
+	}
+
+	private stopNext() {
+		const { nextRequest } = this.props
+		this.lookup?.abort()
+		this.lookup = null
+		nextRequest.current?.abort()
+		nextRequest.current = null
+	}
+
+	private async lookupNext(signal: AbortSignal, name: string) {
+		const { setNextBook, setNextChecked } = this.props
+		try {
+			const result = await readCatalog(signal)
+			if (!result.ok) throw new Error('library unavailable')
+			if (signal.aborted) return
+			setNextBook(findNextBook(result.books, name))
+			setNextChecked(true)
+		} catch {
+			if (signal.aborted) return
+			setNextBook(undefined)
+			setNextChecked(true)
 		}
-	}, [
-		file,
-		host,
-		refs,
-		setters,
-		setLoading,
-		setArchive,
-		setUrls,
-		setToc,
-		setDirection,
-		setShowToc,
-		setHasSession,
-		setPositionStatus,
-		setRemoteCFI,
-		setConflictPosition,
-		refreshPosition,
-	])
+	}
 }
 
 interface PositionStatusProps {
@@ -1040,11 +1174,11 @@ export const Reader = ({
 	const [nextChecked, setNextChecked] = useState(false)
 	const nextRequest = useRef<AbortController | null>(null)
 	const pinned = loading || Boolean(error) || showToc
-	const chromeVisible = useReaderChrome({
+	const { chromeVisible, bindRoot } = useReaderChrome({
 		active,
-		file,
 		pinned,
 	})
+	const bindHost = useBindHost(host, settings.spread, columnsRef, setColumns)
 	const [positionStatus, setPositionStatus] = useState('')
 	const [remotePosition, setRemoteCFI] = useState<RemotePosition | undefined>()
 	const [hasConflict, setHasConflict] = useState(false)
@@ -1150,73 +1284,6 @@ export const Reader = ({
 		},
 		[handleConflictPosition],
 	)
-
-	useResizeColumns(host, settings, columnsRef, setColumns)
-	useEffect(() => {
-		const retry = () => {
-			const current = session.current
-			const id = generation.current
-			if (
-				current?.kind !== 'epub' ||
-				!current.bookId ||
-				document.visibilityState === 'hidden'
-			)
-				return
-			if (choiceInFlight.current) return
-			void refreshPosition({
-				epub: current.epub,
-				bookId: current.bookId,
-				id,
-				signal: new AbortController().signal,
-				rememberResume: current.rememberResume,
-			})
-		}
-		window.addEventListener('online', retry)
-		document.addEventListener('visibilitychange', retry)
-		return () => {
-			window.removeEventListener('online', retry)
-			document.removeEventListener('visibilitychange', retry)
-		}
-	}, [file, refreshPosition])
-	useEffect(() => {
-		const current = session.current
-		if (current?.kind === 'epub') void current.epub.configure(settings, columns)
-		if (current?.kind === 'zip' && archive) scheduleZipUpdate(refs, setters)
-	}, [settings, columns, loading, archive, refs, setters])
-
-	useEffect(() => {
-		const current = session.current
-		if (current?.kind === 'epub') current.epub.setActive(active)
-		if (!active) {
-			animation.current?.cancel()
-			animation.current = null
-			swipe.current = null
-			return
-		}
-		if (!host.current || current?.kind !== 'zip') return
-		scheduleZipUpdate(refs, setters)
-		return bindHostInput(host.current, 'ltr', turn)
-	}, [active, loading, refs, setters, turn])
-
-	useOpenFile({
-		file,
-		active,
-		settings,
-		host,
-		refs,
-		setters,
-		setArchive,
-		setToc,
-		setUrls,
-		setShowToc,
-		setLoading,
-		setDirection,
-		setHasSession,
-		setPositionStatus,
-		setRemoteCFI,
-		setConflictPosition: handleConflictPosition,
-		refreshPosition,
-	})
 
 	useLayoutEffect(() => {
 		const direction = swipe.current
@@ -1336,35 +1403,6 @@ export const Reader = ({
 		})()
 	}
 
-	useEffect(() => {
-		if (!atEnd) return
-		let cancelled = false
-		const controller = new AbortController()
-		const loadNext = async () => {
-			try {
-				const result = await readCatalog(controller.signal)
-				if (!result.ok) throw new Error('library unavailable')
-				if (cancelled) return
-				setNextBook(findNextBook(result.books, file.name))
-				setNextChecked(true)
-			} catch {
-				if (cancelled) return
-				setNextBook(undefined)
-				setNextChecked(true)
-			}
-		}
-		void loadNext()
-		return () => {
-			cancelled = true
-			controller.abort()
-			nextRequest.current?.abort()
-			nextRequest.current = null
-			setNextBook(undefined)
-			setNextError('')
-			setNextChecked(false)
-		}
-	}, [atEnd, file])
-
 	const openNext = async () => {
 		if (nextBusy || !nextBook) return
 		nextRequest.current?.abort()
@@ -1394,60 +1432,91 @@ export const Reader = ({
 	const title = file.name.replace(/\.(epub|zip)$/i, '')
 	const padding = `${settings.marginTop}px ${settings.marginRight}px ${settings.marginBottom}px ${settings.marginLeft}px`
 	return (
-		<section className={styles.reader} aria-label="読書画面">
+		<section className={styles.reader} aria-label="読書画面" ref={bindRoot}>
 			<h1 className={styles.srOnly}>{file.name}</h1>
-			<ReaderControls
-				onClose={onClose}
-				onSettings={onSettings}
-				toc={toc}
-				showToc={showToc}
-				toggleToc={() => setShowToc(!showToc)}
-				goTo={goTo}
+			<ReaderLifecycle
+				file={file}
+				settings={settings}
+				active={active}
+				columns={columns}
 				loading={loading}
+				archive={archive}
 				atEnd={atEnd}
-				hasSession={hasSession}
-				error={error}
-				count={count}
-				currentIndex={currentIndex}
-				indices={indices}
-				progress={progress}
-				direction={direction}
-				onSeek={seek}
-				onStep={turn}
-				chromeVisible={chromeVisible}
-				title={title}
-				positionStatus={positionStatus}
-				remoteAvailable={Boolean(remotePosition)}
-				useRemote={useRemote}
-				busy={choiceBusy}
-				conflict={hasConflict}
-				useLocal={useLocal}
-				dialog={tocDialog}
-				closeToc={() => setShowToc(false)}
+				host={host}
+				refs={refs}
+				setters={setters}
+				setArchive={setArchive}
+				setToc={setToc}
+				setUrls={setUrls}
+				setShowToc={setShowToc}
+				setLoading={setLoading}
+				setDirection={setDirection}
+				setHasSession={setHasSession}
+				setPositionStatus={setPositionStatus}
+				setRemoteCFI={setRemoteCFI}
+				setConflictPosition={handleConflictPosition}
+				refreshPosition={refreshPosition}
+				turn={turn}
+				choiceInFlight={choiceInFlight}
+				nextRequest={nextRequest}
+				setNextBook={setNextBook}
+				setNextBusy={setNextBusy}
+				setNextError={setNextError}
+				setNextChecked={setNextChecked}
 			>
-				<ReaderStage
-					archive={archive}
-					indices={indices}
-					urls={urls}
-					host={host}
-					padding={padding}
-					gutter={settings.gutter}
-					count={count}
-					loading={loading}
-					error={error}
-					setError={setError}
-					atEnd={atEnd}
-					nextBook={nextBook}
-					nextBusy={nextBusy}
-					nextError={nextError}
-					onNextBook={() => void openNext()}
-					nextChecked={nextChecked}
+				<ReaderControls
 					onClose={onClose}
-					cover={
-						settings.firstPageSingle && columns === 2 && currentIndex === 0
-					}
-				/>
-			</ReaderControls>
+					onSettings={onSettings}
+					toc={toc}
+					showToc={showToc}
+					toggleToc={() => setShowToc(!showToc)}
+					goTo={goTo}
+					loading={loading}
+					atEnd={atEnd}
+					hasSession={hasSession}
+					error={error}
+					count={count}
+					currentIndex={currentIndex}
+					indices={indices}
+					progress={progress}
+					direction={direction}
+					onSeek={seek}
+					onStep={turn}
+					chromeVisible={chromeVisible}
+					title={title}
+					positionStatus={positionStatus}
+					remoteAvailable={Boolean(remotePosition)}
+					useRemote={useRemote}
+					busy={choiceBusy}
+					conflict={hasConflict}
+					useLocal={useLocal}
+					dialog={tocDialog}
+					closeToc={() => setShowToc(false)}
+				>
+					<ReaderStage
+						archive={archive}
+						indices={indices}
+						urls={urls}
+						host={bindHost}
+						padding={padding}
+						gutter={settings.gutter}
+						count={count}
+						loading={loading}
+						error={error}
+						setError={setError}
+						atEnd={atEnd}
+						nextBook={nextBook}
+						nextBusy={nextBusy}
+						nextError={nextError}
+						onNextBook={() => void openNext()}
+						nextChecked={nextChecked}
+						onClose={onClose}
+						cover={
+							settings.firstPageSingle && columns === 2 && currentIndex === 0
+						}
+					/>
+				</ReaderControls>
+			</ReaderLifecycle>
 		</section>
 	)
 }
