@@ -1302,9 +1302,11 @@ test('resume banner keeps the shelf footer pinned to the viewport', async ({
 		),
 	)
 	await mockLibrary(page, shelf)
-	for (const [width, height] of [
-		[1280, 800],
-		[390, 700],
+	for (const [width, height, query] of [
+		[1280, 800, ''],
+		[390, 700, ''],
+		[568, 250, ''],
+		[390, 320, '巻'],
 	] as const) {
 		await page.setViewportSize({ width, height })
 		await page.goto('/bookshelf')
@@ -1312,17 +1314,25 @@ test('resume banner keeps the shelf footer pinned to the viewport', async ({
 		const footer = page.getByRole('contentinfo', {
 			name: '本棚の絞り込みと表示設定',
 		})
-		// バナーがあっても文書全体はスクロールせず、フッターは画面内に収まる。
-		await expect(footer).toBeInViewport()
+		const search = footer.getByRole('searchbox')
+		if (query) await search.fill(query)
+		// バナーがあっても文書全体はスクロールせず、フッター全体が画面内に収まる。
+		await expect(footer).toBeInViewport({ ratio: 1 })
 		expect(await page.evaluate(() => window.scrollY)).toBe(0)
 		const scroller = page.getByRole('main')
+		await expect(scroller).toBeVisible()
 		await scroller.evaluate((element) => {
 			element.scrollTop = element.scrollHeight
 		})
 		const backToTop = page.getByRole('button', { name: '先頭へ戻る' })
 		await expect(backToTop).toBeVisible()
-		await expect(backToTop).toBeInViewport()
-		await expect(footer).toBeInViewport()
+		await expect(backToTop).toBeInViewport({ ratio: 1 })
+		if (query) {
+			await footer.getByRole('button', { name: '条件をクリア' }).click()
+			await expect(search).toHaveValue('')
+		}
+		await expect(footer).toBeInViewport({ ratio: 1 })
+		expect(await page.evaluate(() => window.scrollY)).toBe(0)
 	}
 })
 
