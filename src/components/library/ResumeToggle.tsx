@@ -5,9 +5,9 @@ import styles from '#components/library/LastSessionResume.module.css'
 
 export const resumePanelId = 'last-session-resume'
 
+// Rendered only by LastSessionResume, which mounts it while a session exists.
 export const ResumeToggle = () => {
-	const { lastSession, resumeCollapsed, toggleResume } = useReaderApp()
-	if (!lastSession) return null
+	const { resumeCollapsed, toggleResume } = useReaderApp()
 	return (
 		<button
 			type="button"

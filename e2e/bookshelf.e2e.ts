@@ -1380,6 +1380,50 @@ test('phone shelf footer can be hidden and restored without clearing filters', a
 	await expect(show).toBeHidden()
 })
 
+test('shelf footer search and restore stay reachable while the catalog is pending or unavailable', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 320 })
+	await mockLibrary(page, books)
+	let releaseCatalog = () => {}
+	const catalogReleased = new Promise<void>((resolve) => {
+		releaseCatalog = resolve
+	})
+	await page.route('**/api/books', async (route) => {
+		await catalogReleased
+		await route.fulfill({ status: 503, body: 'unavailable' })
+	})
+	await page.goto('/bookshelf')
+	await expect(page.getByText('本を確認しています…')).toBeVisible()
+	const viewport = page.viewportSize()!
+	const footer = page.getByRole('contentinfo', {
+		name: '本棚の絞り込みと表示設定',
+	})
+	const search = footer.getByRole('searchbox')
+	const expectFooterAtBottom = async () => {
+		await expect(footer).toBeInViewport({ ratio: 1 })
+		const box = await footer.boundingBox()
+		expect(box!.y + box!.height).toBeCloseTo(viewport.height, 0)
+	}
+	await expectFooterAtBottom()
+	await search.fill('巻')
+	await expect(search).toHaveValue('巻')
+
+	releaseCatalog()
+	await expect(page.getByText('本は現在利用できません。')).toBeVisible()
+	await expectFooterAtBottom()
+	await expect(search).toHaveValue('巻')
+
+	await page.getByRole('button', { name: '表示設定を隠す' }).click()
+	await expect(footer).toBeHidden()
+	const show = page.getByRole('button', { name: '表示設定を開く' })
+	await expect(show).toBeInViewport({ ratio: 1 })
+	const showBox = await show.boundingBox()
+	expect(showBox!.x).toBeLessThan(viewport.width / 2)
+	await show.click()
+	await expect(search).toHaveValue('巻')
+})
+
 test('long shelf returns to the top with a back-to-top button at phone width', async ({
 	page,
 }) => {

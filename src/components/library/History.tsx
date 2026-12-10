@@ -8,7 +8,6 @@ import {
 } from '#components/library/Bookshelf'
 import type { BookshelfProps } from '#components/library/Bookshelf'
 import { useRecency } from '#components/library/library-sources'
-import { ResumeToggle } from '#components/library/ResumeToggle'
 import { Icon } from '#components/reader/Icon'
 import { formatReadAt, selectHistoryEntries } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
@@ -154,7 +153,6 @@ export const History = ({
 						<Icon name="toc" />
 					</Link>
 					<LocalFileButton iconOnly />
-					<ResumeToggle />
 					<Link
 						to="/config"
 						search={{ from: '/history', name: undefined, origin: undefined }}

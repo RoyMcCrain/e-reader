@@ -15,7 +15,6 @@ import {
 	useReadLaterSources,
 	useRecency,
 } from '#components/library/library-sources'
-import { ResumeToggle } from '#components/library/ResumeToggle'
 import { SeriesRename } from '#components/library/SeriesRename'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import type { PendingBook } from '#components/providers/ReaderProvider'
@@ -522,7 +521,6 @@ const SeriesDetails = (props: SeriesDetailsProps) => {
 		<main className={`${styles.library} ${styles.series}`}>
 			<header className={styles.seriesBar}>
 				<SeriesBackLink from={seriesFrom} name={seriesName} />
-				<ResumeToggle />
 			</header>
 			<SeriesHeading
 				title={title}

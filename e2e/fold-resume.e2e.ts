@@ -210,6 +210,9 @@ test('a cloud book resumes with 続きを読む until its final page is read', a
 	).toHaveAttribute('aria-valuenow', '67')
 	const main = page.getByRole('main')
 	const header = page.getByRole('banner')
+	// One floating toggle, selected from the page, whose label reflects its state.
+	const toggle = page.getByRole('button', { name: /^前回の続きを(隠す|表示)$/ })
+	const show = page.getByRole('button', { name: '前回の続きを表示' })
 	const scrollDeep = async () => {
 		await main.evaluate((element) => {
 			element.scrollTop = element.scrollHeight
@@ -218,20 +221,35 @@ test('a cloud book resumes with 続きを読む until its final page is read', a
 			0,
 		)
 	}
+	// The toggle floats in the viewport's top-left corner, outside the header, whatever the scroll.
+	const expectCorner = async () => {
+		const box = (await toggle.boundingBox())!
+		expect(box).toMatchObject({ width: 44, height: 44 })
+		expect(box.x).toBeLessThanOrEqual(12)
+		expect(box.y).toBeLessThanOrEqual(12)
+		return box
+	}
 	await expect(resume).toHaveText('')
-	const hide = header.getByRole('button', { name: '前回の続きを隠す' })
-	await expect(hide).toHaveAttribute('aria-expanded', 'true')
-	// The toggle stays in the header while the list is scrolled deep.
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+	await expect(header.getByRole('button', { name: /前回の続き/ })).toHaveCount(
+		0,
+	)
+	const corner = await expectCorner()
+	// The banner clears the toggle horizontally instead of sliding under it.
+	expect((await section.boundingBox())!.x).toBeGreaterThanOrEqual(
+		corner.x + corner.width,
+	)
 	await scrollDeep()
-	await expect(hide).toBeInViewport({ ratio: 1 })
-	await hide.focus()
+	await expect(toggle).toBeInViewport({ ratio: 1 })
+	expect(await expectCorner()).toEqual(corner)
+	await toggle.focus()
 	await page.keyboard.press('Enter')
-	const show = header.getByRole('button', { name: '前回の続きを表示' })
 	await expect(show).toBeFocused()
 	await expect(show).toHaveAttribute('aria-expanded', 'false')
 	await expect(show).toHaveText('')
 	await expect(show).toBeInViewport({ ratio: 1 })
 	await expect(section).toBeHidden()
+	await expectCorner()
 	// Hiding the banner gives its row back: the header sits at the top and the list starts right below it.
 	const bar = (await header.boundingBox())!
 	expect(bar.y).toBe(0)
@@ -243,8 +261,10 @@ test('a cloud book resumes with 続きを読む until its final page is read', a
 	await expect(resume).toBeHidden()
 	await scrollDeep()
 	await expect(show).toBeInViewport({ ratio: 1 })
+	await expectCorner()
 	await show.click()
-	await expect(hide).toBeFocused()
+	await expect(toggle).toBeFocused()
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 	await expect(resume).toBeVisible()
 	await resume.click()
 	await expect(page.getByRole('img', { name: '画像 2 / 3' })).toBeVisible()
@@ -254,8 +274,7 @@ test('a cloud book resumes with 続きを読む until its final page is read', a
 	await page.reload()
 	await page.waitForLoadState('networkidle')
 	await expect(resumeSection(page)).toHaveCount(0)
-	await expect(hide).toHaveCount(0)
-	await expect(show).toHaveCount(0)
+	await expect(toggle).toHaveCount(0)
 })
 
 test('a failed EPUB open keeps the previous last session', async ({ page }) => {
