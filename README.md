@@ -4,7 +4,7 @@ EPUB と画像 ZIP を読む、日本語向けの小さな e-reader です。端
 
 ## 開発
 
-必要な環境: [Vite+ CLI](https://viteplus.dev/guide/)（`vp`）と Node.js 26.13.1（`.node-version`）。`vp install` は `packageManager` で指定した pnpm 10.26.1 と `pnpm-lock.yaml` を使います。
+必要な環境: [Vite+ CLI](https://viteplus.dev/guide/)（`vp`）と Node.js 26.15.0（`.node-version`）。`vp install` は `packageManager` で指定した pnpm 10.26.1 と `pnpm-lock.yaml` を使います。
 
 ```bash
 vp install --frozen-lockfile
