@@ -8,10 +8,10 @@ type ScrollMetrics = Pick<
 >
 
 export const scrollStateOf = (element: ScrollMetrics) => {
-	if (element.scrollWidth <= element.clientWidth) return 'none'
+	const maxScroll = element.scrollWidth - element.clientWidth
+	if (maxScroll <= 1) return 'none'
 	if (element.scrollLeft <= 1) return 'start'
-	if (element.scrollLeft >= element.scrollWidth - element.clientWidth - 1)
-		return 'end'
+	if (element.scrollLeft >= maxScroll - 1) return 'end'
 	return 'middle'
 }
 

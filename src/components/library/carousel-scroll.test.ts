@@ -12,9 +12,10 @@ test('detects overflow from the track width rather than the wider carousel width
 	expect(scrollStateOf(element(520, 500))).toBe('start')
 })
 
-test('reports a track that fits without overflow', () => {
+test('reports a track that fits or only overflows within the pixel tolerance', () => {
 	expect(scrollStateOf(element(500, 500))).toBe('none')
 	expect(scrollStateOf(element(480, 500))).toBe('none')
+	expect(scrollStateOf(element(501, 500, 1))).toBe('none')
 })
 
 test('reports start, middle, and end positions with the pixel tolerance', () => {
