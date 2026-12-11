@@ -2,6 +2,7 @@
 	min-height: 100%;
 	display: flex;
 	flex-direction: column;
+	padding-top: env(safe-area-inset-top);
 	padding-bottom: max(22px, env(safe-area-inset-bottom));
 	background: radial-gradient(
 		ellipse at 50% 38%,
