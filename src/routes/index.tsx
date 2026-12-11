@@ -14,6 +14,7 @@ import {
 	useCatalogScreen,
 	useRecency,
 } from '#components/library/library-sources'
+import { LibraryHeader } from '#components/library/LibraryHeader'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { downloadBookFile } from '#lib/library/book-file'
 import {
@@ -300,93 +301,92 @@ function Home() {
 		'newest',
 	).slice(0, 10)
 	return (
-		<main className={styles.home}>
-			<header className={styles.brand}>
-				<span>栞</span>
-				<small>SHIORI · BROWSER READER</small>
-			</header>
-			<section className={styles.intro}>
-				<h1>
-					ページをひらいて、
-					<br />
-					物語の中へ。
-				</h1>
-				<p>
-					<Link
-						className={styles.bookshelfLink}
-						to="/bookshelf"
-						search={{ from: undefined }}
-					>
-						本棚を開く
-					</Link>
-				</p>
-			</section>
-			<OfflinePreview
-				savedBooks={saves.savedBooks}
-				savedSeries={saves.savedSeries}
-				seriesBusy={saves.seriesBusy}
-				saveBusyId={saves.saveBusyId}
-				removeSave={saves.removeSave}
-				removeSeries={saves.removeSeries}
-				setSaveError={setSaveError}
-			/>
-			{saveError && <p role="alert">{saveError}</p>}
-			{loading ? (
-				<p>本を確認しています…</p>
-			) : listError === 'auth' ? (
-				<p>
-					本を読むにはログインが必要です。{' '}
-					<a href="https://reader.rrrr.dev/">ログイン</a>
-				</p>
-			) : listError ? (
-				<div>
+		<div className={styles.home}>
+			<LibraryHeader current="/" />
+			<main className={styles.homeBody}>
+				<section className={styles.intro}>
+					<h1>
+						ページをひらいて、
+						<br />
+						物語の中へ。
+					</h1>
 					<p>
-						{listError === 'unavailable'
-							? '本は現在利用できません。'
-							: '本を確認できませんでした。'}
-					</p>
-					<button onClick={catalog.retry}>再試行</button>
-				</div>
-			) : books.length === 0 ? (
-				<p>本はありません。</p>
-			) : (
-				<>
-					<RecentBooksPreview books={books} />
-					{newBooks.length > 0 && (
-						<section
-							className={styles.preview}
-							aria-labelledby="top-new-heading"
+						<Link
+							className={styles.bookshelfLink}
+							to="/bookshelf"
+							search={{ from: undefined }}
 						>
-							<div className={styles.previewHead}>
-								<h2 id="top-new-heading">新しい本</h2>
-								<span>最大10</span>
-								<Link
-									className={styles.previewMore}
-									to="/bookshelf"
-									search={{ from: undefined }}
-								>
-									すべて見る
-								</Link>
-							</div>
-							<ul className={styles.previewGrid}>
-								{newBooks.map((book) => (
-									<li key={book.id}>
-										<SeriesBook book={book} from="/" />
-									</li>
-								))}
-							</ul>
-						</section>
-					)}
-					<RandomPickup
-						books={randomBooks}
-						savedIds={savedIds}
-						saveBusyId={saves.saveBusyId}
-						onToggleSave={saves.toggleSave}
-						onReroll={catalog.reroll}
-					/>
-				</>
-			)}
-		</main>
+							本棚を開く
+						</Link>
+					</p>
+				</section>
+				<OfflinePreview
+					savedBooks={saves.savedBooks}
+					savedSeries={saves.savedSeries}
+					seriesBusy={saves.seriesBusy}
+					saveBusyId={saves.saveBusyId}
+					removeSave={saves.removeSave}
+					removeSeries={saves.removeSeries}
+					setSaveError={setSaveError}
+				/>
+				{saveError && <p role="alert">{saveError}</p>}
+				{loading ? (
+					<p>本を確認しています…</p>
+				) : listError === 'auth' ? (
+					<p>
+						本を読むにはログインが必要です。{' '}
+						<a href="https://reader.rrrr.dev/">ログイン</a>
+					</p>
+				) : listError ? (
+					<div>
+						<p>
+							{listError === 'unavailable'
+								? '本は現在利用できません。'
+								: '本を確認できませんでした。'}
+						</p>
+						<button onClick={catalog.retry}>再試行</button>
+					</div>
+				) : books.length === 0 ? (
+					<p>本はありません。</p>
+				) : (
+					<>
+						<RecentBooksPreview books={books} />
+						{newBooks.length > 0 && (
+							<section
+								className={styles.preview}
+								aria-labelledby="top-new-heading"
+							>
+								<div className={styles.previewHead}>
+									<h2 id="top-new-heading">新しい本</h2>
+									<span>最大10</span>
+									<Link
+										className={styles.previewMore}
+										to="/bookshelf"
+										search={{ from: undefined }}
+									>
+										すべて見る
+									</Link>
+								</div>
+								<ul className={styles.previewGrid}>
+									{newBooks.map((book) => (
+										<li key={book.id}>
+											<SeriesBook book={book} from="/" />
+										</li>
+									))}
+								</ul>
+							</section>
+						)}
+						<RandomPickup
+							books={randomBooks}
+							savedIds={savedIds}
+							saveBusyId={saves.saveBusyId}
+							onToggleSave={saves.toggleSave}
+							onReroll={catalog.reroll}
+						/>
+					</>
+				)}
+			</main>
+		</div>
 	)
 }
 

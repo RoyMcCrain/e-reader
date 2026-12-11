@@ -26,17 +26,20 @@ const mockBooks = async (
 	)
 }
 
-test('top previews at most ten new books without a file input', async ({
-	page,
-}) => {
+test('top previews at most ten new books', async ({ page }) => {
 	await mockBooks(page, books)
 	await page.goto('/')
 	await expect(page.getByRole('heading', { name: /物語の中へ/ })).toBeVisible()
-	await expect(page.locator('input[type=file]')).toHaveCount(0)
 	await expect(page.getByRole('link', { name: '本棚を開く' })).toHaveAttribute(
 		'href',
 		'/bookshelf',
 	)
+	await expect(
+		page.getByRole('link', { name: '本棚', exact: true }),
+	).toHaveAttribute('href', '/bookshelf')
+	await expect(
+		page.getByRole('link', { name: '履歴', exact: true }),
+	).toHaveAttribute('href', '/history')
 	await expect(page.getByRole('link', { name: '最近読んだ本' })).toHaveCount(0)
 	await expect(page.getByRole('region', { name: 'シリーズ' })).toHaveCount(0)
 	const recent = page.getByRole('region', { name: '新しい本' })
@@ -93,7 +96,7 @@ test('top rerolls the random pickup on demand', async ({ page }) => {
 	await expect(random.getByRole('link')).toHaveCount(10)
 })
 
-test('settings are available from the bookshelf instead of the top page', async ({
+test('settings are available from the shared header on the top page', async ({
 	page,
 }) => {
 	await mockBooks(page, books)
@@ -102,14 +105,31 @@ test('settings are available from the bookshelf instead of the top page', async 
 		page.getByRole('heading', { name: 'ランダムピックアップ' }),
 	).toBeVisible()
 	await expect(
-		page.getByRole('button', { name: '設定', exact: true }),
-	).toHaveCount(0)
+		page.getByRole('link', { name: '設定', exact: true }),
+	).toBeVisible()
 	await expect(page.getByText('本は読書時に取得します。')).toHaveCount(0)
 	await expect(page.getByText(/操作：画面の左右端をタップ/)).toHaveCount(0)
 
-	await page.getByRole('link', { name: '本棚を開く' }).click()
 	await page.getByRole('link', { name: '設定', exact: true }).click()
 	await expect(page.getByRole('heading', { name: '表示' })).toBeVisible()
+})
+
+test('the top header scrolls away with the page', async ({ page }) => {
+	await page.setViewportSize({ width: 800, height: 500 })
+	await mockBooks(page, books)
+	await page.goto('/')
+	const header = page.getByRole('banner')
+	await expect(header).toBeVisible()
+	const before = (await header.boundingBox())!
+	const scrollTop = await page.getByRole('main').evaluate((element) => {
+		const scroller = element.parentElement?.parentElement
+		if (!scroller) throw new Error('The top page scroller is missing')
+		scroller.scrollTop = 80
+		return scroller.scrollTop
+	})
+	expect(scrollTop).toBeGreaterThan(0)
+	const after = (await header.boundingBox())!
+	expect(after.y).toBeLessThan(before.y)
 })
 
 test('top shows recently read books in recency order capped at ten', async ({
