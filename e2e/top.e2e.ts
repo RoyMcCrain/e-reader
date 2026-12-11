@@ -132,6 +132,31 @@ test('the top header scrolls away with the page', async ({ page }) => {
 	expect(after.y).toBeLessThan(before.y)
 })
 
+test('top hides the shared header while a local book is open', async ({
+	page,
+}) => {
+	const pixel = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZt8AAAAASUVORK5CYII=',
+		'base64',
+	)
+	const writer = new ZipWriter(new BlobWriter())
+	await writer.add('page.png', new Uint8ArrayReader(pixel))
+	const archive = Buffer.from(await (await writer.close()).arrayBuffer())
+	await mockBooks(page, [])
+	await page.goto('/')
+	const settings = page.getByRole('link', { name: '設定', exact: true })
+	await expect(settings).toBeVisible()
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'comic.zip',
+		mimeType: 'application/zip',
+		buffer: archive,
+	})
+	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
+	await expect(settings).toBeHidden()
+	await page.getByRole('button', { name: '本を閉じる' }).click()
+	await expect(settings).toBeVisible()
+})
+
 test('top shows recently read books in recency order capped at ten', async ({
 	page,
 }) => {

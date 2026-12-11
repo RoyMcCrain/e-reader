@@ -99,7 +99,10 @@ const AppShell = () => {
 				</div>
 			)}
 			{!reading && active && <LastSessionResume onOpen={setFile} />}
-			<div hidden={Boolean(reading && from)} className={shellStyles.shellBody}>
+			<div
+				hidden={Boolean(reading && active)}
+				className={shellStyles.shellBody}
+			>
 				<Outlet />
 			</div>
 		</div>
