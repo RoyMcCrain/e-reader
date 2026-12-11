@@ -4,11 +4,10 @@ import {
 	BookshelfBook,
 	BookCover,
 	LibraryStateMessage,
-	LocalFileButton,
 } from '#components/library/Bookshelf'
 import type { BookshelfProps } from '#components/library/Bookshelf'
 import { useRecency } from '#components/library/library-sources'
-import { Icon } from '#components/reader/Icon'
+import { LibraryHeader } from '#components/library/LibraryHeader'
 import { formatReadAt, selectHistoryEntries } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
 import type { CloudBook } from '#lib/library/types'
@@ -138,31 +137,7 @@ export const History = ({
 	const ready = !loading && !listError
 	return (
 		<div className={styles.layout}>
-			<header className={styles.header}>
-				<a className={styles.brand} href="/">
-					<strong className={styles.mark}>栞</strong>
-					<span>BOOKSHELF</span>
-				</a>
-				<nav className={styles.shelfNav} aria-label="メインナビゲーション">
-					<Link
-						to="/bookshelf"
-						search={{ from: undefined }}
-						aria-label="本棚"
-						title="本棚"
-					>
-						<Icon name="toc" />
-					</Link>
-					<LocalFileButton iconOnly />
-					<Link
-						to="/config"
-						search={{ from: '/history', name: undefined, origin: undefined }}
-						aria-label="設定"
-						title="設定"
-					>
-						<Icon name="settings" />
-					</Link>
-				</nav>
-			</header>
+			<LibraryHeader current="/history" />
 			<main className={styles.page}>
 				<div className={styles.intro}>
 					<p className={styles.eyebrow}>あなたの本を、あなたの端末で。</p>

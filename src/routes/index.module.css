@@ -2,9 +2,8 @@
 	min-height: 100%;
 	display: flex;
 	flex-direction: column;
-	padding: max(32px, env(safe-area-inset-top))
-		max(24px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom))
-		max(24px, env(safe-area-inset-left));
+	padding-top: env(safe-area-inset-top);
+	padding-bottom: max(22px, env(safe-area-inset-bottom));
 	background: radial-gradient(
 		ellipse at 50% 38%,
 		var(--paper) 0,
@@ -12,37 +11,13 @@
 	);
 	color: var(--text-strong);
 }
-.brand {
+.homeBody {
+	flex: 1 1 auto;
+	min-height: 0;
 	display: flex;
-	align-items: center;
-	gap: 12px;
-	color: var(--brand-alt);
-	position: sticky;
-	inset-block-start: 0;
-	z-index: 2;
-	padding-block: 8px;
-	/* Pushes only the sticky row clear of the collapsed corner toggle. */
-	padding-inline-start: max(
-		0px,
-		calc(
-			var(--resume-corner-clearance, 0px) - max(24px, env(safe-area-inset-left))
-		)
-	);
-	background: var(--paper);
-}
-.brand > span {
-	display: grid;
-	place-items: center;
-	width: 40px;
-	height: 40px;
-	border-radius: 13px;
-	background: var(--brand-alt);
-	color: var(--white);
-	font-size: 22px;
-}
-.brand small {
-	font-size: 10px;
-	letter-spacing: 0.16em;
+	flex-direction: column;
+	padding: 32px max(24px, env(safe-area-inset-right)) 0
+		max(24px, env(safe-area-inset-left));
 }
 .bookshelfLink {
 	color: var(--brand);
@@ -197,8 +172,8 @@
 	color: var(--error);
 }
 @media (max-width: 480px) {
-	.home {
-		padding-top: max(22px, env(safe-area-inset-top));
+	.homeBody {
+		padding-top: 22px;
 	}
 	.intro {
 		padding: 28px 0;

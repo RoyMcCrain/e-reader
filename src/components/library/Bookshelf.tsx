@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 import { useCarouselTrack } from '#components/library/carousel-scroll'
 import { LibraryEditor } from '#components/library/LibraryEditor'
-import { useReaderApp } from '#components/providers/ReaderProvider'
+import { LibraryHeader } from '#components/library/LibraryHeader'
 import { Icon } from '#components/reader/Icon'
 import {
 	filterBooks,
@@ -283,47 +283,6 @@ const FilterControls = ({
 				</button>
 			)}
 		</div>
-	)
-}
-
-interface LocalFileButtonProps {
-	iconOnly?: boolean
-}
-
-export const LocalFileButton = ({ iconOnly = false }: LocalFileButtonProps) => {
-	const { setFile } = useReaderApp()
-	const input = useRef<HTMLInputElement>(null)
-	const [message, setMessage] = useState('')
-	const label = 'ファイルを開く'
-	return (
-		<>
-			<button
-				type="button"
-				aria-label={iconOnly ? label : undefined}
-				title={iconOnly ? label : undefined}
-				onClick={() => input.current?.click()}
-			>
-				{iconOnly ? <Icon name="folder-open" /> : label}
-			</button>
-			<input
-				ref={input}
-				type="file"
-				accept=".epub,.zip,application/epub+zip,application/zip"
-				hidden
-				onChange={(event) => {
-					const selected = event.currentTarget.files?.[0]
-					event.currentTarget.value = ''
-					if (!selected) return
-					if (!/\.(epub|zip)$/i.test(selected.name)) {
-						setMessage('EPUBまたは画像ZIPを選んでください。')
-						return
-					}
-					setMessage('')
-					setFile(selected)
-				}}
-			/>
-			{message && <span role="alert">{message}</span>}
-		</>
 	)
 }
 
@@ -780,36 +739,6 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 	)
 }
 
-const BookshelfHeader = ({
-	books,
-	onBooksSaved,
-}: {
-	books: CloudBook[]
-	onBooksSaved?: (books: CloudBook[]) => void
-}) => (
-	<header className={styles.header}>
-		<a className={styles.brand} href="/">
-			<strong className={styles.mark}>栞</strong>
-			<span>BOOKSHELF</span>
-		</a>
-		<nav className={styles.shelfNav} aria-label="メインナビゲーション">
-			<Link to="/history" aria-label="履歴" title="履歴">
-				<Icon name="clock" />
-			</Link>
-			<LocalFileButton iconOnly />
-			{onBooksSaved && <LibraryEditor books={books} onSaved={onBooksSaved} />}
-			<Link
-				to="/config"
-				search={{ from: '/bookshelf', name: undefined, origin: undefined }}
-				aria-label="設定"
-				title="設定"
-			>
-				<Icon name="settings" />
-			</Link>
-		</nav>
-	</header>
-)
-
 // Exact match on the group key; the name is never interpolated into a selector.
 // Moves only the shelf's own overflow container, so the page above it stays put.
 const scrollToSeriesShelf = (container: HTMLElement, seriesTarget: string) => {
@@ -872,7 +801,11 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 	)
 	return (
 		<div className={styles.layout}>
-			<BookshelfHeader books={books} onBooksSaved={props.onBooksSaved} />
+			<LibraryHeader current="/bookshelf">
+				{props.onBooksSaved && (
+					<LibraryEditor books={books} onSaved={props.onBooksSaved} />
+				)}
+			</LibraryHeader>
 			<main
 				ref={attachScroller}
 				className={styles.page}
