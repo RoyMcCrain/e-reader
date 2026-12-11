@@ -2,8 +2,13 @@ import { useCallback, useRef, useState } from 'react'
 
 export type ScrollState = 'none' | 'start' | 'middle' | 'end'
 
-const scrollStateOf = (element: HTMLElement, carousel: HTMLElement) => {
-	if (element.scrollWidth <= carousel.clientWidth) return 'none'
+type ScrollMetrics = Pick<
+	HTMLElement,
+	'clientWidth' | 'scrollLeft' | 'scrollWidth'
+>
+
+export const scrollStateOf = (element: ScrollMetrics) => {
+	if (element.scrollWidth <= element.clientWidth) return 'none'
 	if (element.scrollLeft <= 1) return 'start'
 	if (element.scrollLeft >= element.scrollWidth - element.clientWidth - 1)
 		return 'end'
@@ -13,10 +18,9 @@ const scrollStateOf = (element: HTMLElement, carousel: HTMLElement) => {
 // Tracks scroll, resize, and item changes of a track; returns the cleanup that stops tracking.
 const watchTrack = (
 	element: HTMLElement,
-	carousel: HTMLElement,
 	onState: (state: ScrollState) => void,
 ) => {
-	const update = () => onState(scrollStateOf(element, carousel))
+	const update = () => onState(scrollStateOf(element))
 	update()
 	element.addEventListener('scroll', update)
 	let frame = 0
@@ -42,9 +46,8 @@ export const useCarouselTrack = () => {
 	const track = useRef<HTMLUListElement | null>(null)
 	const attach = useCallback((element: HTMLUListElement | null) => {
 		track.current = element
-		const carousel = element?.parentElement
-		if (!element || !carousel) return undefined
-		const stop = watchTrack(element, carousel, setScrollState)
+		if (!element) return undefined
+		const stop = watchTrack(element, setScrollState)
 		return () => {
 			stop()
 			track.current = null
