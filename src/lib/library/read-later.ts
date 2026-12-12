@@ -1,3 +1,4 @@
+import { notifyCatalogDenied } from '#lib/library/catalog-access'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { listOfflineSaves } from '#lib/library/offline-books'
 import type { OfflineSave } from '#lib/library/offline-books'
@@ -97,6 +98,8 @@ export const listReadLaterState = async (): Promise<
 			signal: AbortSignal.timeout(10000),
 		})
 		if (!response.ok) {
+			if (response.status === 401 || response.status === 403)
+				notifyCatalogDenied()
 			await response.body?.cancel()
 			return undefined
 		}
@@ -109,34 +112,60 @@ export const listReadLaterState = async (): Promise<
 export const listReadLater = async (): Promise<ReadLaterEntry[] | undefined> =>
 	(await listReadLaterState())?.books
 
-const writeAt = async (path: string, method: 'PUT' | 'DELETE') => {
+const writeAt = async (
+	path: string,
+	method: 'PUT' | 'DELETE',
+): Promise<unknown> => {
 	const response = await fetch(path, {
 		method,
 		credentials: 'same-origin',
 	})
 	if (!response.ok) {
+		if (response.status === 401 || response.status === 403)
+			notifyCatalogDenied()
 		await response.body?.cancel()
 		throw new Error(`HTTP ${response.status}`)
 	}
+	return response.json().catch(() => undefined)
 }
 
-const writeReadLater = (bookId: string, method: 'PUT' | 'DELETE') =>
-	writeAt(`/api/read-later/${bookId}`, method)
+const currentSeconds = () => Math.floor(Date.now() / 1000)
 
-const writeReadLaterSeries = (series: string, method: 'PUT' | 'DELETE') =>
-	writeAt(`/api/read-later-series/${encodeURIComponent(series)}`, method)
+const savedBookFrom = (body: unknown, bookId: string): ReadLaterEntry => {
+	const saved = isRecord(body) ? parseEntry(body.saved) : undefined
+	return saved ?? { bookId, savedAt: currentSeconds() }
+}
 
-export const saveReadLater = (bookId: string): Promise<void> =>
-	writeReadLater(bookId, 'PUT')
+const savedSeriesFrom = (
+	body: unknown,
+	series: string,
+): ReadLaterSeriesEntry => {
+	const saved = isRecord(body) ? parseSeriesEntry(body.saved) : undefined
+	return saved ?? { series, savedAt: currentSeconds() }
+}
+
+export const saveReadLater = async (bookId: string): Promise<ReadLaterEntry> =>
+	savedBookFrom(await writeAt(`/api/read-later/${bookId}`, 'PUT'), bookId)
 
 export const removeReadLater = (bookId: string): Promise<void> =>
-	writeReadLater(bookId, 'DELETE')
+	writeAt(`/api/read-later/${bookId}`, 'DELETE').then(() => undefined)
 
-export const saveReadLaterSeries = (series: string): Promise<void> =>
-	writeReadLaterSeries(series, 'PUT')
+export const saveReadLaterSeries = async (
+	series: string,
+): Promise<ReadLaterSeriesEntry> =>
+	savedSeriesFrom(
+		await writeAt(
+			`/api/read-later-series/${encodeURIComponent(series)}`,
+			'PUT',
+		),
+		series,
+	)
 
 export const removeReadLaterSeries = (series: string): Promise<void> =>
-	writeReadLaterSeries(series, 'DELETE')
+	writeAt(
+		`/api/read-later-series/${encodeURIComponent(series)}`,
+		'DELETE',
+	).then(() => undefined)
 
 const metadataOf = (
 	bookId: string,

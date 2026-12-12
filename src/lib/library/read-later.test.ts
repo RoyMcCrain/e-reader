@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 
+import { subscribeCatalogDenied } from './catalog-access'
 import { saveOfflineBook, removeOfflineBook } from './offline-books'
 import {
 	fetchMergedReadLater,
@@ -189,6 +190,19 @@ describe('listReadLaterState', () => {
 			jsonResponse(200, { seriesSaves: [] })) as typeof fetch
 		expect(await listReadLaterState()).toBeUndefined()
 	})
+
+	test('announces catalog denial when access is rejected', async () => {
+		let denials = 0
+		const stop = subscribeCatalogDenied(() => {
+			denials += 1
+		})
+		globalThis.fetch = (async () =>
+			jsonResponse(403, { error: 'denied' })) as typeof fetch
+
+		expect(await listReadLaterState()).toBeUndefined()
+		expect(denials).toBe(1)
+		stop()
+	})
 })
 
 describe('listReadLater', () => {
@@ -230,15 +244,29 @@ describe('saveReadLater and removeReadLater', () => {
 		) => {
 			const url = input instanceof Request ? input.url : input.toString()
 			calls.push({ url, method: init?.method })
-			return new Response(null, { status: calls.length === 2 ? 500 : 200 })
+			if (calls.length === 2) return new Response(null, { status: 500 })
+			return jsonResponse(200, { saved: { bookId: id(1), savedAt: 42 } })
 		}) as typeof fetch
 
-		await saveReadLater(id(1))
+		expect(await saveReadLater(id(1))).toEqual({ bookId: id(1), savedAt: 42 })
 		await expect(removeReadLater(id(1))).rejects.toThrow('HTTP 500')
 		expect(calls).toEqual([
 			{ url: `/api/read-later/${id(1)}`, method: 'PUT' },
 			{ url: `/api/read-later/${id(1)}`, method: 'DELETE' },
 		])
+	})
+
+	test('announces catalog denial when a write is rejected', async () => {
+		let denials = 0
+		const stop = subscribeCatalogDenied(() => {
+			denials += 1
+		})
+		globalThis.fetch = (async () =>
+			new Response(null, { status: 401 })) as typeof fetch
+
+		await expect(saveReadLater(id(1))).rejects.toThrow('HTTP 401')
+		expect(denials).toBe(1)
+		stop()
 	})
 })
 
@@ -252,10 +280,11 @@ describe('saveReadLaterSeries and removeReadLaterSeries', () => {
 		) => {
 			const url = input instanceof Request ? input.url : input.toString()
 			calls.push({ url, method: init?.method })
-			return new Response(null, { status: calls.length === 2 ? 500 : 200 })
+			if (calls.length === 2) return new Response(null, { status: 500 })
+			return jsonResponse(200, { saved: { series, savedAt: 42 } })
 		}) as typeof fetch
 
-		await saveReadLaterSeries(series)
+		expect(await saveReadLaterSeries(series)).toEqual({ series, savedAt: 42 })
 		await expect(removeReadLaterSeries(series)).rejects.toThrow('HTTP 500')
 		const encoded = `/api/read-later-series/${encodeURIComponent(series)}`
 		expect(calls).toEqual([

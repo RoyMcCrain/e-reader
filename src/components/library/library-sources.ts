@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
 import { createLoadStore, useLoadStore } from '#components/library/load-store'
 import { useReaderApp } from '#components/providers/ReaderProvider'
@@ -6,8 +6,7 @@ import { pickRandomBooks } from '#lib/library/bookshelf'
 import { readCatalog } from '#lib/library/catalog'
 import type { CatalogError } from '#lib/library/catalog'
 import { subscribeCatalogDenied } from '#lib/library/catalog-access'
-import { loadReadLaterSources } from '#lib/library/read-later'
-import type { ReadLaterSources } from '#lib/library/read-later'
+import { readLaterStore } from '#lib/library/read-later-store'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -77,17 +76,19 @@ export const useCatalogScreen = ({
 	}
 }
 
-// Read-later sources load on mount, even with nothing saved; reload runs after each mutation.
+// Read-later sources are shared across screens; mutations update them optimistically.
+// A catalog denial also drops shared cloud save state instead of showing it to another account.
+subscribeCatalogDenied(readLaterStore.clearRemote)
+
 export const useReadLaterSources = () => {
-	const [store] = useState(() =>
-		createLoadStore<ReadLaterSources | undefined>({
-			initial: undefined,
-			load: (_signal, previous) => loadReadLaterSources().catch(() => previous),
-		}),
+	const snapshot = useSyncExternalStore(
+		readLaterStore.subscribe,
+		readLaterStore.getSnapshot,
+		readLaterStore.getSnapshot,
 	)
 	return {
-		sources: useLoadStore(store).value,
-		reload: () => store.reload(),
+		sources: snapshot.sources,
+		reload: readLaterStore.reload,
 	}
 }
 
