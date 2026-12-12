@@ -189,12 +189,13 @@ describe('readLaterStore', () => {
 
 	test('a load that started before a mutation cannot overwrite it', async () => {
 		const first = deferred<ReadLaterSources>()
+		const second = deferred<ReadLaterSources>()
 		let loads = 0
 		const store = createReadLaterStore(
 			deps({
 				loadSources: () => {
 					loads += 1
-					return first.promise
+					return loads === 1 ? first.promise : second.promise
 				},
 			}),
 		)
@@ -205,10 +206,19 @@ describe('readLaterStore', () => {
 		first.resolve(emptySources())
 		await initialLoad
 
-		expect(loads).toBe(1)
-		expect(store.getSnapshot().sources?.remote?.series).toEqual([
-			{ series: 'Saga', savedAt: 10 },
-		])
+		expect(loads).toBe(2)
+		second.resolve({
+			local: [],
+			remote: {
+				books: [{ bookId, savedAt: 5 }],
+				series: [{ series: 'Saga', savedAt: 10 }],
+			},
+		})
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(store.getSnapshot().sources?.remote).toEqual({
+			books: [{ bookId, savedAt: 5 }],
+			series: [{ series: 'Saga', savedAt: 10 }],
+		})
 	})
 
 	test('a newer removal cancels an earlier save download and wins', async () => {

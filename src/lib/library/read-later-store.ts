@@ -222,6 +222,7 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			return Promise.resolve()
 		const mutationRevisionAtStart = mutationRevision
 		const denialRevisionAtStart = denialRevision
+		let mutationStale = false
 		const task = deps
 			.loadSources()
 			.then(
@@ -229,7 +230,8 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 					// A mutation invalidates the whole read; a denial only requires dropping remote rows.
 					const mutated = mutationRevisionAtStart !== mutationRevision
 					const denied = denialRevisionAtStart !== denialRevision
-					if (!mutated) {
+					if (mutated) mutationStale = true
+					else {
 						committed = denied ? { ...sources, remote: undefined } : sources
 						if (!denied) loadedAt = deps.now()
 					}
@@ -239,6 +241,7 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			.then(() => {
 				loading = undefined
 				publish()
+				if (mutationStale) void load(true)
 			})
 		loading = task
 		publish()
