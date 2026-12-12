@@ -16,6 +16,7 @@ import {
 import { Reader } from '#components/reader/Reader'
 import { ReaderLoading } from '#components/reader/ReaderLoading'
 import { parseSeriesName } from '#lib/library/metadata'
+import { flushPositionsForRetry } from '#lib/reader/position-retry'
 import { flushPendingPositions } from '#lib/reader/positions'
 
 import shellStyles from '#routes/__root.module.css'
@@ -31,15 +32,21 @@ const readerOrigin = (pathname: string) =>
 const bindPositionRetries = (shell: HTMLDivElement | null) => {
 	if (!shell) return
 	const controller = new AbortController()
-	const retry = () => {
-		if (document.visibilityState !== 'hidden')
-			void flushPendingPositions().catch(() => {})
-	}
+	const retry = (event: Event) =>
+		flushPositionsForRetry(
+			event.type,
+			document.visibilityState,
+			flushPendingPositions,
+		)
 	const { signal } = controller
 	window.addEventListener('online', retry, { signal })
 	window.addEventListener('pagehide', retry, { signal })
 	document.addEventListener('visibilitychange', retry, { signal })
-	retry()
+	flushPositionsForRetry(
+		'online',
+		document.visibilityState,
+		flushPendingPositions,
+	)
 	return () => controller.abort()
 }
 
