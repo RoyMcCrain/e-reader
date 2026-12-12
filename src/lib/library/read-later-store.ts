@@ -197,11 +197,10 @@ const defaultDeps: ReadLaterStoreDeps = {
 
 export const createReadLaterStore = (deps = defaultDeps) => {
 	let committed: ReadLaterSources | undefined
-	let revision = 0
+	let mutationRevision = 0
+	let denialRevision = 0
 	let loadedAt = 0
 	let loading: Promise<void> | undefined
-	let staleLoad = false
-	let activeMutations = 0
 	const listeners = new Set<() => void>()
 	const pendingBooks = new Map<string, PendingBook>()
 	const pendingSeries = new Map<string, PendingSeries>()
@@ -221,16 +220,18 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 		if (loading) return loading
 		if (!force && committed !== undefined && deps.now() - loadedAt < freshMs)
 			return Promise.resolve()
-		const revisionAtStart = revision
+		const mutationRevisionAtStart = mutationRevision
+		const denialRevisionAtStart = denialRevision
 		const task = deps
 			.loadSources()
 			.then(
 				(sources) => {
-					if (revisionAtStart === revision) {
-						committed = sources
-						loadedAt = deps.now()
-					} else {
-						staleLoad = true
+					// A mutation invalidates the whole read; a denial only requires dropping remote rows.
+					const mutated = mutationRevisionAtStart !== mutationRevision
+					const denied = denialRevisionAtStart !== denialRevision
+					if (!mutated) {
+						committed = denied ? { ...sources, remote: undefined } : sources
+						if (!denied) loadedAt = deps.now()
 					}
 				},
 				() => undefined,
@@ -238,36 +239,15 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			.then(() => {
 				loading = undefined
 				publish()
-				if (staleLoad && activeMutations === 0) {
-					staleLoad = false
-					void load(true)
-				}
 			})
 		loading = task
 		publish()
 		return task
 	}
 
-	const finishMutation = () => {
-		activeMutations -= 1
-		if (activeMutations === 0 && staleLoad) {
-			staleLoad = false
-			void load(true)
-		}
-	}
-
 	const enqueue = <T>(key: string, job: () => Promise<T>): Promise<T> => {
-		activeMutations += 1
 		const previous = queues.get(key) ?? Promise.resolve()
-		const next = previous
-			.catch(() => undefined)
-			.then(async () => {
-				try {
-					return await job()
-				} finally {
-					finishMutation()
-				}
-			})
+		const next = previous.catch(() => undefined).then(job)
 		queues.set(key, next)
 		const cleanup = () => {
 			if (queues.get(key) === next) queues.delete(key)
@@ -286,14 +266,14 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 
 	const updateCommitted = (sources: ReadLaterSources) => {
 		committed = sources
-		revision += 1
+		mutationRevision += 1
 		publish()
 	}
 
 	const clearRemote = () => {
 		committed = committed ? { ...committed, remote: undefined } : undefined
 		loadedAt = 0
-		revision += 1
+		denialRevision += 1
 		publish()
 	}
 

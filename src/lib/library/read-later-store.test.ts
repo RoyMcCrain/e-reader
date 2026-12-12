@@ -155,15 +155,46 @@ describe('readLaterStore', () => {
 		expect(store.getSnapshot().sources?.remote).toBeUndefined()
 	})
 
+	test('a denial during the first load keeps device saves without reloading forever', async () => {
+		const loading = deferred<ReadLaterSources>()
+		let loads = 0
+		const localSave = {
+			bookId,
+			name: book.name,
+			format: book.format,
+			size: book.size,
+			savedAt: 100_000,
+		}
+		const store = createReadLaterStore(
+			deps({
+				loadSources: () => {
+					loads += 1
+					return loading.promise
+				},
+			}),
+		)
+
+		const initialLoad = store.reload()
+		store.clearRemote()
+		loading.resolve({
+			local: [localSave],
+			remote: { books: [{ bookId, savedAt: 1 }], series: [] },
+		})
+		await initialLoad
+
+		expect(loads).toBe(1)
+		expect(store.getSnapshot().sources?.local).toEqual([localSave])
+		expect(store.getSnapshot().sources?.remote).toBeUndefined()
+	})
+
 	test('a load that started before a mutation cannot overwrite it', async () => {
 		const first = deferred<ReadLaterSources>()
-		const second = deferred<ReadLaterSources>()
 		let loads = 0
 		const store = createReadLaterStore(
 			deps({
 				loadSources: () => {
 					loads += 1
-					return loads === 1 ? first.promise : second.promise
+					return first.promise
 				},
 			}),
 		)
@@ -174,15 +205,7 @@ describe('readLaterStore', () => {
 		first.resolve(emptySources())
 		await initialLoad
 
-		expect(loads).toBe(2)
-		second.resolve({
-			local: [],
-			remote: {
-				books: [],
-				series: [{ series: 'Saga', savedAt: 10 }],
-			},
-		})
-		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(loads).toBe(1)
 		expect(store.getSnapshot().sources?.remote?.series).toEqual([
 			{ series: 'Saga', savedAt: 10 },
 		])
