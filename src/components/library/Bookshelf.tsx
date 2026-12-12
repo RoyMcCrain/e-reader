@@ -37,11 +37,9 @@ export interface BookshelfProps {
 
 export interface BookshelfSaveProps {
 	savedIds: Set<string>
-	saveBusyId: string
 	onToggleSave: (book: CloudBook) => void
 	savedBooks: SavedBook[]
 	savedSeries: SavedSeries[]
-	seriesBusy: Set<string>
 	onToggleSeries: (series: string) => void
 	onRemoveSeries: (series: string) => void
 	onRemoveSave: (id: string) => void
@@ -112,10 +110,8 @@ export const BookshelfBook = ({
 
 interface SaveProps {
 	savedIds?: Set<string>
-	saveBusyId?: string
 	onToggleSave?: (book: CloudBook) => void
 	savedSeries?: SavedSeries[]
-	seriesBusy?: Set<string>
 	onToggleSeries?: (series: string) => void
 }
 
@@ -127,12 +123,10 @@ const saveName = (book: CloudBook, saved: boolean) =>
 export const SaveButton = ({
 	book,
 	saved,
-	busy,
 	onToggle,
 }: {
 	book: CloudBook
 	saved: boolean
-	busy: boolean
 	onToggle: (book: CloudBook) => void
 }) => (
 	<button
@@ -144,7 +138,6 @@ export const SaveButton = ({
 				: styles.saveButton
 		}
 		aria-label={saveName(book, saved)}
-		disabled={busy}
 		onClick={() => onToggle(book)}
 	>
 		<Icon name="bookmark" />
@@ -154,13 +147,11 @@ export const SaveButton = ({
 export const SeriesSaveButton = ({
 	series,
 	saved,
-	busy,
 	onToggle,
 	className,
 }: {
 	series: string
 	saved: boolean
-	busy: boolean
 	onToggle: (series: string) => void
 	className?: string
 }) => (
@@ -173,7 +164,6 @@ export const SeriesSaveButton = ({
 				? `${series}シリーズの保存済みを取り消す`
 				: `${series}シリーズを後で読むために保存`
 		}
-		disabled={busy}
 		onClick={() => onToggle(series)}
 	>
 		<Icon name="bookmark" />
@@ -184,7 +174,6 @@ export const SeriesSaveButton = ({
 export const ShelfItem = ({
 	book,
 	savedIds,
-	saveBusyId,
 	onToggleSave,
 	children,
 }: SaveProps & { book: CloudBook; children: ReactNode }) => (
@@ -194,7 +183,6 @@ export const ShelfItem = ({
 			<SaveButton
 				book={book}
 				saved={savedIds?.has(book.id) ?? false}
-				busy={saveBusyId === book.id}
 				onToggle={onToggleSave}
 			/>
 		)}
@@ -506,7 +494,6 @@ const AllBooksContent = ({
 									(entry) => entry.series === saveSeries,
 								) ?? false
 							}
-							busy={save.seriesBusy?.has(saveSeries) ?? false}
 							onToggle={save.onToggleSeries}
 						/>
 					)}
@@ -576,7 +563,6 @@ const OfflineShelf = ({
 	savedBooks,
 	savedSeries,
 	busyId,
-	seriesBusy,
 	onOpenSave,
 	onRemoveSave,
 	onRemoveSeries,
@@ -587,7 +573,6 @@ const OfflineShelf = ({
 	| 'savedBooks'
 	| 'savedSeries'
 	| 'busyId'
-	| 'seriesBusy'
 	| 'onOpenSave'
 	| 'onRemoveSave'
 	| 'onRemoveSeries'
@@ -624,7 +609,6 @@ const OfflineShelf = ({
 							type="button"
 							className={styles.removeButton}
 							aria-label={`${entry.series}シリーズを後で読むから削除`}
-							disabled={seriesBusy.size > 0}
 							onClick={() => onRemoveSeries(entry.series)}
 						>
 							削除
@@ -678,7 +662,6 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 		sort,
 		savedBooks,
 		savedSeries,
-		seriesBusy,
 		onOpenSave,
 		onRemoveSave,
 		onRemoveSeries,
@@ -687,10 +670,8 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 	} = props
 	const save = {
 		savedIds: props.savedIds,
-		saveBusyId: props.saveBusyId,
 		onToggleSave: props.onToggleSave,
 		savedSeries: props.savedSeries,
-		seriesBusy: props.seriesBusy,
 		onToggleSeries: props.onToggleSeries,
 	}
 	return (
@@ -704,7 +685,6 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 				<OfflineShelf
 					savedBooks={savedBooks}
 					savedSeries={savedSeries}
-					seriesBusy={seriesBusy}
 					busyId={busyId}
 					onOpenSave={onOpenSave}
 					onRemoveSave={onRemoveSave}
