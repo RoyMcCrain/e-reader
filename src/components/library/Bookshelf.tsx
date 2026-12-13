@@ -1,10 +1,18 @@
 import { Link } from '@tanstack/react-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 
-import { useCarouselTrack } from '#components/library/carousel-scroll'
+import {
+	BookCover,
+	BookshelfBook,
+	SeriesSaveButton,
+	ShelfItem,
+} from '#components/library/BookCard'
+import type { BookActions, SaveProps } from '#components/library/BookCard'
+import { Carousel } from '#components/library/Carousel'
+import type { LibraryScreenProps } from '#components/library/library-screen'
 import { LibraryEditor } from '#components/library/LibraryEditor'
 import { LibraryHeader } from '#components/library/LibraryHeader'
+import { LibraryState } from '#components/library/LibraryState'
 import { Icon } from '#components/reader/Icon'
 import {
 	filterBooks,
@@ -13,8 +21,7 @@ import {
 	groupBooksByUploadDate,
 	sortBooks,
 } from '#lib/library/bookshelf'
-import type { BookSort, RelatedSeriesEntry } from '#lib/library/bookshelf'
-import { fileBaseName } from '#lib/library/file-name'
+import type { BookSort } from '#lib/library/bookshelf'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
 import type { GenreFilter } from '#lib/library/genres'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
@@ -23,14 +30,7 @@ import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
 
-export interface BookshelfProps {
-	books: CloudBook[]
-	loading: boolean
-	listError: 'auth' | 'offline' | 'unavailable' | ''
-	retry: () => void
-	busyId: string
-	openBook: (book: CloudBook) => void
-	downloadError: string
+export interface BookshelfProps extends LibraryScreenProps {
 	seriesTarget?: string
 	onBooksSaved?: (books: CloudBook[]) => void
 }
@@ -45,166 +45,6 @@ export interface BookshelfSaveProps {
 	onRemoveSave: (id: string) => void
 	onOpenSave: (save: SavedBook) => void
 }
-
-export const coverPalette = [
-	'linear-gradient(145deg,var(--cover-1a),var(--cover-1b))',
-	'linear-gradient(145deg,var(--cover-2a),var(--cover-2b))',
-	'linear-gradient(145deg,var(--cover-3a),var(--cover-3b))',
-	'linear-gradient(145deg,var(--cover-4a),var(--cover-4b))',
-	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
-]
-
-interface BookActions {
-	busyId: string
-	openBook: (book: CloudBook) => void
-}
-
-export const BookCover = ({
-	book,
-	title = book.name,
-}: {
-	book: CloudBook
-	title?: string
-}) => {
-	const [coverLoaded, setCoverLoaded] = useState(false)
-	return (
-		<>
-			<span
-				className={styles.cover}
-				style={{
-					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
-				}}
-			>
-				<img
-					className={styles.coverImage}
-					src={`/api/books/${encodeURIComponent(book.id)}/cover`}
-					alt=""
-					loading="lazy"
-					decoding="async"
-					data-loaded={coverLoaded}
-					onLoad={() => setCoverLoaded(true)}
-				/>
-				<span className={styles.spine} />
-				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
-				<span className={styles.badge}>{book.format.toUpperCase()}</span>
-			</span>
-			<span className={styles.cardTitle}>{title}</span>
-		</>
-	)
-}
-
-export const BookshelfBook = ({
-	book,
-	busyId,
-	openBook,
-}: BookActions & { book: CloudBook }) => (
-	<button
-		className={styles.book}
-		aria-label={`${book.name}、${book.format.toUpperCase()}`}
-		disabled={Boolean(busyId)}
-		onClick={() => openBook(book)}
-	>
-		<BookCover book={book} />
-	</button>
-)
-
-interface SaveProps {
-	savedIds?: Set<string>
-	onToggleSave?: (book: CloudBook) => void
-	savedSeries?: SavedSeries[]
-	onToggleSeries?: (series: string) => void
-}
-
-const saveName = (book: CloudBook, saved: boolean) =>
-	saved
-		? `${book.name}の保存済みを取り消す`
-		: `${book.name}を後で読むために保存`
-
-export const SaveButton = ({
-	book,
-	saved,
-	onToggle,
-}: {
-	book: CloudBook
-	saved: boolean
-	onToggle: (book: CloudBook) => void
-}) => (
-	<button
-		type="button"
-		data-save-button
-		className={
-			saved
-				? `${styles.saveButton} ${styles.saveButtonSaved}`
-				: styles.saveButton
-		}
-		aria-label={saveName(book, saved)}
-		onClick={() => onToggle(book)}
-	>
-		<Icon name="bookmark" />
-	</button>
-)
-
-export const SeriesSaveButton = ({
-	series,
-	saved,
-	onToggle,
-	className,
-}: {
-	series: string
-	saved: boolean
-	onToggle: (series: string) => void
-	className?: string
-}) => (
-	<button
-		type="button"
-		data-save-button
-		className={`${saved ? `${styles.saveButton} ${styles.saveButtonSaved}` : styles.saveButton} ${className ?? ''}`}
-		aria-label={
-			saved
-				? `${series}シリーズの保存済みを取り消す`
-				: `${series}シリーズを後で読むために保存`
-		}
-		onClick={() => onToggle(series)}
-	>
-		<Icon name="bookmark" />
-	</button>
-)
-
-// The save button is a sibling of the card link/button, never nested inside it.
-export const ShelfItem = ({
-	book,
-	savedIds,
-	onToggleSave,
-	children,
-}: SaveProps & { book: CloudBook; children: ReactNode }) => (
-	<li className={onToggleSave ? styles.cardCell : undefined}>
-		{children}
-		{onToggleSave && (
-			<SaveButton
-				book={book}
-				saved={savedIds?.has(book.id) ?? false}
-				onToggle={onToggleSave}
-			/>
-		)}
-	</li>
-)
-
-export const SeriesBook = ({
-	book,
-	from = '/bookshelf',
-}: {
-	book: CloudBook
-	from?: '/' | '/bookshelf'
-}) => (
-	<Link
-		className={styles.book}
-		to="/bookshelf/series"
-		search={{ name: book.series, from }}
-		aria-label={`${book.name}、${book.format.toUpperCase()}`}
-	>
-		<BookCover book={book} />
-	</Link>
-)
 
 interface FilterControlsProps {
 	query: string
@@ -292,6 +132,7 @@ const RecentBooks = ({
 			</div>
 			{recent.length ? (
 				<Carousel
+					className={styles.carousel}
 					listLabel="最近アップロードされた本の一覧"
 					prevLabel="最近アップロードされた本を前へ"
 					nextLabel="最近アップロードされた本を次へ"
@@ -319,74 +160,6 @@ interface AllBooksProps extends SaveProps, BookActions {
 	sort: BookSort
 }
 
-interface CarouselProps {
-	listLabel: string
-	prevLabel: string
-	nextLabel: string
-	children: ReactNode
-}
-
-const Carousel = ({
-	listLabel,
-	prevLabel,
-	nextLabel,
-	children,
-}: CarouselProps) => {
-	const { track, attach, scrollState } = useCarouselTrack()
-	const scroll = (direction: number) =>
-		track.current?.scrollBy({
-			left: direction * track.current.clientWidth * 0.8,
-		})
-	return (
-		<div className={styles.carousel}>
-			<button
-				aria-label={prevLabel}
-				disabled={scrollState === 'start' || scrollState === 'none'}
-				onClick={() => scroll(-1)}
-			>
-				‹
-			</button>
-			<ul ref={attach} aria-label={listLabel}>
-				{children}
-			</ul>
-			<button
-				aria-label={nextLabel}
-				disabled={scrollState === 'end' || scrollState === 'none'}
-				onClick={() => scroll(1)}
-			>
-				›
-			</button>
-		</div>
-	)
-}
-
-export const RelatedSeriesCarousel = ({
-	entries,
-	from,
-}: {
-	entries: RelatedSeriesEntry[]
-	from?: '/' | '/bookshelf' | '/history'
-}) => (
-	<Carousel
-		listLabel="同じ著者の別シリーズの一覧"
-		prevLabel="同じ著者の別シリーズを前へ"
-		nextLabel="同じ著者の別シリーズを次へ"
-	>
-		{entries.map(({ series, book }) => (
-			<li key={series}>
-				<Link
-					className={styles.book}
-					to="/bookshelf/series"
-					search={{ name: series, from }}
-					aria-label={series}
-				>
-					<BookCover book={book} title={series} />
-				</Link>
-			</li>
-		))}
-	</Carousel>
-)
-
 const SeriesCarousel = ({
 	name,
 	books,
@@ -399,6 +172,7 @@ const SeriesCarousel = ({
 		books: CloudBook[]
 	}) => (
 	<Carousel
+		className={styles.carousel}
 		listLabel={`${name}の本`}
 		prevLabel={`${name}を前へ`}
 		nextLabel={`${name}を次へ`}
@@ -520,32 +294,6 @@ const AllBooks = (props: AllBooksProps) => (
 interface BookshelfContentProps
 	extends BookshelfProps, BookshelfSaveProps, FilterControlsProps {
 	filtered: CloudBook[]
-}
-
-export const LibraryStateMessage = ({
-	loading,
-	listError,
-	retry,
-}: Pick<BookshelfProps, 'loading' | 'listError' | 'retry'>) => {
-	if (loading) return <p>本を確認しています…</p>
-	if (!listError) return null
-	if (listError === 'auth')
-		return (
-			<p>
-				本を読むにはログインが必要です。{' '}
-				<a href="https://reader.rrrr.dev/">ログイン</a>
-			</p>
-		)
-	return (
-		<div>
-			<p>
-				{listError === 'unavailable'
-					? '本は現在利用できません。'
-					: '本を確認できませんでした。'}
-			</p>
-			<button onClick={retry}>再試行</button>
-		</div>
-	)
 }
 
 const toCloudBook = (save: SavedBook): CloudBook => ({
@@ -676,10 +424,11 @@ const BookshelfResults = (props: BookshelfContentProps) => {
 	}
 	return (
 		<>
-			<LibraryStateMessage
+			<LibraryState
 				loading={loading}
 				listError={listError}
 				retry={retry}
+				retryOnOffline
 			/>
 			{!loading && (savedBooks.length > 0 || savedSeries.length > 0) && (
 				<OfflineShelf

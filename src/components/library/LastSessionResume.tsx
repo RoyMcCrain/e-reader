@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { coverPalette } from '#components/library/Bookshelf'
+import { coverPalette } from '#components/library/BookCard'
 import { ResumeToggle, resumePanelId } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
+import { downloadBookFile } from '#lib/library/book-file'
 import { readCatalog } from '#lib/library/catalog'
 import type { CloudBook } from '#lib/library/types'
 import type { LastSession } from '#lib/reader/last-session'
@@ -23,9 +24,6 @@ interface ResumeBannerProps {
 	error: string
 }
 
-const mimeFor = (format: LastSession['format']) =>
-	format === 'epub' ? 'application/epub+zip' : 'application/zip'
-
 const stripExtension = (name: string) => name.replace(/\.(epub|zip)$/i, '')
 
 const findCloudBook = async (
@@ -37,18 +35,8 @@ const findCloudBook = async (
 	return result.books.find((book) => book.id === bookId)
 }
 
-const downloadBook = async (book: CloudBook, format: LastSession['format']) => {
-	const response = await fetch(`/api/books/${encodeURIComponent(book.id)}`, {
-		credentials: 'same-origin',
-	})
-	const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
-	const type = mimeFor(format)
-	if (!response.ok || !contentType.includes(type)) {
-		await response.body?.cancel()
-		throw new Error('download')
-	}
-	return new File([await response.blob()], book.name, { type })
-}
+const downloadBook = async (book: CloudBook, format: LastSession['format']) =>
+	downloadBookFile({ ...book, format }, new AbortController().signal)
 
 // Falls back to the palette block when the cover is absent or fails to load.
 const Thumbnail = ({

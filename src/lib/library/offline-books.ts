@@ -1,5 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 
+import { bookMimeType } from '#lib/library/book-format'
+
 export interface OfflineSave {
 	bookId: string
 	name: string
@@ -11,11 +13,6 @@ export interface OfflineSave {
 interface OfflineBookDatabase extends DBSchema {
 	books: { key: string; value: OfflineSave }
 }
-
-const mimeTypes = {
-	epub: 'application/epub+zip',
-	zip: 'application/zip',
-} as const
 
 let connection: Promise<IDBPDatabase<OfflineBookDatabase>> | undefined
 const validId = (value: unknown): value is string =>
@@ -107,7 +104,7 @@ export const loadOfflineFile = async (
 	const db = await database()
 	const save = parseSave(await db.get('books', bookId))
 	if (!save) return undefined
-	return new File([save.blob], save.name, { type: mimeTypes[save.format] })
+	return new File([save.blob], save.name, { type: bookMimeType(save.format) })
 }
 
 export const removeOfflineBook = async (bookId: string): Promise<void> => {
