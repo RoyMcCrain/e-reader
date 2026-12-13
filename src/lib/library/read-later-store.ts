@@ -1,7 +1,10 @@
+import { QueryClient } from '@tanstack/query-core'
+
 import { downloadBookFile } from '#lib/library/book-file'
 import { removeOfflineBook, saveOfflineBook } from '#lib/library/offline-books'
 import {
-	loadReadLaterSources,
+	listLocalReadLater,
+	listReadLaterState,
 	removeReadLater,
 	removeReadLaterSeries,
 	saveReadLater,
@@ -11,6 +14,7 @@ import type {
 	ReadLaterEntry,
 	ReadLaterSeriesEntry,
 	ReadLaterSources,
+	ReadLaterState,
 } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
@@ -24,7 +28,6 @@ export type SeriesMutationResult = 'saved' | 'removed' | 'failed' | 'superseded'
 
 export interface ReadLaterSnapshot {
 	sources: ReadLaterSources | undefined
-	loading: boolean
 }
 
 type BookForSave = Pick<CloudBook, 'id' | 'name' | 'format' | 'size'>
@@ -46,7 +49,8 @@ interface PendingSeries {
 }
 
 export interface ReadLaterStoreDeps {
-	loadSources: typeof loadReadLaterSources
+	loadRemote: (signal: AbortSignal) => Promise<ReadLaterState>
+	loadLocal: () => Promise<LocalEntry[]>
 	saveRemote: typeof saveReadLater
 	removeRemote: typeof removeReadLater
 	saveSeriesRemote: typeof saveReadLaterSeries
@@ -58,82 +62,53 @@ export interface ReadLaterStoreDeps {
 }
 
 const freshMs = 30_000
-const emptySources = (): ReadLaterSources => ({ local: [], remote: undefined })
+const remoteKey = ['read-later', 'remote'] as const
+const localKey = ['read-later', 'local'] as const
 
 const upsertBy = <T>(items: T[], item: T, key: (value: T) => string) => [
 	item,
 	...items.filter((current) => key(current) !== key(item)),
 ]
 
-const upsertLocal = (
-	sources: ReadLaterSources | undefined,
-	entry: LocalEntry,
-): ReadLaterSources => ({
-	local: upsertBy(sources?.local ?? [], entry, (save) => save.bookId),
-	remote: sources?.remote,
-})
-
 const upsertRemoteBook = (
-	sources: ReadLaterSources | undefined,
+	state: ReadLaterState | undefined,
 	entry: ReadLaterEntry,
-): ReadLaterSources => {
-	const remote = sources?.remote ?? { books: [], series: [] }
-	return {
-		local: sources?.local ?? [],
-		remote: {
-			...remote,
-			books: upsertBy(remote.books, entry, (save) => save.bookId),
-		},
-	}
-}
+): ReadLaterState => ({
+	books: upsertBy(state?.books ?? [], entry, (save) => save.bookId),
+	series: state?.series ?? [],
+})
 
 const upsertRemoteSeries = (
-	sources: ReadLaterSources | undefined,
+	state: ReadLaterState | undefined,
 	entry: ReadLaterSeriesEntry,
-): ReadLaterSources => {
-	const remote = sources?.remote ?? { books: [], series: [] }
-	return {
-		local: sources?.local ?? [],
-		remote: {
-			...remote,
-			series: upsertBy(remote.series, entry, (save) => save.series),
-		},
-	}
-}
-
-const removeLocalBook = (
-	sources: ReadLaterSources | undefined,
-	bookId: string,
-): ReadLaterSources => ({
-	local: (sources?.local ?? []).filter((save) => save.bookId !== bookId),
-	remote: sources?.remote,
+): ReadLaterState => ({
+	books: state?.books ?? [],
+	series: upsertBy(state?.series ?? [], entry, (save) => save.series),
 })
 
-const removeRemoteBook = (
-	sources: ReadLaterSources | undefined,
+const withoutRemoteBook = (
+	state: ReadLaterState | undefined,
 	bookId: string,
-): ReadLaterSources => ({
-	local: sources?.local ?? [],
-	remote: sources?.remote
+): ReadLaterState | undefined =>
+	state
 		? {
-				...sources.remote,
-				books: sources.remote.books.filter((save) => save.bookId !== bookId),
+				...state,
+				books: state.books.filter((save) => save.bookId !== bookId),
 			}
-		: undefined,
-})
+		: undefined
 
-const removeRemoteSeries = (
-	sources: ReadLaterSources | undefined,
+const withoutRemoteSeries = (
+	state: ReadLaterState | undefined,
 	series: string,
-): ReadLaterSources => ({
-	local: sources?.local ?? [],
-	remote: sources?.remote
+): ReadLaterState | undefined =>
+	state
 		? {
-				...sources.remote,
-				series: sources.remote.series.filter((save) => save.series !== series),
+				...state,
+				series: state.series.filter((save) => save.series !== series),
 			}
-		: undefined,
-})
+		: undefined
+
+const emptySources = (): ReadLaterSources => ({ local: [], remote: undefined })
 
 const applyPending = (
 	base: ReadLaterSources | undefined,
@@ -183,8 +158,15 @@ const applyPending = (
 	}
 }
 
+const loadRemoteState = async (signal: AbortSignal) => {
+	const state = await listReadLaterState(signal)
+	if (!state) throw new Error('read-later unavailable')
+	return state
+}
+
 const defaultDeps: ReadLaterStoreDeps = {
-	loadSources: loadReadLaterSources,
+	loadRemote: loadRemoteState,
+	loadLocal: listLocalReadLater,
 	saveRemote: saveReadLater,
 	removeRemote: removeReadLater,
 	saveSeriesRemote: saveReadLaterSeries,
@@ -196,56 +178,84 @@ const defaultDeps: ReadLaterStoreDeps = {
 }
 
 export const createReadLaterStore = (deps = defaultDeps) => {
-	let committed: ReadLaterSources | undefined
-	let mutationRevision = 0
-	let denialRevision = 0
-	let loadedAt = 0
-	let loading: Promise<void> | undefined
+	const client = new QueryClient()
 	const listeners = new Set<() => void>()
 	const pendingBooks = new Map<string, PendingBook>()
 	const pendingSeries = new Map<string, PendingSeries>()
 	const queues = new Map<string, Promise<unknown>>()
 	const activeDownloads = new Map<string, AbortController>()
-	let snapshot: ReadLaterSnapshot = { sources: undefined, loading: false }
+	let snapshot: ReadLaterSnapshot = { sources: undefined }
+
+	const cachedSources = () => {
+		const local = client.getQueryData<LocalEntry[]>(localKey)
+		const remote = client.getQueryData<ReadLaterState>(remoteKey)
+		if (local === undefined && remote === undefined) return undefined
+		return { local: local ?? [], remote }
+	}
 
 	const publish = () => {
 		snapshot = {
-			sources: applyPending(committed, pendingBooks, pendingSeries),
-			loading: loading !== undefined,
+			sources: applyPending(cachedSources(), pendingBooks, pendingSeries),
 		}
 		for (const listener of [...listeners]) listener()
 	}
+	client.getQueryCache().subscribe(publish)
 
-	const load = (force = false): Promise<void> => {
-		if (loading) return loading
-		if (!force && committed !== undefined && deps.now() - loadedAt < freshMs)
-			return Promise.resolve()
-		const mutationRevisionAtStart = mutationRevision
-		const denialRevisionAtStart = denialRevision
-		let mutationStale = false
-		const task = deps
-			.loadSources()
-			.then(
-				(sources) => {
-					// A mutation invalidates the whole read; a denial only requires dropping remote rows.
-					const mutated = mutationRevisionAtStart !== mutationRevision
-					const denied = denialRevisionAtStart !== denialRevision
-					if (mutated) mutationStale = true
-					else {
-						committed = denied ? { ...sources, remote: undefined } : sources
-						if (!denied) loadedAt = deps.now()
-					}
-				},
-				() => undefined,
-			)
-			.then(() => {
-				loading = undefined
-				publish()
-				if (mutationStale) void load(true)
+	const fetchRemote = async (force = false) => {
+		if (force)
+			void client.invalidateQueries({
+				queryKey: remoteKey,
+				refetchType: 'none',
 			})
-		loading = task
-		publish()
-		return task
+		await client.fetchQuery({
+			queryKey: remoteKey,
+			queryFn: ({ signal }) => deps.loadRemote(signal),
+			staleTime: freshMs,
+			gcTime: Infinity,
+			networkMode: 'always',
+		})
+	}
+
+	const fetchLocal = async (force = false) => {
+		if (force)
+			void client.invalidateQueries({
+				queryKey: localKey,
+				refetchType: 'none',
+			})
+		await client.fetchQuery({
+			queryKey: localKey,
+			queryFn: () => deps.loadLocal(),
+			staleTime: Infinity,
+			gcTime: Infinity,
+			networkMode: 'always',
+		})
+	}
+
+	const load = (force = false): Promise<void> =>
+		Promise.all([
+			fetchRemote(force).catch(() => undefined),
+			fetchLocal(force).catch(() => undefined),
+		]).then(() => undefined)
+
+	const isFetching = (queryKey: typeof remoteKey | typeof localKey) =>
+		client.getQueryCache().find({ queryKey })?.state.fetchStatus === 'fetching'
+
+	const commitRemote = async (
+		update: (current: ReadLaterState | undefined) => ReadLaterState | undefined,
+	) => {
+		const wasFetching = isFetching(remoteKey)
+		if (wasFetching) await client.cancelQueries({ queryKey: remoteKey })
+		client.setQueryData(remoteKey, update)
+		if (wasFetching) void fetchRemote(true).catch(() => undefined)
+	}
+
+	const commitLocal = async (
+		update: (current: LocalEntry[] | undefined) => LocalEntry[] | undefined,
+	) => {
+		const wasFetching = isFetching(localKey)
+		if (wasFetching) await client.cancelQueries({ queryKey: localKey })
+		client.setQueryData(localKey, update)
+		if (wasFetching) void fetchLocal(true).catch(() => undefined)
 	}
 
 	const enqueue = <T>(key: string, job: () => Promise<T>): Promise<T> => {
@@ -266,19 +276,6 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 	}
 	const bookVersions = new Map<string, number>()
 	const seriesVersions = new Map<string, number>()
-
-	const updateCommitted = (sources: ReadLaterSources) => {
-		committed = sources
-		mutationRevision += 1
-		publish()
-	}
-
-	const clearRemote = () => {
-		committed = committed ? { ...committed, remote: undefined } : undefined
-		loadedAt = 0
-		denialRevision += 1
-		publish()
-	}
 
 	const settlePendingBook = (bookId: string, version: number) => {
 		if (pendingBooks.get(bookId)?.version !== version) return false
@@ -324,20 +321,23 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			const [remote, local] = await Promise.all([remoteTask, localTask])
 			if (activeDownloads.get(book.id) === controller)
 				activeDownloads.delete(book.id)
-			if (remote.entry) {
-				updateCommitted(upsertRemoteBook(committed, remote.entry))
-			}
-			if (local.savedAt) {
-				updateCommitted(
-					upsertLocal(committed, {
-						bookId: book.id,
-						name: book.name,
-						format: book.format,
-						size: book.size,
-						savedAt: local.savedAt,
-					}),
+			const remoteEntry = remote.entry
+			if (remoteEntry)
+				await commitRemote((current) => upsertRemoteBook(current, remoteEntry))
+			if (local.savedAt)
+				await commitLocal((current) =>
+					upsertBy(
+						current ?? [],
+						{
+							bookId: book.id,
+							name: book.name,
+							format: book.format,
+							size: book.size,
+							savedAt: local.savedAt,
+						},
+						(save) => save.bookId,
+					),
 				)
-			}
 			if (!settlePendingBook(book.id, version)) return 'superseded'
 			if (local.failed) return remote.entry ? 'partial' : 'failed'
 			return 'saved'
@@ -363,11 +363,13 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 				if (!settlePendingBook(bookId, version)) return 'superseded'
 				return 'failed'
 			}
-			updateCommitted(removeRemoteBook(committed, bookId))
+			await commitRemote((current) => withoutRemoteBook(current, bookId))
 			let localFailed = false
 			try {
 				await deps.removeLocal(bookId)
-				updateCommitted(removeLocalBook(committed, bookId))
+				await commitLocal((current) =>
+					(current ?? []).filter((save) => save.bookId !== bookId),
+				)
 			} catch {
 				localFailed = true
 			}
@@ -396,10 +398,12 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 				try {
 					if (intent === 'save') {
 						const saved = await deps.saveSeriesRemote(series)
-						updateCommitted(upsertRemoteSeries(committed, saved))
+						await commitRemote((current) => upsertRemoteSeries(current, saved))
 					} else {
 						await deps.removeSeriesRemote(series)
-						updateCommitted(removeRemoteSeries(committed, series))
+						await commitRemote((current) =>
+							withoutRemoteSeries(current, series),
+						)
 					}
 				} catch {
 					if (!settlePendingSeries(series, version)) return 'superseded'
@@ -421,7 +425,9 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 		},
 		getSnapshot: () => snapshot,
 		reload: () => load(true),
-		clearRemote,
+		clearRemote: () => {
+			client.removeQueries({ queryKey: remoteKey })
+		},
 		saveBook,
 		removeBook,
 		saveSeries: (series: string) => mutateSeries(series, 'save'),

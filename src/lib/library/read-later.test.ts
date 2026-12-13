@@ -4,11 +4,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 import { subscribeCatalogDenied } from './catalog-access'
 import { saveOfflineBook, removeOfflineBook } from './offline-books'
 import {
-	fetchMergedReadLater,
-	fetchMergedSaves,
 	listReadLater,
 	listReadLaterState,
-	loadReadLaterSources,
+	listLocalReadLater,
 	mergeReadLater,
 	mergeSavedBooks,
 	mergeSavedSeries,
@@ -294,67 +292,7 @@ describe('saveReadLaterSeries and removeReadLaterSeries', () => {
 	})
 })
 
-describe('fetchMergedSaves', () => {
-	test('combines device saves with server entries when the server answers', async () => {
-		await saveOfflineBook(book(1), new Blob(['x']))
-		globalThis.fetch = (async () =>
-			jsonResponse(200, {
-				saves: [{ bookId: id(2), savedAt: 3 }],
-			})) as typeof fetch
-
-		const saves = await fetchMergedSaves([book(1), book(2)])
-
-		expect(saves.map((save) => [save.bookId, save.local])).toEqual([
-			[id(1), true],
-			[id(2), false],
-		])
-	})
-
-	test('falls back to device saves alone when the server fails', async () => {
-		await saveOfflineBook(book(1), new Blob(['x']))
-		globalThis.fetch = (async () => jsonResponse(503, {})) as typeof fetch
-
-		const saves = await fetchMergedSaves([])
-
-		expect(saves).toHaveLength(1)
-		expect(saves[0]).toMatchObject({
-			bookId: id(1),
-			name: 'B1.epub',
-			local: true,
-		})
-	})
-})
-
-describe('fetchMergedReadLater', () => {
-	test('returns book saves and series with current books when the server answers', async () => {
-		const saga = seriesBook(1, 'Saga')
-		globalThis.fetch = (async () =>
-			jsonResponse(200, {
-				saves: [],
-				seriesSaves: [{ series: 'Saga', savedAt: 3 }],
-			})) as typeof fetch
-
-		const merged = await fetchMergedReadLater([saga])
-
-		expect(merged.books).toEqual([])
-		expect(merged.series).toEqual([
-			{ series: 'Saga', savedAt: 3_000, books: [saga] },
-		])
-	})
-
-	test('falls back to local books and no series when the server fails', async () => {
-		await saveOfflineBook(book(1), new Blob(['x']))
-		globalThis.fetch = (async () => jsonResponse(503, {})) as typeof fetch
-
-		const merged = await fetchMergedReadLater([seriesBook(1, 'Saga')])
-
-		expect(merged.books).toHaveLength(1)
-		expect(merged.books[0]).toMatchObject({ bookId: id(1), local: true })
-		expect(merged.series).toEqual([])
-	})
-})
-
-describe('loadReadLaterSources and mergeReadLater', () => {
+describe('read-later sources and mergeReadLater', () => {
 	test('loads device and server sources once, then merges with any later book list', async () => {
 		await saveOfflineBook(book(1), new Blob(['x']))
 		const requests: string[] = []
@@ -366,7 +304,10 @@ describe('loadReadLaterSources and mergeReadLater', () => {
 			})
 		}) as typeof fetch
 
-		const sources = await loadReadLaterSources()
+		const sources = {
+			local: await listLocalReadLater(),
+			remote: await listReadLaterState(),
+		}
 		expect(sources.local[0]).not.toHaveProperty('blob')
 		// Ids without any metadata are dropped; book 2 appears once the catalog arrives.
 		const withoutCatalog = mergeReadLater([], sources)
@@ -388,7 +329,10 @@ describe('loadReadLaterSources and mergeReadLater', () => {
 		await saveOfflineBook(book(1), new Blob(['x']))
 		globalThis.fetch = (async () => jsonResponse(503, {})) as typeof fetch
 
-		const sources = await loadReadLaterSources()
+		const sources = {
+			local: await listLocalReadLater(),
+			remote: await listReadLaterState(),
+		}
 
 		expect(sources.remote).toBeUndefined()
 		expect(mergeReadLater([book(1)], sources).series).toEqual([])

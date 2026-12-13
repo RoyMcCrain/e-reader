@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import type { ReadLaterSources } from './read-later'
+import type { ReadLaterState } from './read-later'
 import { createReadLaterStore } from './read-later-store'
 import type { ReadLaterStoreDeps } from './read-later-store'
 
@@ -12,10 +12,7 @@ const book = {
 	size: 3,
 }
 
-const emptySources = (): ReadLaterSources => ({
-	local: [],
-	remote: { books: [], series: [] },
-})
+const emptyRemote = (): ReadLaterState => ({ books: [], series: [] })
 
 const deferred = <T>() => {
 	let resolve!: (value: T) => void
@@ -28,7 +25,8 @@ const deferred = <T>() => {
 }
 
 const deps = (overrides: Partial<ReadLaterStoreDeps>): ReadLaterStoreDeps => ({
-	loadSources: async () => emptySources(),
+	loadRemote: async () => emptyRemote(),
+	loadLocal: async () => [],
 	saveRemote: async (id) => ({ bookId: id, savedAt: 10 }),
 	removeRemote: async () => undefined,
 	saveSeriesRemote: async (series) => ({ series, savedAt: 10 }),
@@ -64,12 +62,9 @@ describe('readLaterStore', () => {
 		const removal = deferred<void>()
 		const store = createReadLaterStore(
 			deps({
-				loadSources: async () => ({
-					local: [],
-					remote: {
-						books: [],
-						series: [{ series: 'Saga', savedAt: 10 }],
-					},
+				loadRemote: async () => ({
+					books: [],
+					series: [{ series: 'Saga', savedAt: 10 }],
 				}),
 				removeSeriesRemote: () => removal.promise,
 			}),
@@ -138,12 +133,9 @@ describe('readLaterStore', () => {
 	test('clearing remote state removes shared cloud entries', async () => {
 		const store = createReadLaterStore(
 			deps({
-				loadSources: async () => ({
-					local: [],
-					remote: {
-						books: [{ bookId, savedAt: 1 }],
-						series: [{ series: 'Saga', savedAt: 1 }],
-					},
+				loadRemote: async () => ({
+					books: [{ bookId, savedAt: 1 }],
+					series: [{ series: 'Saga', savedAt: 1 }],
 				}),
 			}),
 		)
@@ -156,7 +148,7 @@ describe('readLaterStore', () => {
 	})
 
 	test('a denial during the first load keeps device saves without reloading forever', async () => {
-		const loading = deferred<ReadLaterSources>()
+		const loading = deferred<ReadLaterState>()
 		let loads = 0
 		const localSave = {
 			bookId,
@@ -167,19 +159,17 @@ describe('readLaterStore', () => {
 		}
 		const store = createReadLaterStore(
 			deps({
-				loadSources: () => {
+				loadRemote: () => {
 					loads += 1
 					return loading.promise
 				},
+				loadLocal: async () => [localSave],
 			}),
 		)
 
 		const initialLoad = store.reload()
 		store.clearRemote()
-		loading.resolve({
-			local: [localSave],
-			remote: { books: [{ bookId, savedAt: 1 }], series: [] },
-		})
+		loading.resolve({ books: [{ bookId, savedAt: 1 }], series: [] })
 		await initialLoad
 
 		expect(loads).toBe(1)
@@ -188,12 +178,12 @@ describe('readLaterStore', () => {
 	})
 
 	test('a load that started before a mutation cannot overwrite it', async () => {
-		const first = deferred<ReadLaterSources>()
-		const second = deferred<ReadLaterSources>()
+		const first = deferred<ReadLaterState>()
+		const second = deferred<ReadLaterState>()
 		let loads = 0
 		const store = createReadLaterStore(
 			deps({
-				loadSources: () => {
+				loadRemote: () => {
 					loads += 1
 					return loads === 1 ? first.promise : second.promise
 				},
@@ -203,16 +193,13 @@ describe('readLaterStore', () => {
 		const initialLoad = store.reload()
 		const mutation = store.saveSeries('Saga')
 		expect(await mutation).toBe('saved')
-		first.resolve(emptySources())
+		first.resolve(emptyRemote())
 		await initialLoad
 
 		expect(loads).toBe(2)
 		second.resolve({
-			local: [],
-			remote: {
-				books: [{ bookId, savedAt: 5 }],
-				series: [{ series: 'Saga', savedAt: 10 }],
-			},
+			books: [{ bookId, savedAt: 5 }],
+			series: [{ series: 'Saga', savedAt: 10 }],
 		})
 		await new Promise((resolve) => setTimeout(resolve, 0))
 		expect(store.getSnapshot().sources?.remote).toEqual({

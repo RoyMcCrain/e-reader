@@ -89,13 +89,14 @@ const parseState = (data: unknown): ReadLaterState | undefined => {
 }
 
 // Best-effort: any failure yields undefined so the caller falls back to local saves.
-export const listReadLaterState = async (): Promise<
-	ReadLaterState | undefined
-> => {
+export const listReadLaterState = async (
+	signal?: AbortSignal,
+): Promise<ReadLaterState | undefined> => {
 	try {
+		const timeout = AbortSignal.timeout(10000)
 		const response = await fetch('/api/read-later', {
 			credentials: 'same-origin',
-			signal: AbortSignal.timeout(10000),
+			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 		})
 		if (!response.ok) {
 			if (response.status === 401 || response.status === 403)
@@ -265,24 +266,14 @@ export interface ReadLaterSources {
 	remote: ReadLaterState | undefined
 }
 
-// A failed local read or server read degrades to the other source instead of failing.
-export const loadReadLaterSources = async (): Promise<ReadLaterSources> => {
-	const [local, remote] = await Promise.all([
-		listOfflineSaves()
-			.then((saves) =>
-				saves.map(({ bookId, name, format, size, savedAt }) => ({
-					bookId,
-					name,
-					format,
-					size,
-					savedAt,
-				})),
-			)
-			.catch((): LocalSave[] => []),
-		listReadLaterState(),
-	])
-	return { local, remote }
-}
+export const listLocalReadLater = async (): Promise<LocalSave[]> =>
+	(await listOfflineSaves()).map(({ bookId, name, format, size, savedAt }) => ({
+		bookId,
+		name,
+		format,
+		size,
+		savedAt,
+	}))
 
 // Pure merge of the latest book list with raw sources; never reads storage or the network.
 export const mergeReadLater = (
@@ -292,14 +283,3 @@ export const mergeReadLater = (
 	books: mergeSavedBooks(books, sources.local, sources.remote?.books),
 	series: mergeSavedSeries(books, sources.remote?.series ?? []),
 })
-
-// Server failure yields local books and no series, matching fetchMergedSaves.
-export const fetchMergedReadLater = async (
-	books: CloudBook[],
-): Promise<MergedReadLater> =>
-	mergeReadLater(books, await loadReadLaterSources())
-
-// A failed local read or server read degrades to the other source instead of failing.
-export const fetchMergedSaves = async (
-	books: CloudBook[],
-): Promise<SavedBook[]> => (await fetchMergedReadLater(books)).books
