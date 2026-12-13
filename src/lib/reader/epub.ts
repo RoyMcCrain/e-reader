@@ -255,10 +255,24 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 	}
 	const showOpeningCover = async (loader: BookLoader) => {
 		if (!book || !surface || navigationEpoch !== 0) return
+		const currentBook = book
+		const restoredFirstPage = () => {
+			if (!options.initialCFI) return false
+			if (currentBook.rendition.layout !== 'pre-paginated')
+				return isFirstPage(currentBook, panes[0])
+			try {
+				return (
+					panes[0].view.resolveCFI(options.initialCFI).index ===
+					nextSection(currentBook, -1, 1)
+				)
+			} catch {
+				return false
+			}
+		}
 		if (
 			options.initialCFI &&
 			!session.initialRestoreFailed &&
-			!isFirstPage(book, panes[0])
+			!restoredFirstPage()
 		)
 			return
 		const epoch = navigationEpoch

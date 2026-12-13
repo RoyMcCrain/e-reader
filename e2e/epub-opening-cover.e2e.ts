@@ -57,13 +57,26 @@ const makeCoverEpub = async (embedCover: boolean) => {
 	return new Uint8Array(await (await writer.close()).arrayBuffer())
 }
 
-const openCoverEpub = async (page: Page, bytes: Uint8Array) => {
-	await page.setViewportSize({ width: 800, height: 900 })
-	await page.addInitScript(() =>
-		localStorage.setItem(
-			'shiori.reader.settings.v1',
-			JSON.stringify({ spread: 'single', firstPageSingle: false }),
-		),
+const openCoverEpub = async (
+	page: Page,
+	bytes: Uint8Array,
+	setup: {
+		viewport?: { width: number; height: number }
+		settings?: {
+			spread: 'auto' | 'single' | 'double'
+			firstPageSingle: boolean
+		}
+	} = {},
+) => {
+	await page.setViewportSize(setup.viewport ?? { width: 800, height: 900 })
+	const settings = setup.settings ?? {
+		spread: 'single',
+		firstPageSingle: false,
+	}
+	await page.addInitScript(
+		(value) =>
+			localStorage.setItem('shiori.reader.settings.v1', JSON.stringify(value)),
+		settings,
 	)
 	await page.goto('/bookshelf')
 	await page.waitForLoadState('networkidle')
@@ -90,15 +103,16 @@ const chooseEpub = (page: Page, bytes: Uint8Array) =>
 			buffer: Buffer.from(bytes),
 		})
 
-const shownNativeTitle = (page: Page) =>
+const shownNativeTitleAt = (page: Page, pane: 'primary' | 'secondary') =>
 	page
-		.locator('[data-reader-page="primary"] foliate-view')
+		.locator(`[data-reader-page="${pane}"] foliate-view`)
 		.evaluate(
 			(element) =>
 				(element as ReaderView).renderer
 					?.getContents()[0]
 					?.doc.querySelector('h1')?.textContent ?? '',
 		)
+const shownNativeTitle = (page: Page) => shownNativeTitleAt(page, 'primary')
 
 const embeddedCoverWidth = (page: Page) =>
 	page
@@ -175,6 +189,32 @@ test('a declared cover outside the spine opens ahead of native page 1', async ({
 	})
 	await expect(cover).toBeHidden()
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 3')
+})
+
+test('a fixed-layout second-page resume in a spread does not open the cover', async ({
+	page,
+}) => {
+	const bytes = await makeCoverEpub(false)
+	await openCoverEpub(page, bytes, {
+		viewport: { width: 500, height: 900 },
+		settings: { spread: 'auto', firstPageSingle: false },
+	})
+	const cover = page.getByRole('img', { name: '表紙', exact: true })
+	await expect(cover).toBeVisible()
+	await turnPage(page, true)
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 1')
+	await turnPage(page, true)
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
+
+	await revealReader(page)
+	await page.getByRole('button', { name: '本を閉じる' }).click()
+	await page.setViewportSize({ width: 900, height: 900 })
+	await chooseEpub(page, bytes)
+	await expect.poll(() => shownNativeTitleAt(page, 'primary')).toBe('Native 1')
+	await expect
+		.poll(() => shownNativeTitleAt(page, 'secondary'))
+		.toBe('Native 2')
+	await expect(cover).toHaveCount(0)
 })
 
 test('a spine page that embeds the declared cover opens directly on native page 1', async ({
