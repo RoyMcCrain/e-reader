@@ -641,6 +641,10 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			await primary.view.goToFraction(Math.min(1, Math.max(0, fraction)))
 			await awaitPaneLayout(primary, opening.signal)
 			cancelled(options, () => closed)
+			if (openingCover) {
+				dismissCover()
+				notify()
+			}
 			const cfi = primary.view.lastLocation?.cfi
 			if (!cfi) return
 			const fixed = book!.rendition.layout === 'pre-paginated'

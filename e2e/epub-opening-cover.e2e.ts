@@ -163,6 +163,18 @@ test('a declared cover outside the spine opens ahead of native page 1', async ({
 	await turnPage(page, true)
 	await expect(cover).toBeHidden()
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 1')
+
+	await revealReader(page)
+	await page.getByRole('button', { name: '本を閉じる' }).click()
+	await chooseEpub(page, bytes)
+	await expect(cover).toBeVisible()
+	const slider = page.getByRole('slider', { name: '読書の進捗' })
+	const box = await slider.boundingBox()
+	await slider.click({
+		position: { x: box!.width - 2, y: box!.height / 2 },
+	})
+	await expect(cover).toBeHidden()
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 3')
 })
 
 test('a spine page that embeds the declared cover opens directly on native page 1', async ({
