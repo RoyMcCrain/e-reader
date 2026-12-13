@@ -111,7 +111,7 @@ const embeddedCoverWidth = (page: Page) =>
 					?.naturalWidth ?? 0,
 		)
 
-test('a declared cover outside the spine stays visible until native page 1 is revealed', async ({
+test('a declared cover outside the spine opens ahead of native page 1', async ({
 	page,
 }) => {
 	await page.route('**/api/reading-positions/**', (route) =>
@@ -153,6 +153,16 @@ test('a declared cover outside the spine stays visible until native page 1 is re
 	await expect(
 		page.getByRole('img', { name: '表紙', exact: true }),
 	).toHaveCount(0)
+
+	await turnPage(page, false)
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 1')
+	await revealReader(page)
+	await page.getByRole('button', { name: '本を閉じる' }).click()
+	await chooseEpub(page, bytes)
+	await expect(cover).toBeVisible()
+	await turnPage(page, true)
+	await expect(cover).toBeHidden()
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 1')
 })
 
 test('a spine page that embeds the declared cover opens directly on native page 1', async ({

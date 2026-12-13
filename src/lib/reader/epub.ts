@@ -254,8 +254,13 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		if (surface) surface.inert = false
 	}
 	const showOpeningCover = async (loader: BookLoader) => {
-		if (options.initialCFI && !session.initialRestoreFailed) return
 		if (!book || !surface || navigationEpoch !== 0) return
+		if (
+			options.initialCFI &&
+			!session.initialRestoreFailed &&
+			!isFirstPage(book, panes[0])
+		)
+			return
 		const epoch = navigationEpoch
 		const cover = await createOpeningCover(book, loader, opening.signal)
 		if (!cover) return
