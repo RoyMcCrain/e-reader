@@ -99,7 +99,7 @@ const mockLibrary = async (
 	failSeriesRemove: boolean | (() => boolean) = false,
 	listDelay?: () => Promise<void>,
 ) => {
-	const requests = { books: 0 }
+	const requests = { books: 0, readLater: 0 }
 	const savedState = readLater ?? { saves: [], seriesSaves: [] }
 	await page.route('**/api/reading-positions', (route) =>
 		route.fulfill({
@@ -129,6 +129,7 @@ const mockLibrary = async (
 		})
 	})
 	await page.route('**/api/read-later', async (route) => {
+		if (route.request().method() === 'GET') requests.readLater += 1
 		await listDelay?.()
 		await route.fulfill({
 			status: 200,
@@ -924,6 +925,20 @@ test('native back scrolls to the series last opened from that shelf entry', asyn
 	await expect(shelfLink(page, 'シリーズ09')).toBeInViewport()
 })
 
+test('read-later state is shared across home, shelf, and series navigation', async ({
+	page,
+}) => {
+	const requests = await mockLibrary(page, books)
+	await page.goto('/')
+	await expect.poll(() => requests.readLater).toBe(1)
+
+	await page.getByRole('link', { name: '本棚を開く' }).click()
+	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
+	await openSeries(page, '星の旅')
+
+	expect(requests.readLater).toBe(1)
+})
+
 test('bookshelf saves a named series without downloading volumes and removes only the series save', async ({
 	page,
 }) => {
@@ -1096,13 +1111,12 @@ test('series detail toggles the series and saves a volume as a book, preserving 
 	).toBeVisible()
 })
 
-test('series save stays locked until the saved state is reloaded', async ({
+test('series save appears before the server write finishes', async ({
 	page,
 }) => {
 	const seriesName = '遅い シリーズ'
 	const state = { saves: [] as object[], seriesSaves: [] as object[] }
 	const releases: (() => void)[] = []
-	let delayList = false
 	await mockLibrary(
 		page,
 		[
@@ -1117,14 +1131,14 @@ test('series save stays locked until the saved state is reloaded', async ({
 		undefined,
 		[],
 		state,
-		false,
-		() =>
-			delayList
-				? new Promise((resolve) => {
-						releases.push(resolve)
-					})
-				: Promise.resolve(),
 	)
+	await page.route('**/api/read-later-series/**', async (route) => {
+		if (route.request().method() === 'PUT')
+			await new Promise<void>((resolve) => {
+				releases.push(resolve)
+			})
+		await route.fallback()
+	})
 	const writes: string[] = []
 	page.on('request', (request) => {
 		if (request.method() === 'PUT' || request.method() === 'DELETE')
@@ -1135,93 +1149,80 @@ test('series save stays locked until the saved state is reloaded', async ({
 		name: `${seriesName}シリーズを後で読むために保存`,
 		exact: true,
 	})
-	await expect(save).toBeEnabled()
-	delayList = true
+	const remove = page.getByRole('button', {
+		name: `${seriesName}シリーズの保存済みを取り消す`,
+		exact: true,
+	})
 	await save.click()
-	await expect.poll(() => writes.length).toBe(1)
-	await expect.poll(() => releases.length).toBeGreaterThan(0)
-	await expect(save).toBeDisabled()
-	delayList = false
-	for (const release of releases.splice(0)) release()
-	await expect(
-		page.getByRole('button', {
-			name: `${seriesName}シリーズの保存済みを取り消す`,
-			exact: true,
-		}),
-	).toBeEnabled()
+
+	await expect(remove).toBeVisible()
+	await expect(remove).toBeEnabled()
+	await expect.poll(() => releases.length).toBe(1)
+	releases[0]!()
+	await expect.poll(() => state.seriesSaves.length).toBe(1)
 	expect(writes).toEqual([
 		`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`,
 	])
 })
 
-test('series save waits for a newer overlapping saves reload', async ({
+test('rapid series toggles keep the latest state and skip superseded writes', async ({
 	page,
 }) => {
-	const archive = await makeZip()
 	const seriesName = '重なる シリーズ'
 	const state = { saves: [] as object[], seriesSaves: [] as object[] }
-	const lists: (() => void)[] = []
-	let delayLists = false
-	let releaseDownload = () => {}
-	const downloadReleased = new Promise<void>((resolve) => {
-		releaseDownload = resolve
-	})
-	const bookId = 'a'.repeat(64)
+	const releases: (() => void)[] = []
 	await mockLibrary(
 		page,
 		[
 			{
-				id: bookId,
-				name: '巻1.zip',
-				format: 'zip',
-				size: archive.length,
+				id: 'a'.repeat(64),
+				name: '巻1.epub',
+				format: 'epub',
+				size: 10,
 				series: seriesName,
 			},
 		],
-		archive,
+		undefined,
 		[],
 		state,
-		false,
-		() =>
-			delayLists
-				? new Promise((resolve) => {
-						lists.push(resolve)
-					})
-				: Promise.resolve(),
 	)
-	await page.route(`**/api/books/${bookId}`, async (route) => {
-		await downloadReleased
+	await page.route('**/api/read-later-series/**', async (route) => {
+		if (
+			route.request().method() === 'PUT' ||
+			route.request().method() === 'DELETE'
+		)
+			await new Promise<void>((resolve) => {
+				releases.push(resolve)
+			})
 		await route.fallback()
 	})
-	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
-	const saveSeries = page.getByRole('button', {
-		name: `${seriesName}シリーズを後で読むために保存`,
-		exact: true,
+	const writes: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'PUT' || request.method() === 'DELETE')
+			writes.push(`${request.method()} ${new URL(request.url()).pathname}`)
 	})
-	await expect(saveSeries).toBeEnabled()
-	await page
-		.getByRole('button', { name: '巻1.zipを後で読むために保存' })
-		.click()
-	delayLists = true
-	await saveSeries.click()
-	await expect.poll(() => lists.length).toBe(1)
-	releaseDownload()
-	await expect.poll(() => lists.length).toBe(2)
-	lists[0]!()
-	for (let index = 0; index < 8; index += 1) {
-		await expect(saveSeries).toBeDisabled()
-		await page.evaluate(
-			() => new Promise((resolve) => requestAnimationFrame(resolve)),
-		)
-	}
-	delayLists = false
-	lists[1]!()
-	await expect(
-		page.getByRole('button', {
-			name: `${seriesName}シリーズの保存済みを取り消す`,
-			exact: true,
-		}),
-	).toBeEnabled()
+	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
+	const saveName = `${seriesName}シリーズを後で読むために保存`
+	const removeName = `${seriesName}シリーズの保存済みを取り消す`
+	const save = page.getByRole('button', { name: saveName, exact: true })
+	const remove = page.getByRole('button', { name: removeName, exact: true })
+
+	await save.click()
+	await expect.poll(() => writes.length).toBe(1)
+	await remove.click()
+	await save.click()
+	releases[0]!()
+	await expect.poll(() => writes.length).toBe(2)
+	releases[1]!()
+
+	await expect(remove).toBeVisible()
+	expect(writes).toEqual([
+		`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`,
+		`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`,
+	])
+	expect(state.seriesSaves).toEqual([
+		{ series: seriesName, savedAt: 2_000_000_000 },
+	])
 })
 
 test('bookshelf renders when the position lookup fails', async ({ page }) => {

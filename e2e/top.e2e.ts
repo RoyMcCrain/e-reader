@@ -490,7 +490,7 @@ test('top shows and removes a later-read series without removing a saved book', 
 	])
 })
 
-test('top keeps every series remove button locked while one series is removing', async ({
+test('top series removal appears before the server write finishes', async ({
 	page,
 }) => {
 	const series = ['A シリーズ', 'B シリーズ']
@@ -535,12 +535,15 @@ test('top keeps every series remove button locked while one series is removing',
 		offline.getByRole('button', { name: `${name}シリーズを後で読むから削除` }),
 	)
 	await first!.click()
-	await expect(first!).toBeDisabled()
-	await expect(second!).toBeDisabled()
-	release()
+	await expect(first!).toHaveCount(0)
 	await expect(
 		offline.getByRole('link', { name: series[0], exact: true }),
 	).toHaveCount(0)
+	await expect(second!).toBeEnabled()
+	release()
+	await expect
+		.poll(() => state.seriesSaves.map((entry) => entry.series))
+		.toEqual([series[1]])
 	await expect(second!).toBeEnabled()
 })
 

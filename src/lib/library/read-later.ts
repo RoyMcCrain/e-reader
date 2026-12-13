@@ -1,3 +1,4 @@
+import { notifyCatalogDenied } from '#lib/library/catalog-access'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { listOfflineSaves } from '#lib/library/offline-books'
 import type { OfflineSave } from '#lib/library/offline-books'
@@ -88,15 +89,18 @@ const parseState = (data: unknown): ReadLaterState | undefined => {
 }
 
 // Best-effort: any failure yields undefined so the caller falls back to local saves.
-export const listReadLaterState = async (): Promise<
-	ReadLaterState | undefined
-> => {
+export const listReadLaterState = async (
+	signal?: AbortSignal,
+): Promise<ReadLaterState | undefined> => {
 	try {
+		const timeout = AbortSignal.timeout(10000)
 		const response = await fetch('/api/read-later', {
 			credentials: 'same-origin',
-			signal: AbortSignal.timeout(10000),
+			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 		})
 		if (!response.ok) {
+			if (response.status === 401 || response.status === 403)
+				notifyCatalogDenied()
 			await response.body?.cancel()
 			return undefined
 		}
@@ -109,34 +113,60 @@ export const listReadLaterState = async (): Promise<
 export const listReadLater = async (): Promise<ReadLaterEntry[] | undefined> =>
 	(await listReadLaterState())?.books
 
-const writeAt = async (path: string, method: 'PUT' | 'DELETE') => {
+const writeAt = async (
+	path: string,
+	method: 'PUT' | 'DELETE',
+): Promise<unknown> => {
 	const response = await fetch(path, {
 		method,
 		credentials: 'same-origin',
 	})
 	if (!response.ok) {
+		if (response.status === 401 || response.status === 403)
+			notifyCatalogDenied()
 		await response.body?.cancel()
 		throw new Error(`HTTP ${response.status}`)
 	}
+	return response.json().catch(() => undefined)
 }
 
-const writeReadLater = (bookId: string, method: 'PUT' | 'DELETE') =>
-	writeAt(`/api/read-later/${bookId}`, method)
+const currentSeconds = () => Math.floor(Date.now() / 1000)
 
-const writeReadLaterSeries = (series: string, method: 'PUT' | 'DELETE') =>
-	writeAt(`/api/read-later-series/${encodeURIComponent(series)}`, method)
+const savedBookFrom = (body: unknown, bookId: string): ReadLaterEntry => {
+	const saved = isRecord(body) ? parseEntry(body.saved) : undefined
+	return saved ?? { bookId, savedAt: currentSeconds() }
+}
 
-export const saveReadLater = (bookId: string): Promise<void> =>
-	writeReadLater(bookId, 'PUT')
+const savedSeriesFrom = (
+	body: unknown,
+	series: string,
+): ReadLaterSeriesEntry => {
+	const saved = isRecord(body) ? parseSeriesEntry(body.saved) : undefined
+	return saved ?? { series, savedAt: currentSeconds() }
+}
+
+export const saveReadLater = async (bookId: string): Promise<ReadLaterEntry> =>
+	savedBookFrom(await writeAt(`/api/read-later/${bookId}`, 'PUT'), bookId)
 
 export const removeReadLater = (bookId: string): Promise<void> =>
-	writeReadLater(bookId, 'DELETE')
+	writeAt(`/api/read-later/${bookId}`, 'DELETE').then(() => undefined)
 
-export const saveReadLaterSeries = (series: string): Promise<void> =>
-	writeReadLaterSeries(series, 'PUT')
+export const saveReadLaterSeries = async (
+	series: string,
+): Promise<ReadLaterSeriesEntry> =>
+	savedSeriesFrom(
+		await writeAt(
+			`/api/read-later-series/${encodeURIComponent(series)}`,
+			'PUT',
+		),
+		series,
+	)
 
 export const removeReadLaterSeries = (series: string): Promise<void> =>
-	writeReadLaterSeries(series, 'DELETE')
+	writeAt(
+		`/api/read-later-series/${encodeURIComponent(series)}`,
+		'DELETE',
+	).then(() => undefined)
 
 const metadataOf = (
 	bookId: string,
@@ -236,24 +266,14 @@ export interface ReadLaterSources {
 	remote: ReadLaterState | undefined
 }
 
-// A failed local read or server read degrades to the other source instead of failing.
-export const loadReadLaterSources = async (): Promise<ReadLaterSources> => {
-	const [local, remote] = await Promise.all([
-		listOfflineSaves()
-			.then((saves) =>
-				saves.map(({ bookId, name, format, size, savedAt }) => ({
-					bookId,
-					name,
-					format,
-					size,
-					savedAt,
-				})),
-			)
-			.catch((): LocalSave[] => []),
-		listReadLaterState(),
-	])
-	return { local, remote }
-}
+export const listLocalReadLater = async (): Promise<LocalSave[]> =>
+	(await listOfflineSaves()).map(({ bookId, name, format, size, savedAt }) => ({
+		bookId,
+		name,
+		format,
+		size,
+		savedAt,
+	}))
 
 // Pure merge of the latest book list with raw sources; never reads storage or the network.
 export const mergeReadLater = (
@@ -263,14 +283,3 @@ export const mergeReadLater = (
 	books: mergeSavedBooks(books, sources.local, sources.remote?.books),
 	series: mergeSavedSeries(books, sources.remote?.series ?? []),
 })
-
-// Server failure yields local books and no series, matching fetchMergedSaves.
-export const fetchMergedReadLater = async (
-	books: CloudBook[],
-): Promise<MergedReadLater> =>
-	mergeReadLater(books, await loadReadLaterSources())
-
-// A failed local read or server read degrades to the other source instead of failing.
-export const fetchMergedSaves = async (
-	books: CloudBook[],
-): Promise<SavedBook[]> => (await fetchMergedReadLater(books)).books

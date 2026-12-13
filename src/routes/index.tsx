@@ -115,21 +115,14 @@ const offlineOpenFailed =
 
 type OfflineSaves = Pick<
 	ReturnType<typeof useOfflineSaves>,
-	| 'savedBooks'
-	| 'savedSeries'
-	| 'seriesBusy'
-	| 'saveBusyId'
-	| 'removeSave'
-	| 'removeSeries'
+	'savedBooks' | 'savedSeries' | 'removeSave' | 'removeSeries'
 >
 
 const SavedSeriesItems = ({
 	series,
-	busy,
 	onRemove,
 }: {
 	series: OfflineSaves['savedSeries']
-	busy: boolean
 	onRemove: (series: string) => void
 }) =>
 	series.map((entry) => (
@@ -149,7 +142,6 @@ const SavedSeriesItems = ({
 			<button
 				className={styles.removeButton}
 				aria-label={`${entry.series}シリーズを後で読むから削除`}
-				disabled={busy}
 				onClick={() => onRemove(entry.series)}
 			>
 				削除
@@ -160,8 +152,6 @@ const SavedSeriesItems = ({
 const OfflinePreview = ({
 	savedBooks,
 	savedSeries,
-	seriesBusy,
-	saveBusyId,
 	removeSave,
 	removeSeries,
 	setSaveError,
@@ -218,11 +208,7 @@ const OfflinePreview = ({
 				<span>{savedCount}件</span>
 			</div>
 			<ul className={styles.previewGrid}>
-				<SavedSeriesItems
-					series={savedSeries}
-					busy={seriesBusy.size > 0}
-					onRemove={removeSeries}
-				/>
+				<SavedSeriesItems series={savedSeries} onRemove={removeSeries} />
 				{savedBooks.map((save) => (
 					<li key={save.bookId}>
 						<BookshelfBook
@@ -238,7 +224,6 @@ const OfflinePreview = ({
 						<button
 							className={styles.removeButton}
 							aria-label={`${save.name}を後で読むから削除`}
-							disabled={saveBusyId === save.bookId}
 							onClick={() => removeSave(save.bookId)}
 						>
 							削除
@@ -253,13 +238,11 @@ const OfflinePreview = ({
 const RandomPickup = ({
 	books,
 	savedIds,
-	saveBusyId,
 	onToggleSave,
 	onReroll,
 }: {
 	books: CloudBook[]
 	savedIds: Set<string>
-	saveBusyId: string
 	onToggleSave: (book: CloudBook) => void
 	onReroll: () => void
 }) => {
@@ -279,7 +262,6 @@ const RandomPickup = ({
 						key={book.id}
 						book={book}
 						savedIds={savedIds}
-						saveBusyId={saveBusyId}
 						onToggleSave={onToggleSave}
 					>
 						<SeriesBook book={book} from="/" />
@@ -323,8 +305,6 @@ function Home() {
 				<OfflinePreview
 					savedBooks={saves.savedBooks}
 					savedSeries={saves.savedSeries}
-					seriesBusy={saves.seriesBusy}
-					saveBusyId={saves.saveBusyId}
 					removeSave={saves.removeSave}
 					removeSeries={saves.removeSeries}
 					setSaveError={setSaveError}
@@ -379,7 +359,6 @@ function Home() {
 						<RandomPickup
 							books={randomBooks}
 							savedIds={savedIds}
-							saveBusyId={saves.saveBusyId}
 							onToggleSave={saves.toggleSave}
 							onReroll={catalog.reroll}
 						/>
