@@ -6,7 +6,6 @@ export interface LibraryStateProps {
 	listError: LibraryListError
 	retry: () => void
 	books?: CloudBook[]
-	retryOnOffline?: boolean
 }
 
 export const LibraryState = ({
@@ -14,7 +13,6 @@ export const LibraryState = ({
 	listError,
 	retry,
 	books,
-	retryOnOffline = false,
 }: LibraryStateProps) => {
 	if (loading) return <p>本を確認しています…</p>
 	if (listError === 'auth')
@@ -29,7 +27,6 @@ export const LibraryState = ({
 			listError === 'unavailable'
 				? '本は現在利用できません。'
 				: '本を確認できませんでした。'
-		if (listError === 'offline' && !retryOnOffline) return <p>{message}</p>
 		return (
 			<div>
 				<p>{message}</p>

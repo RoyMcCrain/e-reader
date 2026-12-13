@@ -279,7 +279,6 @@ function Home() {
 					listError={listError}
 					retry={catalog.retry}
 					books={books}
-					retryOnOffline
 				/>
 				{!loading && !listError && books.length > 0 && (
 					<>

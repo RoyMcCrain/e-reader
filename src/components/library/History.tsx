@@ -144,12 +144,7 @@ export const History = ({
 						シリーズと書籍を合わせて、最後に読んだ順に表示します
 					</p>
 				</div>
-				<LibraryState
-					loading={loading}
-					listError={listError}
-					retry={retry}
-					retryOnOffline
-				/>
+				<LibraryState loading={loading} listError={listError} retry={retry} />
 				{ready && (
 					<HistoryBody
 						recent={recent}

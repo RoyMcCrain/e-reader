@@ -6,7 +6,7 @@ import {
 	removeOfflineBook,
 	saveOfflineBook,
 } from './offline-books'
-import { downloadFailedMessage, openCloudBookFile } from './open-cloud-book'
+import { openCloudBookFile } from './open-cloud-book'
 
 const book = {
 	id: 'a'.repeat(64),
@@ -92,7 +92,9 @@ describe('openCloudBookFile', () => {
 		})
 
 		expect(opened).toBeUndefined()
-		expect(error).toBe(downloadFailedMessage)
+		expect(error).toBe(
+			'本をダウンロードできませんでした。通信状況を確認して、もう一度お試しください。',
+		)
 	})
 
 	test('does not open or report anything after cancellation', async () => {

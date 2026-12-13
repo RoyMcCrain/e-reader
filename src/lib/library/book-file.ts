@@ -3,7 +3,7 @@ import type { CloudBook } from '#lib/library/types'
 
 export const downloadBookFile = async (
 	book: { id: string; name: string; format: CloudBook['format'] },
-	signal: AbortSignal,
+	signal?: AbortSignal,
 ): Promise<File> => {
 	const response = await fetch(`/api/books/${encodeURIComponent(book.id)}`, {
 		credentials: 'same-origin',

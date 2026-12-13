@@ -36,7 +36,7 @@ const findCloudBook = async (
 }
 
 const downloadBook = async (book: CloudBook, format: LastSession['format']) =>
-	downloadBookFile({ ...book, format }, new AbortController().signal)
+	downloadBookFile({ ...book, format })
 
 // Falls back to the palette block when the cover is absent or fails to load.
 const Thumbnail = ({

@@ -18,7 +18,7 @@ describe('downloadBookFile', () => {
 				headers: { 'content-type': 'application/epub+zip' },
 			})
 
-		const file = await downloadBookFile(book, new AbortController().signal)
+		const file = await downloadBookFile(book)
 
 		expect(file.name).toBe('巻1.epub')
 		expect(file.type).toBe('application/epub+zip')
