@@ -97,7 +97,7 @@ const FinishOverlay = ({
 	)
 }
 
-export interface ReaderStageProps {
+interface ReaderStageProps {
 	archive: ReaderArchive | null
 	indices: number[]
 	urls: string[]
@@ -241,7 +241,7 @@ const PositionStatus = ({
 	) : null
 }
 
-export interface ReaderControlsProps {
+interface ReaderControlsProps {
 	onClose: () => void
 	onSettings: () => void
 	toc: TocItem[]

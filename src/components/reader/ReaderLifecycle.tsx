@@ -60,7 +60,7 @@ export const useBindHost = (
 		[hostRef, spread, columnsRef, setColumns],
 	)
 
-export interface ReaderLifecycleProps {
+interface ReaderLifecycleProps {
 	file: File
 	settings: ReaderSettings
 	active: boolean
