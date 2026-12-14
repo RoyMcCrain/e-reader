@@ -1,24 +1,25 @@
 import { Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 
 import {
-	Bookshelf,
 	BookshelfBook,
-	RelatedSeriesCarousel,
 	SaveButton,
 	SeriesSaveButton,
-} from '#components/library/Bookshelf'
+} from '#components/library/BookCard'
+import { Bookshelf } from '#components/library/Bookshelf'
 import { History } from '#components/library/History'
+import type { LibraryScreenProps } from '#components/library/library-screen'
 import {
 	useCatalogScreen,
-	useReadLaterSources,
 	useRecency,
 } from '#components/library/library-sources'
+import { LibraryState } from '#components/library/LibraryState'
+import { RelatedSeriesCarousel } from '#components/library/RelatedSeriesCarousel'
 import { SeriesRename } from '#components/library/SeriesRename'
+import { useOfflineSaves } from '#components/library/use-offline-saves'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import type { PendingBook } from '#components/providers/ReaderProvider'
-import { downloadBookFile } from '#lib/library/book-file'
 import {
 	latestReadBook,
 	selectRelatedSeries,
@@ -27,10 +28,8 @@ import {
 } from '#lib/library/bookshelf'
 import { fileBaseName } from '#lib/library/file-name'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
-import { loadOfflineFile } from '#lib/library/offline-books'
-import { mergeReadLater } from '#lib/library/read-later'
-import type { SavedBook, SavedSeries } from '#lib/library/read-later'
-import { readLaterStore } from '#lib/library/read-later-store'
+import { openCloudBookFile } from '#lib/library/open-cloud-book'
+import type { SavedSeries } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Library.module.css'
@@ -54,51 +53,6 @@ const formatSize = (size: number) =>
 	size < 1024 * 1024
 		? `${Math.max(1, Math.round(size / 1024))} KB`
 		: `${(size / (1024 * 1024)).toFixed(1)} MB`
-
-const downloadBook = async (
-	book: CloudBook,
-	controller: AbortController,
-	setFile: (file: File) => void,
-) => {
-	const file = await downloadBookFile(book, controller.signal)
-	if (!controller.signal.aborted) setFile(file)
-}
-
-interface LibraryStateProps {
-	loading: boolean
-	listError: 'auth' | 'offline' | 'unavailable' | ''
-	books: CloudBook[]
-	retry: () => void
-}
-
-const LibraryState = ({
-	loading,
-	listError,
-	books,
-	retry,
-}: LibraryStateProps) => {
-	if (loading) return <p>本を確認しています…</p>
-	switch (listError) {
-		case 'auth':
-			return (
-				<p>
-					本を読むにはログインが必要です。{' '}
-					<a href="https://reader.rrrr.dev/">ログイン</a>
-				</p>
-			)
-		case 'offline':
-			return <p>本を確認できませんでした。</p>
-		case 'unavailable':
-			return (
-				<div>
-					<p>本は現在利用できません。</p>
-					<button onClick={retry}>再試行</button>
-				</div>
-			)
-		case '':
-			return books.length === 0 ? <p>本はありません。</p> : null
-	}
-}
 
 interface BookListProps {
 	books: CloudBook[]
@@ -132,24 +86,6 @@ interface DownloadActions {
 	setDownloadError: (message: string) => void
 	setFile: (file: File) => void
 	setPendingBook?: Dispatch<SetStateAction<PendingBook | undefined>>
-}
-
-const downloadFailed =
-	'本をダウンロードできませんでした。通信状況を確認して、もう一度お試しください。'
-const offlineSaveFailed =
-	'オフライン保存に失敗しました。通信状況を確認して、もう一度お試しください。'
-const removeSaveFailed =
-	'後で読むの削除に失敗しました。通信状況を確認して、もう一度お試しください。'
-
-const openSavedOrFail = async (
-	book: CloudBook,
-	actions: DownloadActions,
-	signal: AbortSignal,
-) => {
-	const saved = await loadOfflineFile(book.id).catch(() => undefined)
-	if (signal.aborted) return
-	if (saved) actions.setFile(saved)
-	else actions.setDownloadError(downloadFailed)
 }
 
 // Only the bookshelf and series presentations show the pending reader.
@@ -186,10 +122,12 @@ const openCloudBook = async (
 	actions.setDownloadError('')
 	actions.setPendingBook?.({ name: book.name, cancel })
 	try {
-		await downloadBook(book, controller, actions.setFile)
-	} catch {
-		if (!controller.signal.aborted)
-			await openSavedOrFail(book, actions, controller.signal)
+		await openCloudBookFile({
+			book,
+			signal: controller.signal,
+			setFile: actions.setFile,
+			setDownloadError: actions.setDownloadError,
+		})
 	} finally {
 		if (cancelPending.current === cancel) cancelPending.current = null
 		if (!controller.signal.aborted) {
@@ -199,96 +137,9 @@ const openCloudBook = async (
 	}
 }
 
-// Saves are the union of the server list and IndexedDB; the latest book list is merged in render.
-// Saves appear before their network/download work finishes; failures roll the shared store back.
-export const useOfflineSaves = (
-	books: CloudBook[],
-	setDownloadError: (message: string) => void,
-) => {
-	const { sources, reload: reloadSaves } = useReadLaterSources()
-	const merged = useMemo(
-		() =>
-			sources
-				? mergeReadLater(books, sources)
-				: { books: [] as SavedBook[], series: [] as SavedSeries[] },
-		[books, sources],
-	)
-	const savedBooks = merged.books
-	const savedSeries = merged.series
-	const removeSave = (bookId: string) => {
-		setDownloadError('')
-		void readLaterStore.removeBook(bookId).then((result) => {
-			if (result === 'failed' || result === 'partial')
-				setDownloadError(removeSaveFailed)
-		})
-	}
-	const saveBook = (book: CloudBook) => {
-		setDownloadError('')
-		void readLaterStore.saveBook(book).then((result) => {
-			if (result === 'failed' || result === 'partial')
-				setDownloadError(offlineSaveFailed)
-		})
-	}
-	const settleSeries = (
-		series: string,
-		action: () => Promise<'saved' | 'removed' | 'failed' | 'superseded'>,
-		failure: string,
-	) => {
-		setDownloadError('')
-		void action().then((result) => {
-			if (result === 'failed') setDownloadError(failure)
-		})
-	}
-	const seriesSaveFailed =
-		'シリーズを後で読むに保存できませんでした。通信状況を確認して、もう一度お試しください。'
-	const seriesRemoveFailed =
-		'シリーズを後で読むから削除できませんでした。通信状況を確認して、もう一度お試しください。'
-	const toggleSeries = (name: string) => {
-		const series = parseReadLaterSeriesName(name)
-		if (series === undefined) return
-		const saved = savedSeries.some((entry) => entry.series === series)
-		settleSeries(
-			series,
-			saved
-				? () => readLaterStore.removeSeries(series)
-				: () => readLaterStore.saveSeries(series),
-			saved ? seriesRemoveFailed : seriesSaveFailed,
-		)
-	}
-	const removeSeries = (name: string) => {
-		const series = parseReadLaterSeriesName(name)
-		if (series === undefined) return
-		settleSeries(
-			series,
-			() => readLaterStore.removeSeries(series),
-			seriesRemoveFailed,
-		)
-	}
-	const toggleSave = (book: CloudBook) => {
-		if (savedBooks.some((save) => save.bookId === book.id)) removeSave(book.id)
-		else saveBook(book)
-	}
-	return {
-		savedBooks,
-		savedSeries,
-		toggleSave,
-		removeSave,
-		toggleSeries,
-		removeSeries,
-		reloadSaves,
-	}
-}
-
-interface SeriesDetailsProps {
-	books: CloudBook[]
+interface SeriesDetailsProps extends LibraryScreenProps {
 	seriesName?: string
 	seriesFrom?: '/' | '/bookshelf' | '/history'
-	loading: boolean
-	listError: LibraryStateProps['listError']
-	retry: () => void
-	busyId: string
-	openBook: (book: CloudBook) => void
-	downloadError: string
 	savedSeries: SavedSeries[]
 	toggleSeries: (series: string) => void
 	savedIds: Set<string>

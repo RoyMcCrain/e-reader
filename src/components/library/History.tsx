@@ -1,13 +1,10 @@
 import { Link } from '@tanstack/react-router'
 
-import {
-	BookshelfBook,
-	BookCover,
-	LibraryStateMessage,
-} from '#components/library/Bookshelf'
-import type { BookshelfProps } from '#components/library/Bookshelf'
+import { BookCover, BookshelfBook } from '#components/library/BookCard'
+import type { LibraryScreenProps } from '#components/library/library-screen'
 import { useRecency } from '#components/library/library-sources'
 import { LibraryHeader } from '#components/library/LibraryHeader'
+import { LibraryState } from '#components/library/LibraryState'
 import { formatReadAt, selectHistoryEntries } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
 import type { CloudBook } from '#lib/library/types'
@@ -128,7 +125,7 @@ export const History = ({
 	busyId,
 	openBook,
 	downloadError,
-}: BookshelfProps) => {
+}: LibraryScreenProps) => {
 	// Reloads when the reader closes; a refetch shows the checking state, like the first load.
 	const recent = useRecency({ keepPrevious: false, reloadOnClose: true })
 	const recency = recent.loading ? undefined : recent.values
@@ -147,11 +144,7 @@ export const History = ({
 						シリーズと書籍を合わせて、最後に読んだ順に表示します
 					</p>
 				</div>
-				<LibraryStateMessage
-					loading={loading}
-					listError={listError}
-					retry={retry}
-				/>
+				<LibraryState loading={loading} listError={listError} retry={retry} />
 				{ready && (
 					<HistoryBody
 						recent={recent}
