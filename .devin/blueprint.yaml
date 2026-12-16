@@ -73,6 +73,7 @@ knowledge:
       認証は Devin の Secret CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID。最初に cf auth whoami で確認する。
       トークンの値を表示・ログ出力・ファイル保存しない。
       書庫全体に影響する library.json の削除や一括上書きは、ユーザーの明示なしに行わない。
+      spine が画像を直接指す EPUB は vp run fix:image-epub <元> <出力> で EPUB のまま作り直してから追加する（docs/r2-manual.md「画像だけの EPUB を直す」）。
   - name: d1
     contents: |
       本番 D1（e-reader-db）は読み取り専用。トークンには D1 Read しかなく、書き込みや --remote のマイグレーションはしない。
