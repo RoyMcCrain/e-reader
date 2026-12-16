@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -95,7 +95,7 @@ const sourceOpf = `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" u
 </manifest>
 <spine toc="ncx" page-progression-direction="rtl">
 <itemref idref="img-001" properties="page-spread-right"/>
-<itemref idref="img-002" properties="page-spread-left"/>
+<itemref idref="img-002" properties="page-spread-left" linear="no"/>
 <itemref idref="img-003" properties="page-spread-right"/>
 </spine>
 </package>`
@@ -122,6 +122,25 @@ const imageSpineEpub = () =>
 		'OPS/images/ch 2.png': chapter,
 	})
 
+const decodeBytes = (bytes: Uint8Array, start: number, end: number) =>
+	new TextDecoder().decode(bytes.slice(start, end))
+
+const imageOpf = (manifest: string, spine: string, title = 'Book') =>
+	`<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title id="t">${title}</dc:title></metadata>
+<manifest>${manifest}</manifest>
+<spine>${spine}</spine>
+</package>`
+
+const opfEpub = (opf: string, files: Record<string, Uint8Array>) =>
+	zipOf({
+		'META-INF/container.xml': text(
+			'<container><rootfiles><rootfile full-path="OPS/c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+		),
+		'OPS/c.opf': text(opf),
+		...files,
+	})
+
 const normalEpub = () =>
 	zipOf({
 		'META-INF/container.xml': text(
@@ -144,6 +163,7 @@ describe('fixImageEpub', () => {
 		const spine = [...opf.matchAll(/<itemref\b[^>]*>/g)].map(([tag]) => ({
 			idref: attr(tag, 'idref'),
 			properties: attr(tag, 'properties'),
+			linear: attr(tag, 'linear'),
 		}))
 		expect(result).toMatchObject({ pages: 3, tocEntries: 2 })
 		expect(files[0]).toMatchObject({ name: 'mimetype', method: 0 })
@@ -153,7 +173,7 @@ describe('fixImageEpub', () => {
 		)
 		expect(spine).toEqual([
 			{ idref: 'p0000', properties: 'rendition:page-spread-center' },
-			{ idref: 'p0001', properties: 'page-spread-left' },
+			{ idref: 'p0001', properties: 'page-spread-left', linear: 'no' },
 			{ idref: 'p0002', properties: 'page-spread-right' },
 		])
 		expect(opf).toContain('page-progression-direction="rtl"')
@@ -161,6 +181,12 @@ describe('fixImageEpub', () => {
 		expect(opf).toContain('Sample Book')
 		expect(opf).toContain('Yamada, Taro')
 		expect(opf).toContain('Kobo Press')
+		expect(opf).toContain(
+			'<meta property="rendition:layout">pre-paginated</meta>',
+		)
+		expect(textOf(files, 'OPS/text/p0000.xhtml')).toContain(
+			'<meta name="viewport" content="width=800, height=1200"/>',
+		)
 		expect(textOf(files, 'OPS/text/p0000.xhtml')).toContain(
 			'<image width="800" height="1200" xlink:href="../images/001.jpg"/>',
 		)
@@ -201,6 +227,97 @@ describe('fixImageEpub', () => {
 
 		await expect(fixImageEpub(input)).rejects.toThrow(/image-spine/)
 	})
+
+	test('writes mimetype first as stored bytes with no extra field', async () => {
+		const input = await imageSpineEpub()
+
+		const result = await fixImageEpub(input)
+
+		expect(decodeBytes(result.bytes, 30, 38)).toBe('mimetype')
+		expect(decodeBytes(result.bytes, 38, 58)).toBe('application/epub+zip')
+	})
+
+	test('ignores image items hidden in XML comments', async () => {
+		const input = await opfEpub(
+			imageOpf(
+				'<!-- <item id="x" href="x.png" media-type="image/png"/> --><item id="x" href="x.xhtml" media-type="application/xhtml+xml"/>',
+				'<itemref idref="x"/>',
+			),
+			{},
+		)
+
+		await expect(fixImageEpub(input)).rejects.toThrow(/image-spine/)
+	})
+
+	test('emits one image item per path and reuses it for repeated pages', async () => {
+		const input = await opfEpub(
+			imageOpf(
+				'<item id="a" href="a.jpg" media-type="image/jpeg"/>',
+				'<itemref idref="a"/><itemref idref="a"/>',
+			),
+			{ 'OPS/a.jpg': cover },
+		)
+
+		const result = await fixImageEpub(input)
+
+		const files = await readZip(result.bytes)
+		const opf = textOf(files, 'OPS/package.opf')
+		expect(result.pages).toBe(2)
+		expect([...opf.matchAll(/<item\b[^>]*href="a\.jpg"/g)]).toHaveLength(1)
+		expect(opf).toContain('<meta name="cover" content="i0000"/>')
+		expect(textOf(files, 'OPS/text/p0000.xhtml')).toContain(
+			'xlink:href="../a.jpg"',
+		)
+		expect(textOf(files, 'OPS/text/p0001.xhtml')).toContain(
+			'xlink:href="../a.jpg"',
+		)
+	})
+
+	test('converts an absolute image href relative to the OPF directory', async () => {
+		const input = await opfEpub(
+			imageOpf(
+				'<item id="a" href="/OPS/a.jpg" media-type="image/jpeg"/>',
+				'<itemref idref="a"/>',
+			),
+			{ 'OPS/a.jpg': cover },
+		)
+
+		const files = await readZip((await fixImageEpub(input)).bytes)
+
+		expect(textOf(files, 'OPS/text/p0000.xhtml')).toContain(
+			'xlink:href="../a.jpg"',
+		)
+	})
+
+	test('decodes numeric references and keeps malformed percent escapes', async () => {
+		const input = await opfEpub(
+			imageOpf(
+				'<item id="a" href="100%.jpg" media-type="image/jpeg"/>',
+				'<itemref idref="a"/>',
+				'&#x30C6;&#12473;&#x30C8;',
+			),
+			{ 'OPS/100%.jpg': cover },
+		)
+
+		const files = await readZip((await fixImageEpub(input)).bytes)
+
+		expect(textOf(files, 'OPS/package.opf')).toContain('\u30c6\u30b9\u30c8')
+		expect(textOf(files, 'OPS/text/p0000.xhtml')).toContain(
+			'xlink:href="../100%25.jpg"',
+		)
+	})
+
+	test('rejects a JPEG truncated inside its SOF header', async () => {
+		const input = await opfEpub(
+			imageOpf(
+				'<item id="a" href="x.jpg" media-type="image/jpeg"/>',
+				'<itemref idref="a"/>',
+			),
+			{ 'OPS/x.jpg': cover.slice(0, 12) },
+		)
+
+		await expect(fixImageEpub(input)).rejects.toThrow('cannot read pixel size')
+	})
 })
 
 describe('fix:image-epub CLI', () => {
@@ -219,8 +336,32 @@ describe('fix:image-epub CLI', () => {
 				encoding: 'utf8',
 			})
 
-			expect(run.status).not.toBe(0)
+			expect(run.error).toBeUndefined()
+			expect(run.status).toBe(1)
+			expect(run.stderr).toMatch(/EEXIST|already exists/)
 			expect(await readFile(output, 'utf8')).toBe('keep me')
+		} finally {
+			await rm(dir, { recursive: true, force: true })
+		}
+	})
+
+	test('writes a new output file and reports the page count', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'fix-image-epub-'))
+		try {
+			const input = join(dir, 'in.epub')
+			const output = join(dir, 'new.epub')
+			await writeFile(input, await imageSpineEpub())
+			const script = fileURLToPath(
+				new URL('./fix-image-epub.ts', import.meta.url),
+			)
+
+			const run = spawnSync(process.execPath, [script, input, output], {
+				encoding: 'utf8',
+			})
+
+			expect(run.status).toBe(0)
+			expect(JSON.parse(run.stdout)).toMatchObject({ pages: 3 })
+			expect((await stat(output)).isFile()).toBe(true)
 		} finally {
 			await rm(dir, { recursive: true, force: true })
 		}

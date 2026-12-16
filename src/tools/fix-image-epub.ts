@@ -24,11 +24,13 @@ interface ManifestItem {
 interface Page {
 	item: ManifestItem
 	spread: string
+	nonLinear: boolean
 }
 
 interface ImageEntry {
 	id: string
 	item: ManifestItem
+	href: string
 }
 
 interface Metadata {
@@ -75,7 +77,7 @@ const xmlEscapes: Record<string, string> = {
 const escapeXml = (value: string) =>
 	value.replace(/[&<>"]/g, (char) => xmlEscapes[char])
 
-const xmlEntityPattern = /&(amp|lt|gt|quot|apos);/g
+const xmlEntityPattern = /&(#x[\da-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g
 const xmlEntities: Record<string, string> = {
 	amp: '&',
 	lt: '<',
@@ -84,11 +86,23 @@ const xmlEntities: Record<string, string> = {
 	apos: "'",
 }
 
+// Surrogates and values above U+10FFFF are not characters, so the entity is kept as written.
+const codePointChar = (value: number) =>
+	value <= 0x10ffff && (value < 0xd800 || value > 0xdfff)
+		? String.fromCodePoint(value)
+		: undefined
+
+const decodeEntity = (name: string) => {
+	if (name.startsWith('#x')) return codePointChar(parseInt(name.slice(2), 16))
+	if (name.startsWith('#')) return codePointChar(Number(name.slice(1)))
+	return xmlEntities[name]
+}
+
 // Single-pass decoding so `&amp;lt;` becomes `&lt;`, not `<`.
 const unescapeXml = (value: string) =>
 	value.replace(
 		xmlEntityPattern,
-		(entity) => xmlEntities[entity.slice(1, -1)] ?? entity,
+		(entity, name: string) => decodeEntity(name) ?? entity,
 	)
 
 const attributes = (source: string) =>
@@ -112,11 +126,20 @@ const elements = (xml: string, name: string) =>
 
 const tokensOf = (properties: string) => properties.split(/\s+/)
 
+// Keeps a segment that is not valid percent-encoding instead of throwing.
+const safeDecode = (segment: string) => {
+	try {
+		return decodeURIComponent(segment)
+	} catch {
+		return segment
+	}
+}
+
 // Resolves an href against a directory, decoding %XX and collapsing `..`.
 const resolvePath = (base: string, href: string) =>
 	[
 		...(href.startsWith('/') ? [] : base.split('/')),
-		...href.split('/').map(decodeURIComponent),
+		...href.split('/').map(safeDecode),
 	]
 		.reduce<string[]>((parts, part) => {
 			if (part === '..') return parts.slice(0, -1)
@@ -128,6 +151,18 @@ const resolvePath = (base: string, href: string) =>
 const dirOf = (path: string) => path.split('/').slice(0, -1).join('/')
 const inDir = (dir: string, name: string) => (dir ? `${dir}/${name}` : name)
 const stripFragment = (href: string) => href.split('#')[0]
+
+// Manifest and SVG hrefs are relative to the OPF directory, so a path outside it cannot be written.
+const hrefFrom = (dir: string, path: string) => {
+	const prefix = dir ? `${dir}/` : ''
+	if (!path.startsWith(prefix))
+		throw new Error(`${path} is outside the OPF directory ${dir}`)
+	return path
+		.slice(prefix.length)
+		.split('/')
+		.map((segment) => encodeURIComponent(segment))
+		.join('/')
+}
 
 const readFiles = async (bytes: Uint8Array): Promise<Files> => {
 	const entries = await new ZipReader(new Uint8ArrayReader(bytes)).getEntries()
@@ -151,7 +186,11 @@ const need = (files: Files, path: string) => {
 	return bytes
 }
 
-const xmlOf = (files: Files, path: string) => decoder.decode(need(files, path))
+// Comments may contain markup-like text that must not be parsed as elements.
+const stripComments = (xml: string) => xml.replace(/<!--[\s\S]*?-->/g, '')
+
+const xmlOf = (files: Files, path: string) =>
+	stripComments(decoder.decode(need(files, path)))
 
 const findOpfPath = (files: Files) => {
 	const container = xmlOf(files, 'META-INF/container.xml')
@@ -181,6 +220,7 @@ const imageSpine = (opf: string, manifest: ManifestItem[]) => {
 	const resolved = elements(opf, 'itemref').map(({ attrs }) => ({
 		item: manifest.find((item) => item.id === attrs.get('idref')),
 		properties: attrs.get('properties') ?? '',
+		nonLinear: attrs.get('linear') === 'no',
 	}))
 	const isImage = (item: ManifestItem | undefined) =>
 		item?.mediaType.startsWith('image/') === true
@@ -189,8 +229,8 @@ const imageSpine = (opf: string, manifest: ManifestItem[]) => {
 			'not an image-spine EPUB: every spine item must be an image/* manifest item',
 		)
 	return resolved.map((entry) => ({
+		...entry,
 		item: entry.item as ManifestItem,
-		properties: entry.properties,
 	}))
 }
 
@@ -243,18 +283,27 @@ const spreadOf = (properties: string) =>
 const pad = (index: number) => String(index).padStart(4, '0')
 const pagePath = (index: number) => `text/p${pad(index)}.xhtml`
 
-// The cover reuses its page's image entry when it is the first page, so the
-// ZIP does not carry it twice under different ids.
-const imageEntries = (pages: Page[], cover: ManifestItem) => {
-	const pageImages = pages.map((page, index) => ({
-		id: `i${pad(index)}`,
-		item: page.item,
-	}))
-	const coverIndex = pages.findIndex((page) => page.item.path === cover.path)
-	if (coverIndex >= 0)
-		return { images: pageImages, coverId: pageImages[coverIndex].id }
+// One image item per path, named by its first page. The cover reuses that item
+// when it is in the spine, so the ZIP does not carry it twice.
+const imageEntries = (pages: Page[], cover: ManifestItem, dir: string) => {
+	const images: ImageEntry[] = pages.flatMap((page, index) =>
+		pages.findIndex((other) => other.item.path === page.item.path) === index
+			? [
+					{
+						id: `i${pad(index)}`,
+						item: page.item,
+						href: hrefFrom(dir, page.item.path),
+					},
+				]
+			: [],
+	)
+	const coverImage = images.find((image) => image.item.path === cover.path)
+	if (coverImage) return { images, coverId: coverImage.id }
 	return {
-		images: [...pageImages, { id: 'cover', item: cover }],
+		images: [
+			...images,
+			{ id: 'cover', item: cover, href: hrefFrom(dir, cover.path) },
+		],
 		coverId: 'cover',
 	}
 }
@@ -286,11 +335,17 @@ const nextMarkerOffset = (bytes: Uint8Array, offset: number) => {
 	return offset + 2 + u16(bytes, offset + 2)
 }
 
+// The SOF segment must lie fully inside the file before its size is read.
+const sofSize = (bytes: Uint8Array, offset: number) => {
+	const end = offset + 2 + u16(bytes, offset + 2)
+	if (end > bytes.length || end < offset + 9) return undefined
+	return { height: u16(bytes, offset + 5), width: u16(bytes, offset + 7) }
+}
+
 const jpegSize = (bytes: Uint8Array) => {
 	let offset = 2
 	while (offset + 4 <= bytes.length && bytes[offset] === 0xff) {
-		if (isSofMarker(bytes[offset + 1]))
-			return { height: u16(bytes, offset + 5), width: u16(bytes, offset + 7) }
+		if (isSofMarker(bytes[offset + 1])) return sofSize(bytes, offset)
 		offset = nextMarkerOffset(bytes, offset)
 	}
 	return undefined
@@ -307,9 +362,12 @@ const readPixelSize = (bytes: Uint8Array) => {
 	return undefined
 }
 
+const isPixelCount = (value: number) => Number.isInteger(value) && value > 0
+
 const pixelSize = (bytes: Uint8Array, path: string) => {
 	const size = readPixelSize(bytes)
-	if (!size) throw new Error(`cannot read pixel size of ${path}`)
+	if (!size || !isPixelCount(size.width) || !isPixelCount(size.height))
+		throw new Error(`cannot read pixel size of ${path}`)
 	return size
 }
 
@@ -402,7 +460,7 @@ ${metadata.creators.map(creatorXml).join('\n')}${publisher}
 
 const imageItemXml = (image: ImageEntry, coverId: string) => {
 	const properties = image.id === coverId ? ' properties="cover-image"' : ''
-	return `<item id="${image.id}" href="${escapeXml(image.item.href)}" media-type="${escapeXml(image.item.mediaType)}"${properties}/>`
+	return `<item id="${image.id}" href="${escapeXml(image.href)}" media-type="${escapeXml(image.item.mediaType)}"${properties}/>`
 }
 
 const manifestXml = (input: PackageInput) =>
@@ -421,7 +479,8 @@ const spineXml = (pages: Page[]) =>
 			const properties =
 				index === 0 ? 'rendition:page-spread-center' : page.spread
 			const attr = properties ? ` properties="${properties}"` : ''
-			return `<itemref idref="p${pad(index)}"${attr}/>`
+			const linear = page.nonLinear ? ' linear="no"' : ''
+			return `<itemref idref="p${pad(index)}"${attr}${linear}/>`
 		})
 		.join('\n')
 
@@ -500,7 +559,7 @@ const pageOutputs = (input: {
 		)
 		const xhtml = pageXhtml({
 			title: input.title,
-			href: page.item.href,
+			href: hrefFrom(input.dir, page.item.path),
 			width,
 			height,
 		})
@@ -517,24 +576,31 @@ const imageOutputs = (images: ImageEntry[], files: Files): OutFile[] =>
 		stored: true,
 	}))
 
+// Stored entries use no data descriptor and no extended timestamp, so the
+// `mimetype` local header keeps the fixed layout OCF readers expect.
 const writeZip = async (outputs: OutFile[]) => {
 	const writer = new ZipWriter(new Uint8ArrayWriter())
 	for (const file of outputs)
-		await writer.add(
-			file.name,
-			new Uint8ArrayReader(file.data),
-			file.stored ? { level: 0 } : {},
-		)
+		await writer.add(file.name, new Uint8ArrayReader(file.data), {
+			extendedTimestamp: false,
+			dataDescriptor: false,
+			...(file.stored ? { level: 0 } : {}),
+		})
 	return writer.close()
 }
 
 const packageInputOf = (
-	input: { metadata: Metadata; opf: string; manifest: ManifestItem[] },
+	input: {
+		metadata: Metadata
+		opf: string
+		manifest: ManifestItem[]
+		dir: string
+	},
 	pages: Page[],
 	now: Date,
 ) => {
 	const cover = pickCover(input.opf, input.manifest, pages)
-	const { images, coverId } = imageEntries(pages, cover)
+	const { images, coverId } = imageEntries(pages, cover, input.dir)
 	return {
 		metadata: input.metadata,
 		uid: `urn:uuid:${randomUUID()}`,
@@ -557,9 +623,14 @@ export const fixImageEpub = async (input: Uint8Array, now = new Date()) => {
 	const pages: Page[] = imageSpine(opf, manifest).map((entry) => ({
 		item: entry.item,
 		spread: spreadOf(entry.properties),
+		nonLinear: entry.nonLinear,
 	}))
 	const metadata = readMetadata(opf)
-	const packageInput = packageInputOf({ metadata, opf, manifest }, pages, now)
+	const packageInput = packageInputOf(
+		{ metadata, opf, manifest, dir: opfDir },
+		pages,
+		now,
+	)
 	const toc = withFallback(tocEntries(files, manifest, pages), metadata.title)
 	const outputs: OutFile[] = [
 		{ name: 'mimetype', data: encode('application/epub+zip'), stored: true },
