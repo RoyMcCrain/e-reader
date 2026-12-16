@@ -262,23 +262,29 @@ const SeriesHeading = ({
 	'seriesName' | 'savedSeries' | 'toggleSeries' | 'seriesFrom' | 'onRenamed'
 > & { title: string; hasVolumes: boolean }) => {
 	const series = parseReadLaterSeriesName(seriesName)
+	const canRename = seriesName !== undefined && hasVolumes
 	return (
 		<div className={styles.seriesHeading}>
 			<h1>{title}</h1>
-			{seriesName !== undefined && hasVolumes && (
-				<SeriesRename
-					series={seriesName}
-					from={seriesFrom}
-					onRenamed={onRenamed}
-				/>
-			)}
-			{series !== undefined && (
-				<SeriesSaveButton
-					series={series}
-					className={styles.seriesSaveButton}
-					saved={savedSeries.some((entry) => entry.series === series)}
-					onToggle={toggleSeries}
-				/>
+			{(canRename || series !== undefined) && (
+				<div className={styles.seriesActions}>
+					{canRename && (
+						<SeriesRename
+							series={seriesName}
+							from={seriesFrom}
+							onRenamed={onRenamed}
+							className={styles.seriesAction}
+						/>
+					)}
+					{series !== undefined && (
+						<SeriesSaveButton
+							series={series}
+							className={styles.seriesAction}
+							saved={savedSeries.some((entry) => entry.series === series)}
+							onToggle={toggleSeries}
+						/>
+					)}
+				</div>
 			)}
 		</div>
 	)

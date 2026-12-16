@@ -25,6 +25,13 @@
 	margin: 0;
 	min-width: 0;
 }
+.seriesActions {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: flex-start;
+	gap: 0.4rem;
+	margin-inline-start: auto;
+}
 .seriesBar {
 	position: sticky;
 	inset-block-start: 0;
@@ -37,7 +44,7 @@
 	padding-inline-start: var(--resume-corner-clearance, 0px);
 	background: var(--paper);
 }
-.seriesHeading .seriesSaveButton {
+.seriesHeading .seriesAction {
 	position: static;
 	flex: 0 0 36px;
 	/* Optical alignment with the title glyphs: centering on the line box

@@ -2091,7 +2091,26 @@ test('renaming a series moves the page to the new name and keeps the return orig
 	await page.goto(
 		'/bookshelf/series?name=%E6%97%A7%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA&from=%2Fbookshelf',
 	)
-	await page.getByRole('button', { name: 'シリーズ名を変更' }).click()
+	const rename = page.getByRole('button', { name: 'シリーズ名を変更' })
+	await expect(rename).toHaveText('')
+	await expect(rename.locator('svg')).toBeVisible()
+	const renameBox = await rename.boundingBox()
+	expect(renameBox).not.toBeNull()
+	expect(renameBox!.width).toBe(36)
+	expect(renameBox!.height).toBe(36)
+	const saveBox = await page
+		.getByRole('button', {
+			name: '旧シリーズシリーズの保存済みを取り消す',
+		})
+		.boundingBox()
+	expect(saveBox).not.toBeNull()
+	expect(Math.round(renameBox!.y)).toBe(Math.round(saveBox!.y))
+	const dimensions = await page.evaluate(() => ({
+		client: document.documentElement.clientWidth,
+		scroll: document.documentElement.scrollWidth,
+	}))
+	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
+	await rename.click()
 	await page
 		.getByRole('textbox', { name: '新しいシリーズ名' })
 		.fill('新シリーズ')

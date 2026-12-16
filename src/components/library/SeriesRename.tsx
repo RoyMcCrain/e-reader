@@ -2,10 +2,12 @@ import { useForm } from '@tanstack/react-form'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
+import { Icon } from '#components/reader/Icon'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import { parseSeriesRenameRequest } from '#lib/library/book-edits'
 import type { CloudBook } from '#lib/library/types'
 
+import bookshelfStyles from '#components/library/Bookshelf.module.css'
 import styles from '#components/library/LibraryEditor.module.css'
 
 type SeriesFrom = '/' | '/bookshelf' | '/history'
@@ -17,10 +19,12 @@ export const SeriesRename = ({
 	series,
 	from,
 	onRenamed,
+	className,
 }: {
 	series: string
 	from?: SeriesFrom
 	onRenamed: (books: CloudBook[]) => void
+	className?: string
 }) => {
 	const navigate = useNavigate()
 	const dialog = useRef<HTMLDialogElement>(null)
@@ -74,8 +78,15 @@ export const SeriesRename = ({
 
 	return (
 		<>
-			<button type="button" onClick={open}>
-				シリーズ名を変更
+			<button
+				type="button"
+				className={`${bookshelfStyles.roundIconButton} ${className ?? ''}`}
+				aria-haspopup="dialog"
+				aria-label="シリーズ名を変更"
+				title="シリーズ名を変更"
+				onClick={open}
+			>
+				<Icon name="pencil" />
 			</button>
 			<dialog
 				ref={dialog}
