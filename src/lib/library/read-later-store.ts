@@ -28,6 +28,7 @@ export type SeriesMutationResult = 'saved' | 'removed' | 'failed' | 'superseded'
 
 export interface ReadLaterSnapshot {
 	sources: ReadLaterSources | undefined
+	ready: boolean
 }
 
 type BookForSave = Pick<CloudBook, 'id' | 'name' | 'format' | 'size'>
@@ -184,7 +185,8 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 	const pendingSeries = new Map<string, PendingSeries>()
 	const queues = new Map<string, Promise<unknown>>()
 	const activeDownloads = new Map<string, AbortController>()
-	let snapshot: ReadLaterSnapshot = { sources: undefined }
+	let ready = false
+	let snapshot: ReadLaterSnapshot = { sources: undefined, ready }
 
 	const cachedSources = () => {
 		const local = client.getQueryData<LocalEntry[]>(localKey)
@@ -196,6 +198,7 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 	const publish = () => {
 		snapshot = {
 			sources: applyPending(cachedSources(), pendingBooks, pendingSeries),
+			ready,
 		}
 		for (const listener of [...listeners]) listener()
 	}
@@ -235,7 +238,10 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 		Promise.all([
 			fetchRemote(force).catch(() => undefined),
 			fetchLocal(force).catch(() => undefined),
-		]).then(() => undefined)
+		]).then(() => {
+			ready = true
+			publish()
+		})
 
 	const isFetching = (queryKey: typeof remoteKey | typeof localKey) =>
 		client.getQueryCache().find({ queryKey })?.state.fetchStatus === 'fetching'
