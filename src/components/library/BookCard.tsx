@@ -97,8 +97,8 @@ export const SaveButton = ({
 		data-save-button
 		className={
 			saved
-				? `${styles.saveButton} ${styles.saveButtonSaved}`
-				: styles.saveButton
+				? `${styles.roundIconButton} ${styles.roundIconButtonSaved}`
+				: styles.roundIconButton
 		}
 		aria-label={saveName(book, saved)}
 		onClick={() => onToggle(book)}
@@ -121,7 +121,7 @@ export const SeriesSaveButton = ({
 	<button
 		type="button"
 		data-save-button
-		className={`${saved ? `${styles.saveButton} ${styles.saveButtonSaved}` : styles.saveButton} ${className ?? ''}`}
+		className={`${saved ? `${styles.roundIconButton} ${styles.roundIconButtonSaved}` : styles.roundIconButton} ${className ?? ''}`}
 		aria-label={
 			saved
 				? `${series}シリーズの保存済みを取り消す`

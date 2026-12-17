@@ -202,7 +202,7 @@
 	min-width: 0;
 	margin: 0;
 }
-.groupHeading .saveButton {
+.groupHeading .roundIconButton {
 	position: static;
 	flex: 0 0 36px;
 }
@@ -349,7 +349,7 @@
 .cardCell {
 	position: relative;
 }
-.saveButton {
+.roundIconButton {
 	position: absolute;
 	top: 0.25rem;
 	inset-inline-end: 0.25rem;
@@ -364,12 +364,12 @@
 	place-items: center;
 	cursor: pointer;
 }
-.saveButtonSaved {
+.roundIconButtonSaved {
 	background: var(--accent);
 	color: var(--white);
 	border-color: var(--accent);
 }
-.saveButton:disabled {
+.roundIconButton:disabled {
 	opacity: 0.55;
 	cursor: wait;
 }
