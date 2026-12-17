@@ -186,8 +186,14 @@ const need = (files: Files, path: string) => {
 	return bytes
 }
 
+// Repeats until stable: one pass can join leftovers into a new match (`<!<!---->--`).
+const removeAll = (value: string, pattern: RegExp): string => {
+	const next = value.replace(pattern, '')
+	return next === value ? value : removeAll(next, pattern)
+}
+
 // Comments may contain markup-like text that must not be parsed as elements.
-const stripComments = (xml: string) => xml.replace(/<!--[\s\S]*?-->/g, '')
+const stripComments = (xml: string) => removeAll(xml, /<!--[\s\S]*?-->/g)
 
 const xmlOf = (files: Files, path: string) =>
 	stripComments(decoder.decode(need(files, path)))
@@ -372,7 +378,7 @@ const pixelSize = (bytes: Uint8Array, path: string) => {
 }
 
 const stripTags = (html: string) =>
-	unescapeXml(html.replace(/<[^>]+>/g, '').trim())
+	unescapeXml(removeAll(html, /<[^>]+>/g).trim())
 
 const navLinks = (files: Files, manifest: ManifestItem[]) => {
 	const nav = manifest.find((item) => tokensOf(item.properties).includes('nav'))
