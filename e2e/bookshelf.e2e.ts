@@ -2105,6 +2105,20 @@ test('renaming a series moves the page to the new name and keeps the return orig
 		.boundingBox()
 	expect(saveBox).not.toBeNull()
 	expect(Math.round(renameBox!.y)).toBe(Math.round(saveBox!.y))
+	// The generic library button rule must not square off the round icon button.
+	const renameStyle = await rename.evaluate((element) => {
+		const style = getComputedStyle(element)
+		return {
+			radius: style.borderTopLeftRadius,
+			padding: style.paddingLeft,
+			border: style.borderTopColor,
+		}
+	})
+	expect(renameStyle).toEqual({
+		radius: '50%',
+		padding: '0px',
+		border: await rename.evaluate((element) => getComputedStyle(element).color),
+	})
 	const dimensions = await page.evaluate(() => ({
 		client: document.documentElement.clientWidth,
 		scroll: document.documentElement.scrollWidth,

@@ -94,7 +94,7 @@ export const SaveButton = ({
 }) => (
 	<button
 		type="button"
-		data-save-button
+		data-icon-button
 		className={
 			saved
 				? `${styles.roundIconButton} ${styles.roundIconButtonSaved}`
@@ -120,7 +120,7 @@ export const SeriesSaveButton = ({
 }) => (
 	<button
 		type="button"
-		data-save-button
+		data-icon-button
 		className={`${saved ? `${styles.roundIconButton} ${styles.roundIconButtonSaved}` : styles.roundIconButton} ${className ?? ''}`}
 		aria-label={
 			saved
