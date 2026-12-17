@@ -46,7 +46,7 @@
 		"@types/react-dom": "^19.2.0",
 		"@vitejs/plugin-react": "6.3.0",
 		"fake-indexeddb": "^6.2.8",
-		"miniflare": "5.20261110.1-beta",
+		"miniflare": "5.20261210.1",
 		"msw": "^3.0.7",
 		"oxc-transform-react": "^0.158.0",
 		"typescript": "^5.9.0",

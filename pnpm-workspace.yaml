@@ -1,3 +1,4 @@
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.4000
   vitest@*: 5.1.2
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
