@@ -88,6 +88,7 @@ export const useReadLaterSources = () => {
 	)
 	return {
 		sources: snapshot.sources,
+		ready: snapshot.ready,
 		reload: readLaterStore.reload,
 	}
 }

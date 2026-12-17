@@ -67,9 +67,13 @@ const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => (
 	</Carousel>
 )
 
-const RecentBooksPreview = ({ books }: { books: CloudBook[] }) => {
-	// Loads once on mount; the preview stays hidden until read positions arrive.
-	const { values } = useRecency({ keepPrevious: true, reloadOnClose: false })
+const RecentBooksPreview = ({
+	books,
+	values,
+}: {
+	books: CloudBook[]
+	values?: Record<string, number>
+}) => {
 	const entries = values ? selectHistoryEntries(books, values).slice(0, 10) : []
 	if (entries.length === 0) return null
 	return (
@@ -236,11 +240,49 @@ const RandomPickup = ({
 	)
 }
 
+const skeletonIndexes = Array.from({ length: 10 }, (_, index) => index)
+
+const SkeletonCard = () => (
+	<li>
+		<span className={`${styles.skeleton} ${styles.skeletonCover}`} />
+		<span className={`${styles.skeleton} ${styles.skeletonTitle}`} />
+	</li>
+)
+
+const PreviewSkeleton = ({ carousel = false }: { carousel?: boolean }) => (
+	<div className={styles.preview}>
+		<div className={styles.previewHead}>
+			<span className={`${styles.skeleton} ${styles.skeletonHeading}`} />
+			<span className={`${styles.skeleton} ${styles.skeletonBadge}`} />
+		</div>
+		<ul className={carousel ? styles.skeletonTrack : styles.previewGrid}>
+			{skeletonIndexes.map((index) => (
+				<SkeletonCard key={index} />
+			))}
+		</ul>
+	</div>
+)
+
+// The whole preview area is one atomic placeholder: real sections are rendered
+// only after every source settles, so one section cannot push another down.
+const HomeSkeleton = () => (
+	<div className={styles.loadingArea}>
+		<output className={styles.srOnly}>本を確認しています…</output>
+		<div aria-hidden="true">
+			<PreviewSkeleton carousel />
+			<PreviewSkeleton />
+			<PreviewSkeleton />
+		</div>
+	</div>
+)
+
 function Home() {
 	const [saveError, setSaveError] = useState('')
 	const catalog = useCatalogScreen({ withPickup: true })
 	const { books, random: randomBooks, loading, listError } = catalog
 	const saves = useOfflineSaves(books, setSaveError)
+	const recency = useRecency({ keepPrevious: true, reloadOnClose: false })
+	const previewsReady = !loading && saves.ready && !recency.loading
 	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
 	const newBooks = sortBooks(
 		books.filter((book) => book.uploadedAt),
@@ -266,55 +308,61 @@ function Home() {
 						</Link>
 					</p>
 				</section>
-				<OfflinePreview
-					savedBooks={saves.savedBooks}
-					savedSeries={saves.savedSeries}
-					removeSave={saves.removeSave}
-					removeSeries={saves.removeSeries}
-					setSaveError={setSaveError}
-				/>
-				{saveError && <p role="alert">{saveError}</p>}
-				<LibraryState
-					loading={loading}
-					listError={listError}
-					retry={catalog.retry}
-					books={books}
-				/>
-				{!loading && !listError && books.length > 0 && (
+				{previewsReady ? (
 					<>
-						<RecentBooksPreview books={books} />
-						{newBooks.length > 0 && (
-							<section
-								className={styles.preview}
-								aria-labelledby="top-new-heading"
-							>
-								<div className={styles.previewHead}>
-									<h2 id="top-new-heading">新しい本</h2>
-									<span>最大10</span>
-									<Link
-										className={styles.previewMore}
-										to="/bookshelf"
-										search={{ from: undefined }}
-									>
-										すべて見る
-									</Link>
-								</div>
-								<ul className={styles.previewGrid}>
-									{newBooks.map((book) => (
-										<li key={book.id}>
-											<SeriesBook book={book} from="/" />
-										</li>
-									))}
-								</ul>
-							</section>
-						)}
-						<RandomPickup
-							books={randomBooks}
-							savedIds={savedIds}
-							onToggleSave={saves.toggleSave}
-							onReroll={catalog.reroll}
+						<OfflinePreview
+							savedBooks={saves.savedBooks}
+							savedSeries={saves.savedSeries}
+							removeSave={saves.removeSave}
+							removeSeries={saves.removeSeries}
+							setSaveError={setSaveError}
 						/>
+						{saveError && <p role="alert">{saveError}</p>}
+						<LibraryState
+							loading={loading}
+							listError={listError}
+							retry={catalog.retry}
+							books={books}
+						/>
+						{!listError && books.length > 0 && (
+							<>
+								<RecentBooksPreview books={books} values={recency.values} />
+								{newBooks.length > 0 && (
+									<section
+										className={styles.preview}
+										aria-labelledby="top-new-heading"
+									>
+										<div className={styles.previewHead}>
+											<h2 id="top-new-heading">新しい本</h2>
+											<span>最大10</span>
+											<Link
+												className={styles.previewMore}
+												to="/bookshelf"
+												search={{ from: undefined }}
+											>
+												すべて見る
+											</Link>
+										</div>
+										<ul className={styles.previewGrid}>
+											{newBooks.map((book) => (
+												<li key={book.id}>
+													<SeriesBook book={book} from="/" />
+												</li>
+											))}
+										</ul>
+									</section>
+								)}
+								<RandomPickup
+									books={randomBooks}
+									savedIds={savedIds}
+									onToggleSave={saves.toggleSave}
+									onReroll={catalog.reroll}
+								/>
+							</>
+						)}
 					</>
+				) : (
+					<HomeSkeleton />
 				)}
 			</main>
 		</div>

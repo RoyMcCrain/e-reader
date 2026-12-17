@@ -10,6 +10,14 @@ const books = Array.from({ length: 12 }, (_, index) => ({
 	uploadedAt: `2024-01-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
 }))
 
+const deferred = () => {
+	let release!: () => void
+	const promise = new Promise<void>((resolve) => {
+		release = resolve
+	})
+	return { promise, release }
+}
+
 const mockBooks = async (
 	page: import('@playwright/test').Page,
 	list: object[],
@@ -65,6 +73,70 @@ test('top previews at most ten new books', async ({ page }) => {
 	expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(
 		Math.min(cardBox.x + cardBox.width, 320),
 	)
+})
+
+test('top keeps preview sections in the skeleton until recency settles', async ({
+	page,
+}) => {
+	const positions = deferred()
+	await page.addInitScript(() => {
+		const state = globalThis as typeof globalThis & { layoutShiftScore: number }
+		state.layoutShiftScore = 0
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries()) {
+				const shift = entry as PerformanceEntry & {
+					hadRecentInput: boolean
+					value: number
+				}
+				if (!shift.hadRecentInput) state.layoutShiftScore += shift.value
+			}
+		}).observe({ type: 'layout-shift', buffered: true })
+	})
+	await mockBooks(page, books)
+	await page.route('**/api/reading-positions', async (route) => {
+		await positions.promise
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ positions: [] }),
+		})
+	})
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ saves: [], seriesSaves: [] }),
+		}),
+	)
+
+	await page.goto('/')
+
+	await expect(page.getByText('本を確認しています…')).toBeAttached()
+	await expect(page.getByRole('region', { name: '新しい本' })).toHaveCount(0)
+	await expect(
+		page.getByRole('region', { name: 'ランダムピックアップ' }),
+	).toHaveCount(0)
+
+	await page.evaluate(() => {
+		;(
+			globalThis as typeof globalThis & { layoutShiftScore: number }
+		).layoutShiftScore = 0
+	})
+	positions.release()
+
+	await expect(page.getByRole('region', { name: '新しい本' })).toBeVisible()
+	await expect(
+		page.getByRole('region', { name: 'ランダムピックアップ' }),
+	).toBeVisible()
+	await expect(page.getByText('本を確認しています…')).toHaveCount(0)
+	await page.waitForTimeout(500)
+	expect(
+		await page.evaluate(
+			() =>
+				(globalThis as typeof globalThis & { layoutShiftScore: number })
+					.layoutShiftScore,
+		),
+	).toBe(0)
 })
 
 test('top rerolls the random pickup on demand', async ({ page }) => {

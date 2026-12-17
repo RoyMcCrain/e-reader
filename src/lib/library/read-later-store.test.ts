@@ -39,6 +39,45 @@ const deps = (overrides: Partial<ReadLaterStoreDeps>): ReadLaterStoreDeps => ({
 })
 
 describe('readLaterStore', () => {
+	test('marks the first load ready only after the remote and local reads settle', async () => {
+		const remote = deferred<ReadLaterState>()
+		const local = deferred<never[]>()
+		const store = createReadLaterStore(
+			deps({
+				loadRemote: () => remote.promise,
+				loadLocal: () => local.promise,
+			}),
+		)
+
+		const loading = store.reload()
+		expect(store.getSnapshot().ready).toBe(false)
+		remote.resolve(emptyRemote())
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(store.getSnapshot().ready).toBe(false)
+		local.resolve([])
+		await loading
+
+		expect(store.getSnapshot().ready).toBe(true)
+	})
+
+	test('marks the first load ready even when both reads fail', async () => {
+		const store = createReadLaterStore(
+			deps({
+				loadRemote: async () => {
+					throw new Error('remote')
+				},
+				loadLocal: async () => {
+					throw new Error('local')
+				},
+			}),
+		)
+
+		await store.reload()
+
+		expect(store.getSnapshot().ready).toBe(true)
+		expect(store.getSnapshot().sources).toBeUndefined()
+	})
+
 	test('shows a series save before the server answers and commits it', async () => {
 		const saved = deferred<{ series: string; savedAt: number }>()
 		const store = createReadLaterStore(

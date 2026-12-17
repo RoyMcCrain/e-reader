@@ -22,7 +22,7 @@ export const useOfflineSaves = (
 	books: CloudBook[],
 	setDownloadError: (message: string) => void,
 ) => {
-	const { sources, reload: reloadSaves } = useReadLaterSources()
+	const { sources, ready, reload: reloadSaves } = useReadLaterSources()
 	const merged = useMemo(
 		() =>
 			sources
@@ -84,6 +84,7 @@ export const useOfflineSaves = (
 	return {
 		savedBooks,
 		savedSeries,
+		ready,
 		toggleSave,
 		removeSave,
 		toggleSeries,
