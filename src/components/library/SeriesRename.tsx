@@ -2,6 +2,7 @@ import { useForm } from '@tanstack/react-form'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
+import type { SeriesFrom } from '#components/library/library-types'
 import { Icon } from '#components/reader/Icon'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import { parseSeriesRenameRequest } from '#lib/library/book-edits'
@@ -9,8 +10,6 @@ import type { CloudBook } from '#lib/library/types'
 
 import bookshelfStyles from '#components/library/Bookshelf.module.css'
 import styles from '#components/library/LibraryEditor.module.css'
-
-type SeriesFrom = '/' | '/bookshelf' | '/history'
 
 // Moves every volume in the current series to the new name; the destination stays
 // in the server's rules, so a name that already exists is refused with 409.
