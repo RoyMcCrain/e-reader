@@ -79,6 +79,7 @@ export const SeriesRename = ({
 		<>
 			<button
 				type="button"
+				data-icon-button
 				className={`${bookshelfStyles.roundIconButton} ${className ?? ''}`}
 				aria-haspopup="dialog"
 				aria-label="シリーズ名を変更"

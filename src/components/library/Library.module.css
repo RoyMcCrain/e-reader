@@ -136,7 +136,7 @@
 .latest {
 	position: relative;
 }
-.library .latest button:not([data-save-button]) {
+.library .latest button:not([data-icon-button]) {
 	border-color: var(--brand);
 	box-shadow: 0 0 0 2px var(--brand);
 }
@@ -156,7 +156,7 @@
 	color: var(--text-disabled);
 	font-size: 11px;
 }
-.library button:not(.book):not([data-save-button]) {
+.library button:not(.book):not([data-icon-button]) {
 	padding: 7px 12px;
 	border: 1px solid var(--border-soft);
 	border-radius: 8px;
