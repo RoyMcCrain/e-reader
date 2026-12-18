@@ -11,11 +11,12 @@ import type {
 	ReaderSession,
 	ReaderSetters,
 } from '#components/reader/reader-session'
+import { ReaderControls } from '#components/reader/ReaderControls'
 import {
 	ReaderLifecycle,
 	useBindHost,
 } from '#components/reader/ReaderLifecycle'
-import { ReaderControls, ReaderStage } from '#components/reader/ReaderView'
+import { ReaderStage } from '#components/reader/ReaderStage'
 import { usePositionSync } from '#components/reader/use-position-sync'
 import { useReaderChrome } from '#components/reader/useReaderChrome'
 import { downloadBookFile } from '#lib/library/book-file'
