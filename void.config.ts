@@ -15,7 +15,7 @@ export default defineConfig({
 		compatibility_date: '2026-11-14',
 		compatibility_flags: ['nodejs_compat'],
 		vars: {
-			ACCESS_TEAM_DOMAIN: 'blog-ao0-pages.cloudflareaccess.com',
+			ACCESS_TEAM_DOMAIN: 'rrrr-dev.cloudflareaccess.com',
 			ACCESS_AUD:
 				'943508cde46e7c9ea10fa8a59b94daa182009b2c0e50a741a2fd55b0d12233b9',
 		},
