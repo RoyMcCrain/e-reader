@@ -1,0 +1,25 @@
+.description {
+	margin: 0 0 12px;
+	color: var(--text-muted);
+	font-size: 14px;
+}
+.button {
+	margin: 0 0 12px;
+}
+.button:focus-visible {
+	outline: 3px solid var(--focus-ring);
+	outline-offset: 3px;
+}
+.report {
+	max-width: 100%;
+	margin: 0;
+	padding: 12px;
+	border-radius: 8px;
+	background: var(--panel);
+	color: var(--text);
+	font:
+		12px/1.5 ui-monospace,
+		monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}

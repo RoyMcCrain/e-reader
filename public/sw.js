@@ -6,6 +6,10 @@ const worker = /** @type {ServiceWorkerGlobalScope & typeof globalThis} */ (
 const coversCache = 'shiori-covers-v1'
 const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
+const diagnosticsCache = 'shiori-diagnostics-v1'
+// Bump this when the service worker changes.
+const diagnosticsVersion = '2026-12-19.1'
+const diagnosticsKey = '/__diagnostics/shell'
 const coverPattern = /^\/api\/books\/[a-f0-9]{64}\/cover$/
 const staticAssets = [
 	'/manifest.webmanifest',
@@ -99,17 +103,52 @@ async function removeExpiredCovers(cache) {
 	}
 }
 
+/** @param {string} step @param {() => Promise<Response>} action */
+async function requestForStep(step, action) {
+	try {
+		return await action()
+	} catch (error) {
+		throw new Error(`${step}: ${errorMessage(error)}`)
+	}
+}
+
+/** @param {unknown} error */
+function errorMessage(error) {
+	return error instanceof Error ? error.message : String(error)
+}
+
 /** @param {string[]} paths @param {Cache} shell */
-async function cacheMissingAssets(paths, shell) {
-	const missing = []
+async function fetchMissingAssets(paths, shell) {
+	const missing = /** @type {[string, Response][]} */ ([])
 	for (const path of paths) {
 		if (await shell.match(path)) continue
-		const asset = await fetch(path)
+		let asset
+		try {
+			asset = await fetch(path)
+		} catch (error) {
+			throw new Error(`${path}: fetch failed (${errorMessage(error)})`)
+		}
 		if (!asset.ok || asset.type !== 'basic')
-			throw new Error('Shell asset request failed')
+			throw new Error(`${path}: HTTP ${asset.status}, type ${asset.type}`)
 		missing.push([path, asset])
 	}
-	for (const [path, asset] of missing) await shell.put(path, asset)
+	return missing
+}
+
+/** @param {[string, Response][]} assets @param {Cache} shell */
+async function storeMissingAssets(assets, shell) {
+	for (const [path, asset] of assets) {
+		try {
+			await shell.put(path, asset)
+		} catch (error) {
+			throw new Error(`${path}: cache.put failed (${errorMessage(error)})`)
+		}
+	}
+}
+
+/** @param {string[]} paths @param {Cache} shell */
+async function cacheMissingAssets(paths, shell) {
+	await storeMissingAssets(await fetchMissingAssets(paths, shell), shell)
 }
 
 /** @param {Cache} shell @param {string[]} listed */
@@ -122,35 +161,140 @@ async function removeUnlistedShell(shell, listed) {
 	}
 }
 
-/** @param {Response} response */
-async function storeShell(response) {
+// Every file the shell needs: the build's assets plus the static icons and manifest.
+async function listedShellPaths() {
+	const manifestResponse = await requestForStep('precache.json', () =>
+		fetch('/precache.json', { cache: 'no-store' }),
+	)
+	if (!manifestResponse.ok)
+		throw new Error(`precache.json: HTTP ${manifestResponse.status}`)
+	let paths
+	try {
+		paths = /** @type {string[]} */ (await manifestResponse.json())
+	} catch (error) {
+		throw new Error(`precache.json: invalid JSON (${errorMessage(error)})`)
+	}
+	if (!Array.isArray(paths)) throw new Error('precache.json: invalid JSON')
+	return [...new Set([...paths, ...staticAssets])]
+}
+
+/** @param {Response} response @param {(count: number) => void} setListed */
+async function storeShell(response, setListed) {
 	const shell = await caches.open(shellCache)
-	const manifestResponse = await fetch('/precache.json', { cache: 'no-store' })
-	if (!manifestResponse.ok) throw new Error('Precache manifest request failed')
-	const paths = /** @type {string[]} */ (await manifestResponse.json())
-	const listed = [...new Set([...paths, ...staticAssets])]
+	const listed = await listedShellPaths()
+	setListed(listed.length)
 	await cacheMissingAssets(listed, shell)
 	// A route loader that renders private data would make this document private.
-	await shell.put('/', response)
+	try {
+		await shell.put('/', response)
+	} catch (error) {
+		throw new Error(`document: cache.put failed (${errorMessage(error)})`)
+	}
 	return { shell, listed }
 }
 
-/** @param {Response} response */
-async function refreshShell(response) {
-	const { shell, listed } = await storeShell(response)
+/** @param {string} path */
+async function probePath(path) {
+	try {
+		const response = await fetch(path)
+		await response.body?.cancel()
+		return response.ok && response.type === 'basic'
+			? ''
+			: `HTTP ${response.status}, type ${response.type}`
+	} catch (error) {
+		return errorMessage(error)
+	}
+}
+
+// Manual diagnosis only: the save stops at the first file it cannot fetch, so this
+// names every such file on this device.
+async function probeShell() {
+	let paths
+	try {
+		paths = await listedShellPaths()
+	} catch (error) {
+		return [errorMessage(error)]
+	}
+	const failures = []
+	for (const path of paths) {
+		const reason = await probePath(path)
+		if (reason) failures.push(`${path}: ${reason}`)
+	}
+	return failures.slice(0, 20)
+}
+
+/** @param {Response} response @param {(count: number) => void} setListed */
+async function refreshShell(response, setListed) {
+	const { shell, listed } = await storeShell(response, setListed)
 	await removeUnlistedShell(shell, listed)
 }
 
-// Saves the shell as soon as this version takes over, so the next launch works offline
-// without first reopening the top page. Pages still running the previous build keep its
-// cached files; they are removed on the next online visit to the top page.
-async function warmShell() {
-	const response = await fetch('/', {
-		credentials: 'same-origin',
-		cache: 'no-store',
-	})
-	if (isShellDocument(response)) await storeShell(response)
-	else await response.body?.cancel()
+/** @param {'activate' | 'manual' | 'navigation'} trigger @param {number} listed @param {boolean} ok @param {string} error @param {string[]} [failures] */
+async function recordShellAttempt(trigger, listed, ok, error, failures = []) {
+	try {
+		const entries = await (await caches.open(shellCache)).keys()
+		const record = {
+			version: diagnosticsVersion,
+			at: Date.now(),
+			trigger,
+			ok,
+			error,
+			listed,
+			saved: entries.length,
+			failures,
+		}
+		await (
+			await caches.open(diagnosticsCache)
+		).put(
+			diagnosticsKey,
+			new Response(JSON.stringify(record), {
+				headers: { 'Content-Type': 'application/json' },
+			}),
+		)
+		return record
+	} catch {
+		return null
+	}
+}
+
+// The top page as the shell stores it; anything else (Access login, error page) is refused.
+async function fetchShellDocument() {
+	const response = await requestForStep('document request', () =>
+		fetch('/', { credentials: 'same-origin', cache: 'no-store' }),
+	)
+	if (isShellDocument(response)) return response
+	const type = response.headers.get('Content-Type') ?? ''
+	await response.body?.cancel()
+	throw new Error(
+		`document: HTTP ${response.status}, type ${response.type}, redirected ${response.redirected}, content-type ${type}`,
+	)
+}
+
+/** @param {'activate' | 'manual'} trigger */
+async function warmShell(trigger) {
+	let listed = 0
+	let error = ''
+	try {
+		await storeShell(await fetchShellDocument(), (count) => (listed = count))
+	} catch (cause) {
+		error = errorMessage(cause) || 'unknown error'
+	}
+	const ok = error === ''
+	const failures = trigger === 'manual' && !ok ? await probeShell() : []
+	const record = await recordShellAttempt(trigger, listed, ok, error, failures)
+	// Recording itself failed (storage refused the write): still answer the page.
+	return (
+		record ?? {
+			version: diagnosticsVersion,
+			at: Date.now(),
+			trigger,
+			ok,
+			error,
+			listed,
+			saved: 0,
+			failures,
+		}
+	)
 }
 
 /** @param {Response} response */
@@ -182,7 +326,18 @@ async function afterNavigation(response, documentCopy) {
 	if (isDenied(response)) await caches.delete(coversCache)
 	else await sweepExpiredCovers()
 	// A failed refresh keeps the previous shell.
-	if (documentCopy) await refreshShell(documentCopy)
+	if (documentCopy) {
+		let listed = 0
+		let ok = false
+		let error = ''
+		try {
+			await refreshShell(documentCopy, (count) => (listed = count))
+			ok = true
+		} catch (cause) {
+			error = errorMessage(cause)
+		}
+		await recordShellAttempt('navigation', listed, ok, error)
+	}
 }
 
 /** @param {Request} request */
@@ -234,7 +389,19 @@ worker.addEventListener('activate', (event) => {
 		worker.clients
 			.claim()
 			// Offline, or signed out of Access: the next online visit saves the shell.
-			.then(() => warmShell().catch(() => {})),
+			.then(() => warmShell('activate')),
+	)
+})
+
+worker.addEventListener('message', (event) => {
+	const data = /** @type {{ type?: unknown } | null } */ (event.data)
+	if (data?.type !== 'diagnose-shell' || !event.source) return
+	const source = event.source
+	if (!('type' in source) || source.type !== 'window') return
+	event.waitUntil(
+		warmShell('manual').then((record) => {
+			event.ports[0]?.postMessage(record)
+		}),
 	)
 })
 

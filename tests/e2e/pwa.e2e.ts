@@ -367,6 +367,56 @@ test('the saved book list is shown on an offline launch without caching API data
 	expect(await hasApiCache(page)).toBe(false)
 })
 
+test('settings reports the manual offline shell save outcome', async ({
+	page,
+	context,
+}) => {
+	await controlled(page)
+	await page.goto('/config')
+	const button = page.getByRole('button', { name: '状態を確認' })
+	await button.click()
+	const report = page.getByTestId('offline-report')
+	await expect(report).toContainText('保存結果: 成功（manual）')
+	// The save that ran when the worker took over is shown next to the manual one.
+	await expect(report).toContainText('前回の自動保存: 成功（activate）')
+	await expect(report).toContainText('/ 文書: あり')
+	const precache: unknown = await (
+		await page.request.get('/precache.json')
+	).json()
+	const precacheCount = Array.isArray(precache)
+		? new Set(
+				precache.filter((path): path is string => typeof path === 'string'),
+			).size
+		: 0
+	const saved = await report.locator('pre').textContent()
+	const savedCount = Number(saved?.match(/保存数: (\d+)件/)?.[1] ?? 0)
+	expect(savedCount).toBeGreaterThanOrEqual(precacheCount)
+
+	// One file the device cannot fetch: the report names it, not just the first failure.
+	const blocked = Array.isArray(precache)
+		? precache.find(
+				(path): path is string =>
+					typeof path === 'string' && path.endsWith('.wasm'),
+			)
+		: undefined
+	expect(blocked).toBeDefined()
+	await page.evaluate(
+		async (path) => (await caches.open('shiori-shell-v1')).delete(path),
+		blocked!,
+	)
+	await context.route(`**${blocked!}`, (route) => route.abort('failed'))
+	await button.click()
+	await expect(report).toContainText('保存結果: 失敗（manual）')
+	await expect(report).toContainText(`エラー: ${blocked!}: fetch failed`)
+	await expect(report).toContainText('取得できないファイル: 1件')
+
+	await context.route('**/precache.json', (route) =>
+		route.fulfill({ status: 500, body: '' }),
+	)
+	await button.click()
+	await expect(report).toContainText('エラー: precache.json: HTTP 500')
+})
+
 test('offline launch serves the cached app shell without caching API data', async ({
 	page,
 	context,
