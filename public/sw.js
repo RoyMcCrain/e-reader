@@ -8,7 +8,9 @@ const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
 const diagnosticsCache = 'shiori-diagnostics-v1'
 // Bump this when the service worker changes.
-const diagnosticsVersion = '2026-12-19.1'
+const diagnosticsVersion = '2026-12-19.2'
+// Bound device storage; each cover can be up to 512 KB.
+const coverLimit = 500
 const diagnosticsKey = '/__diagnostics/shell'
 const coverPattern = /^\/api\/books\/[a-f0-9]{64}\/cover$/
 const staticAssets = [
@@ -71,6 +73,14 @@ async function storeUsableCover(request, copy, session) {
 	}
 }
 
+/** @param {Cache} cache */
+async function trimCovers(cache) {
+	const keys = await cache.keys()
+	for (const request of keys.slice(0, Math.max(0, keys.length - coverLimit))) {
+		await cache.delete(request)
+	}
+}
+
 /** @param {FetchEvent} event */
 async function handleCover(event) {
 	const { request } = event
@@ -89,9 +99,24 @@ async function handleCover(event) {
 	}
 	if (isDenied(response)) return handleCoverDenial(request, response)
 	// A failed write (quota, eviction) must not break the image itself.
-	if (isUsableCover(response))
+	if (isUsableCover(response)) {
 		await storeUsableCover(request, response.clone(), session).catch(() => {})
+		event.waitUntil(trimCoversOnce(session).catch(() => {}))
+	}
 	return response
+}
+
+/** @type {Promise<void> | undefined} */
+let trimming
+
+// A shelf finishes many covers together; one pass over the cache serves them all.
+// A cover stored during the pass is counted by the next one.
+/** @param {Cache} cache */
+function trimCoversOnce(cache) {
+	trimming ??= trimCovers(cache).finally(() => {
+		trimming = undefined
+	})
+	return trimming
 }
 
 /** @param {Cache} cache */
@@ -317,7 +342,9 @@ function shouldRefreshShell(request, response) {
 
 // Runs on every navigation so expired covers are removed even when never requested again.
 async function sweepExpiredCovers() {
-	await removeExpiredCovers(await caches.open(coversCache))
+	const cache = await caches.open(coversCache)
+	await removeExpiredCovers(cache)
+	await trimCovers(cache)
 }
 
 /** @param {Response} response @param {Response | undefined} documentCopy */

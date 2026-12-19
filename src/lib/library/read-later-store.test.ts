@@ -30,6 +30,8 @@ const deferred = <T>() => {
 
 const deps = (overrides: Partial<ReadLaterStoreDeps>): ReadLaterStoreDeps => ({
 	loadRemote: async () => emptyRemote(),
+	loadCachedRemote: () => undefined,
+	saveCachedRemote: () => undefined,
 	loadLocal: async () => [],
 	saveRemote: async (id) => ({ bookId: id, savedAt: 10 }),
 	removeRemote: async () => undefined,
@@ -101,6 +103,26 @@ describe('readLaterStore', () => {
 		expect(store.getSnapshot().sources?.remote?.series).toEqual([
 			{ series: 'Saga', savedAt: 20 },
 		])
+	})
+
+	test('persists a committed series save but not its optimistic state', async () => {
+		const saved: ReadLaterState[] = []
+		const server = deferred<{ series: string; savedAt: number }>()
+		const store = createReadLaterStore(
+			deps({
+				saveCachedRemote: (state) => saved.push(state),
+				saveSeriesRemote: () => server.promise,
+			}),
+		)
+		await store.reload()
+		const mutation = store.saveSeries('Saga')
+		expect(saved).toEqual([{ books: [], series: [] }])
+		server.resolve({ series: 'Saga', savedAt: 10 })
+		expect(await mutation).toBe('saved')
+		expect(saved.at(-1)).toEqual({
+			books: [],
+			series: [{ series: 'Saga', savedAt: 10 }],
+		})
 	})
 
 	test('rolls back a series removal when the server write fails', async () => {
@@ -244,24 +266,44 @@ describe('readLaterStore', () => {
 		expect(store.getSnapshot().sources?.remote?.books).toEqual([])
 	})
 
-	test('clearing remote state removes shared cloud entries', async () => {
+	test('a cached remote state is ready before refresh and gets replaced and saved', async () => {
+		const remote = deferred<ReadLaterState>()
+		const cached = { books: [{ bookId, savedAt: 1 }], series: [] }
+		const saved: ReadLaterState[] = []
 		const store = createReadLaterStore(
 			deps({
-				loadRemote: async () => ({
-					books: [{ bookId, savedAt: 1 }],
-					series: [{ series: 'Saga', savedAt: 1 }],
-				}),
+				loadCachedRemote: () => cached,
+				saveCachedRemote: (state) => saved.push(state),
+				loadRemote: () => remote.promise,
+			}),
+		)
+		const loading = store.reload()
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(store.getSnapshot().ready).toBe(true)
+		expect(store.getSnapshot().sources?.remote).toEqual(cached)
+		const fresh = { books: [], series: [{ series: 'Saga', savedAt: 2 }] }
+		remote.resolve(fresh)
+		await loading
+		expect(store.getSnapshot().sources?.remote).toEqual(fresh)
+		expect(saved).toContainEqual(fresh)
+	})
+
+	test('a failed remote refresh keeps the cached state and stays ready', async () => {
+		const cached = { books: [{ bookId, savedAt: 1 }], series: [] }
+		const store = createReadLaterStore(
+			deps({
+				loadCachedRemote: () => cached,
+				loadRemote: async () => {
+					throw new Error('offline')
+				},
 			}),
 		)
 		await store.reload()
-		expect(store.getSnapshot().sources?.remote?.books).toHaveLength(1)
-
-		store.clearRemote()
-
-		expect(store.getSnapshot().sources?.remote).toBeUndefined()
+		expect(store.getSnapshot().ready).toBe(true)
+		expect(store.getSnapshot().sources?.remote).toEqual(cached)
 	})
 
-	test('a denial during the first load keeps device saves without reloading forever', async () => {
+	test('a denial during the first load keeps device and cached saves without reloading forever', async () => {
 		const loading = deferred<ReadLaterState>()
 		let loads = 0
 		const localSave = {
@@ -277,18 +319,24 @@ describe('readLaterStore', () => {
 					loads += 1
 					return loading.promise
 				},
+				loadCachedRemote: () => ({
+					books: [{ bookId, savedAt: 1 }],
+					series: [{ series: 'Saga', savedAt: 1 }],
+				}),
 				loadLocal: async () => [localSave],
 			}),
 		)
 
 		const initialLoad = store.reload()
-		store.clearRemote()
-		loading.resolve({ books: [{ bookId, savedAt: 1 }], series: [] })
+		loading.reject(new Error('denied'))
 		await initialLoad
 
 		expect(loads).toBe(1)
 		expect(store.getSnapshot().sources?.local).toEqual([localSave])
-		expect(store.getSnapshot().sources?.remote).toBeUndefined()
+		expect(store.getSnapshot().sources?.remote).toEqual({
+			books: [{ bookId, savedAt: 1 }],
+			series: [{ series: 'Saga', savedAt: 1 }],
+		})
 	})
 
 	test('a load that started before a mutation cannot overwrite it', async () => {

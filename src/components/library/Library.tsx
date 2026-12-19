@@ -1,6 +1,11 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { Bookshelf } from '#components/library/Bookshelf'
+import {
+	DeviceBooksProvider,
+	deviceBookIdsOf,
+} from '#components/library/device-books'
 import { History } from '#components/library/History'
 import {
 	openCloudBook,
@@ -43,6 +48,12 @@ export const Library = ({
 		reloadSaves,
 	} = useOfflineSaves(books, setDownloadError)
 	const savedIds = new Set(savedBooks.map((save) => save.bookId))
+	// Every card below can tell whether its file is on this device.
+	const onDevice = (screen: ReactNode) => (
+		<DeviceBooksProvider bookIds={deviceBookIdsOf(savedBooks)}>
+			{screen}
+		</DeviceBooksProvider>
+	)
 
 	const actions: DownloadActions = {
 		setBusyId,
@@ -55,7 +66,7 @@ export const Library = ({
 	}
 
 	if (presentation === 'bookshelf')
-		return (
+		return onDevice(
 			<Bookshelf
 				books={books}
 				loading={loading}
@@ -81,11 +92,11 @@ export const Library = ({
 						size: save.size,
 					})
 				}
-			/>
+			/>,
 		)
 
 	if (presentation === 'history')
-		return (
+		return onDevice(
 			<History
 				books={books}
 				loading={loading}
@@ -95,11 +106,11 @@ export const Library = ({
 				busyId={busyId}
 				openBook={openBook}
 				downloadError={downloadError}
-			/>
+			/>,
 		)
 
 	if (presentation === 'series')
-		return (
+		return onDevice(
 			<SeriesDetails
 				books={books}
 				seriesName={seriesName}
@@ -119,9 +130,9 @@ export const Library = ({
 					// The rename also moves the saved series on the server.
 					void reloadSaves()
 				}}
-			/>
+			/>,
 		)
-	return (
+	return onDevice(
 		<section className={styles.library} aria-labelledby="library-heading">
 			<h2 id="library-heading">本</h2>
 			<LibraryState
@@ -140,6 +151,6 @@ export const Library = ({
 					{downloadError}
 				</p>
 			)}
-		</section>
+		</section>,
 	)
 }

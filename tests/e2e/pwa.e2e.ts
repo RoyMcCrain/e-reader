@@ -237,6 +237,72 @@ test('session cover cache expires entries and clears on denial', async ({
 	).toBe(false)
 })
 
+test('the session cover cache keeps at most 500 covers and drops the oldest', async ({
+	page,
+	context,
+}) => {
+	await controlled(page)
+	await page.evaluate(async () => {
+		const now = Math.floor(Date.now() / 1000) + 3600
+		const session = await caches.open('shiori-covers-v1')
+		const pinned = await caches.open('shiori-pinned-covers-v1')
+		const seeded = Array.from({ length: 500 }, (_, index) =>
+			index.toString(16).padStart(64, '0'),
+		)
+		for (const id of seeded) {
+			await session.put(
+				`/api/books/${id}/cover`,
+				new Response('x', {
+					headers: {
+						'Content-Type': 'image/png',
+						'X-Session-Expires': String(now),
+					},
+				}),
+			)
+		}
+		await pinned.put(
+			`/api/books/${'f'.repeat(64)}/cover`,
+			new Response('pinned', { headers: { 'Content-Type': 'image/png' } }),
+		)
+	})
+	const firstSeeded = `/api/books/${'0'.repeat(64)}/cover`
+	const secondSeeded = `/api/books/${'1'.padStart(64, '0')}/cover`
+	const newId = 'e'.repeat(64)
+	const newUrl = `/api/books/${newId}/cover`
+	await context.route(`**${newUrl}`, (route) =>
+		fulfillCover(route, Math.floor(Date.now() / 1000) + 3600),
+	)
+	expect(
+		await page.evaluate(async (url) => (await fetch(url)).status, newUrl),
+	).toBe(200)
+	// Count and membership are read together, so the wait ends only on the trimmed cache.
+	await expect
+		.poll(() =>
+			page.evaluate(
+				async (urls) => {
+					const cache = await caches.open('shiori-covers-v1')
+					return [
+						(await cache.keys()).length,
+						...(await Promise.all(
+							urls.map(async (url) => Boolean(await cache.match(url))),
+						)),
+					]
+				},
+				[firstSeeded, secondSeeded, newUrl],
+			),
+		)
+		.toEqual([500, false, true, true])
+	expect(
+		await page.evaluate(async () =>
+			Boolean(
+				await (
+					await caches.open('shiori-pinned-covers-v1')
+				).match(`/api/books/${'f'.repeat(64)}/cover`),
+			),
+		),
+	).toBe(true)
+})
+
 test('pinned covers work offline and survive Access denial', async ({
 	page,
 	context,

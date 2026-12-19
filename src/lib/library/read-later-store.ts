@@ -2,6 +2,10 @@ import { QueryClient } from '@tanstack/query-core'
 
 import { downloadBookFile } from '#lib/library/book-file'
 import { pinCover, unpinCover } from '#lib/library/cover-cache'
+import {
+	readCachedReadLater,
+	writeCachedReadLater,
+} from '#lib/library/device-cache'
 import { removeOfflineBook, saveOfflineBook } from '#lib/library/offline-books'
 import {
 	listLocalReadLater,
@@ -55,6 +59,8 @@ interface PendingSeries {
 
 export interface ReadLaterStoreDeps {
 	loadRemote: (signal: AbortSignal) => Promise<ReadLaterState>
+	loadCachedRemote: () => ReadLaterState | undefined
+	saveCachedRemote: (state: ReadLaterState) => void
 	loadLocal: () => Promise<LocalEntry[]>
 	saveRemote: typeof saveReadLater
 	removeRemote: typeof removeReadLater
@@ -176,6 +182,8 @@ const loadRemoteState = async (signal: AbortSignal) => {
 
 const defaultDeps: ReadLaterStoreDeps = {
 	loadRemote: loadRemoteState,
+	loadCachedRemote: readCachedReadLater,
+	saveCachedRemote: writeCachedReadLater,
 	loadLocal: listLocalReadLater,
 	saveRemote: saveReadLater,
 	removeRemote: removeReadLater,
@@ -215,6 +223,10 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 	}
 	client.getQueryCache().subscribe(publish)
 
+	let cachedSeeded = false
+	let remoteSettled = false
+	let localSettled = false
+
 	const fetchRemote = async (force = false) => {
 		if (force)
 			void client.invalidateQueries({
@@ -228,6 +240,10 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			gcTime: Infinity,
 			networkMode: 'always',
 		})
+		// Saves what the list holds now: a change committed meanwhile must not be
+		// replaced on the device by this older answer.
+		const state = client.getQueryData<ReadLaterState>(remoteKey)
+		if (state) deps.saveCachedRemote(state)
 	}
 
 	const fetchLocal = async (force = false) => {
@@ -245,14 +261,30 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 		})
 	}
 
-	const load = (force = false): Promise<void> =>
-		Promise.all([
-			fetchRemote(force).catch(() => undefined),
-			fetchLocal(force).catch(() => undefined),
-		]).then(() => {
-			ready = true
-			publish()
-		})
+	const load = (force = false): Promise<void> => {
+		if (client.getQueryData<ReadLaterState>(remoteKey) === undefined) {
+			const cached = deps.loadCachedRemote()
+			if (cached) {
+				client.setQueryData(remoteKey, cached, { updatedAt: 0 })
+				cachedSeeded = true
+			}
+		}
+		const remote = fetchRemote(force)
+			.catch(() => undefined)
+			.then(() => {
+				remoteSettled = true
+				if (localSettled) ready = true
+				publish()
+			})
+		const local = fetchLocal(force)
+			.catch(() => undefined)
+			.then(() => {
+				localSettled = true
+				if (remoteSettled || cachedSeeded) ready = true
+				publish()
+			})
+		return Promise.all([remote, local]).then(() => undefined)
+	}
 
 	const isFetching = (queryKey: typeof remoteKey | typeof localKey) =>
 		client.getQueryCache().find({ queryKey })?.state.fetchStatus === 'fetching'
@@ -262,7 +294,9 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 	) => {
 		const wasFetching = isFetching(remoteKey)
 		if (wasFetching) await client.cancelQueries({ queryKey: remoteKey })
-		client.setQueryData(remoteKey, update)
+		const state = update(client.getQueryData<ReadLaterState>(remoteKey))
+		client.setQueryData(remoteKey, state)
+		if (state) deps.saveCachedRemote(state)
 		if (wasFetching) void fetchRemote(true).catch(() => undefined)
 	}
 
@@ -441,9 +475,6 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 		},
 		getSnapshot: () => snapshot,
 		reload: () => load(true),
-		clearRemote: () => {
-			client.removeQueries({ queryKey: remoteKey })
-		},
 		saveBook,
 		removeBook,
 		saveSeries: (series: string) => mutateSeries(series, 'save'),

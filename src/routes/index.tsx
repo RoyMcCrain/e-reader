@@ -9,6 +9,10 @@ import {
 } from '#components/library/BookCard'
 import { Carousel } from '#components/library/Carousel'
 import {
+	DeviceBooksProvider,
+	deviceBookIdsOf,
+} from '#components/library/device-books'
+import {
 	randomPickupLimit,
 	useCatalogScreen,
 	useRecency,
@@ -276,96 +280,103 @@ const HomeSkeleton = () => (
 	</div>
 )
 
+// Reading history saved on the device is enough to render; its refresh runs behind.
+const recencyKnown = (recency: ReturnType<typeof useRecency>) =>
+	!recency.loading || recency.values !== undefined
+
 function Home() {
 	const [saveError, setSaveError] = useState('')
 	const catalog = useCatalogScreen({ withPickup: true })
 	const { books, random: randomBooks, loading, listError, listNotice } = catalog
 	const saves = useOfflineSaves(books, setSaveError)
 	const recency = useRecency({ keepPrevious: true, reloadOnClose: false })
-	const previewsReady = !loading && saves.ready && !recency.loading
+	const previewsReady = !loading && saves.ready && recencyKnown(recency)
 	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
+	const deviceBookIds = deviceBookIdsOf(saves.savedBooks)
 	const newBooks = sortBooks(
 		books.filter((book) => book.uploadedAt),
 		'newest',
 	).slice(0, 10)
 	return (
 		<div className={styles.home}>
-			<LibraryHeader current="/" />
-			<main className={styles.homeBody}>
-				<section className={styles.intro}>
-					<h1>
-						ページをひらいて、
-						<br />
-						物語の中へ。
-					</h1>
-					<p>
-						<Link
-							className={styles.bookshelfLink}
-							to="/bookshelf"
-							search={{ from: undefined }}
-						>
-							本棚を開く
-						</Link>
-					</p>
-				</section>
-				{previewsReady ? (
-					<>
-						<OfflinePreview
-							savedBooks={saves.savedBooks}
-							savedSeries={saves.savedSeries}
-							removeSave={saves.removeSave}
-							removeSeries={saves.removeSeries}
-							setSaveError={setSaveError}
-						/>
-						{saveError && <p role="alert">{saveError}</p>}
-						<LibraryState
-							loading={loading}
-							listError={listError}
-							listNotice={listNotice}
-							retry={catalog.retry}
-							books={books}
-						/>
-						{!listError && books.length > 0 && (
-							<>
-								<RecentBooksPreview books={books} values={recency.values} />
-								{newBooks.length > 0 && (
-									<section
-										className={styles.preview}
-										aria-labelledby="top-new-heading"
-									>
-										<div className={styles.previewHead}>
-											<h2 id="top-new-heading">新しい本</h2>
-											<span>最大10</span>
-											<Link
-												className={styles.previewMore}
-												to="/bookshelf"
-												search={{ from: undefined }}
-											>
-												すべて見る
-											</Link>
-										</div>
-										<ul className={styles.previewGrid}>
-											{newBooks.map((book) => (
-												<li key={book.id}>
-													<SeriesBook book={book} from="/" />
-												</li>
-											))}
-										</ul>
-									</section>
-								)}
-								<RandomPickup
-									books={randomBooks}
-									savedIds={savedIds}
-									onToggleSave={saves.toggleSave}
-									onReroll={catalog.reroll}
-								/>
-							</>
-						)}
-					</>
-				) : (
-					<HomeSkeleton />
-				)}
-			</main>
+			<DeviceBooksProvider bookIds={deviceBookIds}>
+				<LibraryHeader current="/" />
+				<main className={styles.homeBody}>
+					<section className={styles.intro}>
+						<h1>
+							ページをひらいて、
+							<br />
+							物語の中へ。
+						</h1>
+						<p>
+							<Link
+								className={styles.bookshelfLink}
+								to="/bookshelf"
+								search={{ from: undefined }}
+							>
+								本棚を開く
+							</Link>
+						</p>
+					</section>
+					{previewsReady ? (
+						<>
+							<OfflinePreview
+								savedBooks={saves.savedBooks}
+								savedSeries={saves.savedSeries}
+								removeSave={saves.removeSave}
+								removeSeries={saves.removeSeries}
+								setSaveError={setSaveError}
+							/>
+							{saveError && <p role="alert">{saveError}</p>}
+							<LibraryState
+								loading={loading}
+								listError={listError}
+								listNotice={listNotice}
+								retry={catalog.retry}
+								books={books}
+							/>
+							{!listError && books.length > 0 && (
+								<>
+									<RecentBooksPreview books={books} values={recency.values} />
+									{newBooks.length > 0 && (
+										<section
+											className={styles.preview}
+											aria-labelledby="top-new-heading"
+										>
+											<div className={styles.previewHead}>
+												<h2 id="top-new-heading">新しい本</h2>
+												<span>最大10</span>
+												<Link
+													className={styles.previewMore}
+													to="/bookshelf"
+													search={{ from: undefined }}
+												>
+													すべて見る
+												</Link>
+											</div>
+											<ul className={styles.previewGrid}>
+												{newBooks.map((book) => (
+													<li key={book.id}>
+														<SeriesBook book={book} from="/" />
+													</li>
+												))}
+											</ul>
+										</section>
+									)}
+									<RandomPickup
+										books={randomBooks}
+										savedIds={savedIds}
+										onToggleSave={saves.toggleSave}
+										onReroll={catalog.reroll}
+									/>
+								</>
+							)}
+						</>
+					) : (
+						<HomeSkeleton />
+					)}
+				</main>
+			</DeviceBooksProvider>
 		</div>
 	)
 }

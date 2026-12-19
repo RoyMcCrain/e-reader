@@ -11,6 +11,10 @@ import {
 } from '#lib/library/catalog'
 import { subscribeCatalogDenied } from '#lib/library/catalog-access'
 import { clearSessionCovers } from '#lib/library/cover-cache'
+import {
+	readCachedRecency,
+	writeCachedRecency,
+} from '#lib/library/device-cache'
 import { readLaterStore } from '#lib/library/read-later-store'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
@@ -76,8 +80,6 @@ export const useCatalogScreen = ({
 }
 
 // Read-later sources are shared across screens; mutations update them optimistically.
-// A catalog denial also drops shared cloud save state instead of showing it to another account.
-subscribeCatalogDenied(readLaterStore.clearRemote)
 // Session covers must not outlive the denial that ended their session.
 subscribeCatalogDenied(() => void clearSessionCovers().catch(() => undefined))
 
@@ -105,11 +107,20 @@ const createRecencyStore = (keepPrevious: boolean) =>
 		initial: { failed: false },
 		load: (signal, previous) =>
 			fetchRecency(signal).then((values) => {
-				if (values) return { values, failed: false }
-				return keepPrevious
-					? { values: previous.values, failed: true }
-					: { failed: true }
+				if (values) {
+					writeCachedRecency(values)
+					return { values, failed: false }
+				}
+				return {
+					values: keepPrevious ? previous.values : readCachedRecency(),
+					failed: true,
+				}
 			}),
+		watch: (announce) => {
+			const cached = readCachedRecency()
+			if (cached) announce({ values: cached, failed: false })
+			return () => undefined
+		},
 	})
 
 // Counts reader closes during render (derived from props, no I/O), so a close can reload.
