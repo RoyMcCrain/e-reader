@@ -6,7 +6,6 @@ import type { CloudBook } from '#lib/library/types'
 
 export interface BookshelfProps extends LibraryScreenProps {
 	seriesTarget?: string
-	onBooksSaved?: (books: CloudBook[]) => void
 }
 
 export interface BookshelfSaveProps {

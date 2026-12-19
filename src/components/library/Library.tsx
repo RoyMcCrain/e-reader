@@ -27,8 +27,8 @@ export const Library = ({
 	seriesFrom,
 }: LibraryProps) => {
 	const { setFile, setPendingBook } = useReaderApp()
-	// A denial or unmount releases any pending reader, so none outlives the list.
-	const { books, loading, listError, retry, setBooks } = useCatalogScreen({
+	// Unmount releases any pending reader, so none outlives the screen.
+	const { books, loading, listError, listNotice, retry } = useCatalogScreen({
 		release: releasePendingReader(cancelPending),
 	})
 	const [busyId, setBusyId] = useState('')
@@ -60,11 +60,11 @@ export const Library = ({
 				books={books}
 				loading={loading}
 				listError={listError}
+				listNotice={listNotice}
 				retry={retry}
 				busyId={busyId}
 				openBook={openBook}
 				downloadError={downloadError}
-				onBooksSaved={setBooks}
 				seriesTarget={seriesTarget}
 				savedIds={savedIds}
 				savedSeries={savedSeries}
@@ -90,6 +90,7 @@ export const Library = ({
 				books={books}
 				loading={loading}
 				listError={listError}
+				listNotice={listNotice}
 				retry={retry}
 				busyId={busyId}
 				openBook={openBook}
@@ -105,6 +106,7 @@ export const Library = ({
 				seriesFrom={seriesFrom}
 				loading={loading}
 				listError={listError}
+				listNotice={listNotice}
 				retry={retry}
 				busyId={busyId}
 				openBook={openBook}
@@ -113,8 +115,7 @@ export const Library = ({
 				toggleSeries={toggleSeries}
 				savedIds={savedIds}
 				toggleBookSave={toggleSave}
-				onRenamed={(renamed) => {
-					setBooks(renamed)
+				onRenamed={() => {
 					// The rename also moves the saved series on the server.
 					void reloadSaves()
 				}}
@@ -126,6 +127,7 @@ export const Library = ({
 			<LibraryState
 				loading={loading}
 				listError={listError}
+				listNotice={listNotice}
 				books={books}
 				retry={retry}
 			/>

@@ -6,7 +6,6 @@ import type { SeriesFrom } from '#components/library/library-types'
 import { Icon } from '#components/reader/Icon'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import { parseSeriesRenameRequest } from '#lib/library/book-edits'
-import type { CloudBook } from '#lib/library/types'
 
 import bookshelfStyles from '#components/library/Bookshelf.module.css'
 import styles from '#components/library/LibraryEditor.module.css'
@@ -22,7 +21,7 @@ export const SeriesRename = ({
 }: {
 	series: string
 	from?: SeriesFrom
-	onRenamed: (books: CloudBook[]) => void
+	onRenamed: () => void
 	className?: string
 }) => {
 	const navigate = useNavigate()
@@ -49,8 +48,8 @@ export const SeriesRename = ({
 					setError(editFailureMessage(result.status))
 					return
 				}
-				// The route only changes the search, so the list must take the committed books.
-				onRenamed(result.books)
+				// The catalog store already contains the committed books.
+				onRenamed()
 				dialog.current?.close()
 				void navigate({
 					to: '/bookshelf/series',

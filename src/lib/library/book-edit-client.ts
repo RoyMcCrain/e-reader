@@ -1,9 +1,8 @@
 import type { BookEditRequest } from './book-edits.ts'
 import {
-	catalogGeneration,
-	clearCatalog,
 	commitCatalog,
-	sessionHeader,
+	reloadCatalog,
+	reportCatalogDenied,
 	strictBooksFromResponse,
 } from './catalog'
 import type { CloudBook } from './types'
@@ -24,17 +23,15 @@ export const editFailureMessage = (status: number) =>
 
 const failedEdit = async (response: Response) => {
 	const status = response.redirected ? 401 : response.status
-	if (status === 401 || status === 403) clearCatalog('auth')
-	if (status === 409) clearCatalog()
+	if (status === 401 || status === 403) reportCatalogDenied()
+	if (status === 409) void reloadCatalog()
 	await response.body?.cancel().catch(() => undefined)
 	return { ok: false, status } as const
 }
 
-// Returns the committed list on success; failures keep the caller's input untouched.
 export const saveBookEdit = async (
 	request: BookEditRequest,
 ): Promise<SaveResult> => {
-	const generation = catalogGeneration()
 	const response = await fetch('/api/books', {
 		method: 'PATCH',
 		credentials: 'same-origin',
@@ -45,13 +42,10 @@ export const saveBookEdit = async (
 	const books = strictBooksFromResponse(
 		await response.json().catch(() => undefined),
 	)
-	// A denial or newer commit landed while this PATCH was in flight, so its books may be stale.
-	if (generation !== catalogGeneration())
-		return { ok: false, status: response.status }
 	if (!books) {
-		clearCatalog()
+		void reloadCatalog()
 		return { ok: false, status: response.status }
 	}
-	commitCatalog(books, response.headers.get(sessionHeader) || undefined)
+	await commitCatalog(books)
 	return { ok: true, books }
 }

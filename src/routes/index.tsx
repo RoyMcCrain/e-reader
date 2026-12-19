@@ -279,7 +279,7 @@ const HomeSkeleton = () => (
 function Home() {
 	const [saveError, setSaveError] = useState('')
 	const catalog = useCatalogScreen({ withPickup: true })
-	const { books, random: randomBooks, loading, listError } = catalog
+	const { books, random: randomBooks, loading, listError, listNotice } = catalog
 	const saves = useOfflineSaves(books, setSaveError)
 	const recency = useRecency({ keepPrevious: true, reloadOnClose: false })
 	const previewsReady = !loading && saves.ready && !recency.loading
@@ -321,6 +321,7 @@ function Home() {
 						<LibraryState
 							loading={loading}
 							listError={listError}
+							listNotice={listNotice}
 							retry={catalog.retry}
 							books={books}
 						/>

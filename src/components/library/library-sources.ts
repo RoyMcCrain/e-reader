@@ -1,28 +1,32 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 
 import { createLoadStore, useLoadStore } from '#components/library/load-store'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { pickRandomBooks } from '#lib/library/bookshelf'
-import { readCatalog } from '#lib/library/catalog'
-import type { CatalogError } from '#lib/library/catalog'
+import {
+	getCatalogSnapshot,
+	reloadCatalog,
+	serverCatalogSnapshot,
+	subscribeCatalog,
+} from '#lib/library/catalog'
 import { subscribeCatalogDenied } from '#lib/library/catalog-access'
+import { clearSessionCovers } from '#lib/library/cover-cache'
 import { readLaterStore } from '#lib/library/read-later-store'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
 export const randomPickupLimit = 10
 
-interface CatalogView {
-	books: CloudBook[]
-	random: CloudBook[]
-	error: '' | CatalogError
+const pickupIds = (
+	books: CloudBook[],
+	current: string[],
+	withPickup: boolean,
+) => {
+	const retained = current.filter((id) => books.some((book) => book.id === id))
+	if (retained.length || !withPickup || !books.length) return retained
+	return pickRandomBooks(books, randomPickupLimit).map((book) => book.id)
 }
 
-const cleared: CatalogView = { books: [], random: [], error: '' }
-const denied: CatalogView = { ...cleared, error: 'auth' }
-
-// `release` runs on denial and when the screen unmounts, so a pending reader or download is dropped.
-// Each screen owns one store; a reload aborts the read it supersedes.
 export const useCatalogScreen = ({
 	release,
 	withPickup = false,
@@ -30,55 +34,52 @@ export const useCatalogScreen = ({
 	release?: () => void
 	withPickup?: boolean
 }) => {
-	const [store] = useState(() =>
-		createLoadStore<CatalogView>({
-			initial: cleared,
-			load: (signal) =>
-				readCatalog(signal)
-					.catch(() => ({ ok: false, error: 'offline' }) as const)
-					.then((result) =>
-						result.ok
-							? {
-									books: result.books,
-									random: withPickup
-										? pickRandomBooks(result.books, randomPickupLimit)
-										: [],
-									error: '' as const,
-								}
-							: { ...cleared, error: result.error },
-					),
-			watch: (announce) => {
-				const stop = subscribeCatalogDenied(() => {
-					release?.()
-					announce(denied)
-				})
-				return () => {
-					stop()
-					release?.()
-				}
-			},
-		}),
+	const subscribe = useCallback(
+		(listener: () => void) => {
+			const unsubscribe = subscribeCatalog(listener)
+			return () => {
+				unsubscribe()
+				release?.()
+			}
+		},
+		[release],
 	)
-	const { value, loading } = useLoadStore(store)
+	const snapshot = useSyncExternalStore(
+		subscribe,
+		getCatalogSnapshot,
+		() => serverCatalogSnapshot,
+	)
+	const [pickedIds, setPickedIds] = useState<string[]>([])
+	const books = snapshot.books
+	const selectedIds = pickupIds(books, pickedIds, withPickup)
+	if (
+		selectedIds.length !== pickedIds.length ||
+		selectedIds.some((id, index) => id !== pickedIds[index])
+	)
+		setPickedIds(selectedIds)
+	const byId = new Map(books.map((book) => [book.id, book]))
 	return {
-		books: value.books,
-		random: value.random,
-		loading,
-		listError: loading ? '' : value.error,
-		retry: () => void store.reload(),
-		setBooks: (books: CloudBook[]) =>
-			store.update((view) => ({ ...view, books })),
+		books,
+		loading: snapshot.loading,
+		listError: snapshot.loading || books.length ? '' : snapshot.error,
+		listNotice: books.length ? snapshot.error : '',
+		retry: () => void reloadCatalog(),
+		random: selectedIds.flatMap((id) => {
+			const book = byId.get(id)
+			return book ? [book] : []
+		}),
 		reroll: () =>
-			store.update((view) => ({
-				...view,
-				random: pickRandomBooks(view.books, randomPickupLimit),
-			})),
+			setPickedIds(
+				pickRandomBooks(books, randomPickupLimit).map((book) => book.id),
+			),
 	}
 }
 
 // Read-later sources are shared across screens; mutations update them optimistically.
 // A catalog denial also drops shared cloud save state instead of showing it to another account.
 subscribeCatalogDenied(readLaterStore.clearRemote)
+// Session covers must not outlive the denial that ended their session.
+subscribeCatalogDenied(() => void clearSessionCovers().catch(() => undefined))
 
 export const useReadLaterSources = () => {
 	const snapshot = useSyncExternalStore(

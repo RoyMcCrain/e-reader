@@ -45,7 +45,15 @@ export interface MergedReadLater {
 
 type LocalSave = Pick<
 	OfflineSave,
-	'bookId' | 'name' | 'format' | 'size' | 'savedAt'
+	| 'bookId'
+	| 'name'
+	| 'format'
+	| 'size'
+	| 'savedAt'
+	| 'genre'
+	| 'series'
+	| 'author'
+	| 'authors'
 >
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -185,7 +193,16 @@ const metadataOf = (
 			authors: book.authors,
 		}
 	const save = local.get(bookId)
-	if (save) return { name: save.name, format: save.format, size: save.size }
+	if (save)
+		return {
+			name: save.name,
+			format: save.format,
+			size: save.size,
+			genre: save.genre,
+			series: save.series,
+			author: save.author,
+			authors: save.authors,
+		}
 	return undefined
 }
 
@@ -267,13 +284,29 @@ export interface ReadLaterSources {
 }
 
 export const listLocalReadLater = async (): Promise<LocalSave[]> =>
-	(await listOfflineSaves()).map(({ bookId, name, format, size, savedAt }) => ({
-		bookId,
-		name,
-		format,
-		size,
-		savedAt,
-	}))
+	(await listOfflineSaves()).map(
+		({
+			bookId,
+			name,
+			format,
+			size,
+			savedAt,
+			genre,
+			series,
+			author,
+			authors,
+		}) => ({
+			bookId,
+			name,
+			format,
+			size,
+			savedAt,
+			...(genre === undefined ? {} : { genre }),
+			...(series === undefined ? {} : { series }),
+			...(author === undefined ? {} : { author }),
+			...(authors === undefined ? {} : { authors }),
+		}),
+	)
 
 // Pure merge of the latest book list with raw sources; never reads storage or the network.
 export const mergeReadLater = (

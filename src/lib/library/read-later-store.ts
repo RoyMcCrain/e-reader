@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/query-core'
 
 import { downloadBookFile } from '#lib/library/book-file'
+import { pinCover, unpinCover } from '#lib/library/cover-cache'
 import { removeOfflineBook, saveOfflineBook } from '#lib/library/offline-books'
 import {
 	listLocalReadLater,
@@ -31,7 +32,10 @@ export interface ReadLaterSnapshot {
 	ready: boolean
 }
 
-type BookForSave = Pick<CloudBook, 'id' | 'name' | 'format' | 'size'>
+type BookForSave = Pick<
+	CloudBook,
+	'id' | 'name' | 'format' | 'size' | 'genre' | 'series' | 'author' | 'authors'
+>
 type LocalEntry = ReadLaterSources['local'][number]
 
 interface PendingBook {
@@ -60,6 +64,8 @@ export interface ReadLaterStoreDeps {
 	saveLocal: typeof saveOfflineBook
 	removeLocal: typeof removeOfflineBook
 	now: () => number
+	pinCover: (bookId: string) => Promise<void>
+	unpinCover: (bookId: string) => Promise<void>
 }
 
 const freshMs = 30_000
@@ -111,6 +117,18 @@ const withoutRemoteSeries = (
 
 const emptySources = (): ReadLaterSources => ({ local: [], remote: undefined })
 
+const localEntryOf = (book: BookForSave, savedAt: number): LocalEntry => ({
+	bookId: book.id,
+	name: book.name,
+	format: book.format,
+	size: book.size,
+	savedAt,
+	...(book.genre === undefined ? {} : { genre: book.genre }),
+	...(book.series === undefined ? {} : { series: book.series }),
+	...(book.author === undefined ? {} : { author: book.author }),
+	...(book.authors === undefined ? {} : { authors: book.authors }),
+})
+
 const applyPending = (
 	base: ReadLaterSources | undefined,
 	books: ReadonlyMap<string, PendingBook>,
@@ -127,16 +145,7 @@ const applyPending = (
 		if (remoteBooks)
 			remoteBooks = remoteBooks.filter((save) => save.bookId !== pending.bookId)
 		if (pending.intent === 'save' && pending.book)
-			local = [
-				{
-					bookId: pending.book.id,
-					name: pending.book.name,
-					format: pending.book.format,
-					size: pending.book.size,
-					savedAt: pending.savedAt,
-				},
-				...local,
-			]
+			local = [localEntryOf(pending.book, pending.savedAt), ...local]
 	}
 	for (const pending of series.values()) {
 		if (remoteSeries)
@@ -175,6 +184,8 @@ const defaultDeps: ReadLaterStoreDeps = {
 	download: downloadBookFile,
 	saveLocal: saveOfflineBook,
 	removeLocal: removeOfflineBook,
+	pinCover,
+	unpinCover,
 	now: () => Date.now(),
 }
 
@@ -330,20 +341,17 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			const remoteEntry = remote.entry
 			if (remoteEntry)
 				await commitRemote((current) => upsertRemoteBook(current, remoteEntry))
-			if (local.savedAt)
+			if (local.savedAt) {
 				await commitLocal((current) =>
 					upsertBy(
 						current ?? [],
-						{
-							bookId: book.id,
-							name: book.name,
-							format: book.format,
-							size: book.size,
-							savedAt: local.savedAt,
-						},
+						localEntryOf(book, local.savedAt),
 						(save) => save.bookId,
 					),
 				)
+				if (!controller.signal.aborted)
+					await deps.pinCover(book.id).catch(() => undefined)
+			}
 			if (!settlePendingBook(book.id, version)) return 'superseded'
 			if (local.failed) return remote.entry ? 'partial' : 'failed'
 			return 'saved'
@@ -376,6 +384,8 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 				await commitLocal((current) =>
 					(current ?? []).filter((save) => save.bookId !== bookId),
 				)
+				// The file is already gone, so a failed unpin must not keep the entry listed.
+				await deps.unpinCover(bookId)
 			} catch {
 				localFailed = true
 			}

@@ -84,9 +84,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 	return (
 		<div className={styles.layout}>
 			<LibraryHeader current="/bookshelf">
-				{props.onBooksSaved && (
-					<LibraryEditor books={books} onSaved={props.onBooksSaved} />
-				)}
+				<LibraryEditor books={books} />
 			</LibraryHeader>
 			<main
 				ref={attachScroller}

@@ -46,6 +46,7 @@ const storedCoverKinds = [
 
 // Opaque per-session fingerprint: a SHA-256 of the verified assertion, never the token or identity.
 const sessionHeader = 'X-Library-Session'
+export const sessionExpiresHeader = 'X-Session-Expires'
 const sessionStamp = async (token: string) => {
 	const digest = await crypto.subtle.digest(
 		'SHA-256',
@@ -382,5 +383,8 @@ export const handleLibrary = async (request: Request, env: LibraryEnv) => {
 			auth.status === 503 ? 'Service unavailable' : 'Unauthorized',
 			auth.status,
 		)
-	return serveLibrary(request, env, pathname)
+	const result = await serveLibrary(request, env, pathname)
+	if (result.status === 200 && bookAssetPattern.exec(pathname)?.[2])
+		result.headers.set(sessionExpiresHeader, String(auth.expiresAt))
+	return result
 }

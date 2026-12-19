@@ -121,6 +121,7 @@ export const History = ({
 	books,
 	loading,
 	listError,
+	listNotice,
 	retry,
 	busyId,
 	openBook,
@@ -144,7 +145,12 @@ export const History = ({
 						シリーズと書籍を合わせて、最後に読んだ順に表示します
 					</p>
 				</div>
-				<LibraryState loading={loading} listError={listError} retry={retry} />
+				<LibraryState
+					loading={loading}
+					listError={listError}
+					listNotice={listNotice}
+					retry={retry}
+				/>
 				{ready && (
 					<HistoryBody
 						recent={recent}

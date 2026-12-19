@@ -1,291 +1,234 @@
-import {
-	afterEach,
-	beforeEach,
-	describe,
-	expect,
-	test,
-	vi,
-} from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
+import { createCatalogStore } from './catalog'
+import { subscribeCatalogDenied } from './catalog-access'
+import { createMemoryCatalogCollection } from './catalog-db'
 import type { CloudBook } from './types'
 
-const id = 'a'.repeat(64)
-const book: CloudBook = { id, name: 'A.epub', format: 'epub', size: 4 }
-const edited: CloudBook = { ...book, genre: 'novel' }
-const other: CloudBook = { ...book, id: 'b'.repeat(64), name: 'B.epub' }
-
-interface FakeServer {
-	status: number
-	stamp?: string
-	books?: unknown[]
-	body?: unknown
+const a: CloudBook = {
+	id: 'a'.repeat(64),
+	name: 'A.epub',
+	format: 'epub',
+	size: 4,
 }
-
-let server: FakeServer
-let methods: string[]
-let networkDown: boolean
-
-const sessionHeaders = (): Record<string, string> =>
-	server.stamp === undefined ? {} : { 'X-Library-Session': server.stamp }
-
-const respond = (method: string) =>
-	method === 'HEAD'
-		? new Response(null, { status: server.status, headers: sessionHeaders() })
-		: Response.json(server.body ?? { books: server.books }, {
-				status: server.status,
-				headers: sessionHeaders(),
-			})
-
-const fakeFetch = vi.fn(
-	async (_input: RequestInfo | URL, init?: RequestInit) => {
-		const method = init?.method ?? 'GET'
-		methods.push(method)
-		if (init?.signal?.aborted) throw new DOMException('aborted', 'AbortError')
-		if (networkDown) throw new TypeError('network down')
-		return respond(method)
-	},
-)
-
-// Each test gets a fresh module so the browser-only client starts empty.
-const loadCatalog = async () => {
-	vi.resetModules()
-	return import('./catalog')
+const b: CloudBook = {
+	id: 'b'.repeat(64),
+	name: 'B.epub',
+	format: 'epub',
+	size: 5,
 }
-
-const signal = () => new AbortController().signal
-
-describe('readCatalog', () => {
-	beforeEach(() => {
-		server = { status: 200, stamp: 'session-a', books: [book] }
-		methods = []
-		networkDown = false
-		vi.stubGlobal('window', {})
-		vi.stubGlobal('fetch', fakeFetch)
-		// Any storage access throws, so a passing read proves the cache never uses storage.
-		const storageTrap = new Proxy(
-			{},
-			{
-				get: () => {
-					throw new Error('storage touched')
-				},
-			},
-		)
-		vi.stubGlobal('localStorage', storageTrap)
-		vi.stubGlobal('sessionStorage', storageTrap)
+const c: CloudBook = {
+	id: 'c'.repeat(64),
+	name: 'C.epub',
+	format: 'epub',
+	size: 6,
+}
+const response = (books: unknown[], status = 200) =>
+	Response.json({ books }, { status })
+const make = (fetcher: typeof fetch, clock = () => 0) =>
+	createCatalogStore({
+		fetch: fetcher,
+		now: clock,
+		// Node has no OPFS; the persisted path is covered by the browser tests.
+		openPersistence: async (query) => createMemoryCatalogCollection(query),
 	})
 
-	afterEach(() => {
-		vi.unstubAllGlobals()
-	})
-
-	test('reuses a fresh list after HEAD confirms the same session, without another list GET', async () => {
-		const { readCatalog } = await loadCatalog()
-		const first = await readCatalog(signal())
-		const second = await readCatalog(signal())
-		expect(first).toEqual({ ok: true, books: [book] })
-		expect(second).toEqual({ ok: true, books: [book] })
-		expect(methods).toEqual(['GET', 'HEAD'])
-	})
-
-	test('simultaneous readers share the same cold catalog GET', async () => {
-		const { readCatalog } = await loadCatalog()
-		const reads = await Promise.all([
-			readCatalog(signal()),
-			readCatalog(signal()),
-		])
-		expect(reads).toEqual(Array(2).fill({ ok: true, books: [book] }))
-		expect(methods).toEqual(['GET'])
-	})
-
-	test('simultaneous readers share one unstamped GET outcome', async () => {
-		const { readCatalog } = await loadCatalog()
-		server = { status: 200, books: [book] }
-		const reads = await Promise.all([
-			readCatalog(signal()),
-			readCatalog(signal()),
-		])
-		expect(reads).toEqual(Array(2).fill({ ok: true, books: [book] }))
-		expect(methods).toEqual(['GET'])
-	})
-
-	test('fetches a fresh list when HEAD reports a different session stamp', async () => {
-		const { readCatalog } = await loadCatalog()
-		await readCatalog(signal())
-		server = { status: 200, stamp: 'session-b', books: [other] }
-		const result = await readCatalog(signal())
-		expect(result).toEqual({ ok: true, books: [other] })
-		expect(methods).toEqual(['GET', 'HEAD', 'GET'])
-	})
-
-	test('never reuses a list that came without a session stamp', async () => {
-		const { readCatalog } = await loadCatalog()
-		server = { status: 200, books: [book] }
-		await readCatalog(signal())
-		await readCatalog(signal())
-		expect(methods).toEqual(['GET', 'GET'])
-	})
-
-	test('clears the cached list on an auth denial so the next read cannot show it', async () => {
-		const { readCatalog } = await loadCatalog()
-		await readCatalog(signal())
-		server = { status: 401, stamp: 'session-a', books: [] }
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'auth' })
-		server = { status: 200, stamp: 'session-a', books: [book] }
-		methods = []
-		expect(await readCatalog(signal())).toEqual({ ok: true, books: [book] })
-		expect(methods).toEqual(['GET'])
-	})
-
-	test('reports offline instead of a stale list when HEAD and GET both fail', async () => {
-		const { readCatalog } = await loadCatalog()
-		await readCatalog(signal())
-		networkDown = true
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'offline' })
-	})
-
-	test('keeps a list read that started before a commit from overwriting it', async () => {
-		const { readCatalog, commitCatalog } = await loadCatalog()
-		let release!: () => void
-		const gate = new Promise<void>((resolve) => {
-			release = resolve
-		})
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				if (init?.method === 'HEAD')
-					return new Response(null, {
-						headers: { 'X-Library-Session': 'session-b' },
-					})
-				await gate
-				return Response.json(
-					{ books: [book] },
-					{ headers: { 'X-Library-Session': 'session-a' } },
-				)
-			}),
-		)
-		const pending = readCatalog(signal())
-		commitCatalog([edited], 'session-b')
-		release()
-		await pending
-		expect(await readCatalog(signal())).toEqual({ ok: true, books: [edited] })
-	})
-
-	test('an aborted read rejects and leaves nothing cached', async () => {
-		const { readCatalog } = await loadCatalog()
-		const controller = new AbortController()
-		controller.abort()
-		await expect(readCatalog(controller.signal)).rejects.toThrow()
-		methods = []
-		await readCatalog(signal())
-		expect(methods).toEqual(['GET'])
-	})
-
-	test('treats a malformed list body as offline', async () => {
-		const { readCatalog } = await loadCatalog()
-		server = { status: 200, stamp: 'session-a', body: { nope: true } }
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'offline' })
-	})
-})
-
-describe('readCatalog failure handling', () => {
-	beforeEach(() => {
-		server = { status: 200, stamp: 'session-a', books: [book] }
-		methods = []
-		networkDown = false
-		vi.stubGlobal('window', {})
-		vi.stubGlobal('fetch', fakeFetch)
-	})
-
-	afterEach(() => {
-		vi.unstubAllGlobals()
-		vi.restoreAllMocks()
-	})
-
-	test('a warm HEAD auth denial fails closed without a list GET', async () => {
-		const { readCatalog } = await loadCatalog()
-		await readCatalog(signal())
-		server = { status: 401, stamp: 'session-a', books: [] }
-		methods = []
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'auth' })
-		expect(methods).toEqual(['HEAD'])
-	})
-
-	test('a warm HEAD network error fails closed without a list GET', async () => {
-		const { readCatalog } = await loadCatalog()
-		await readCatalog(signal())
-		networkDown = true
-		methods = []
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'offline' })
-		expect(methods).toEqual(['HEAD'])
-	})
-
-	test('an expired list is not reused even when the next request is denied', async () => {
-		const { readCatalog } = await loadCatalog()
-		const now = Date.now()
-		vi.spyOn(Date, 'now').mockReturnValue(now)
-		await readCatalog(signal())
-		vi.spyOn(Date, 'now').mockReturnValue(now + 30_001)
-		server = { status: 401, stamp: 'session-a', books: [] }
-		methods = []
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'auth' })
-		expect(methods).toEqual(['GET'])
-	})
-
-	test('a slow HEAD cannot return the previous session after a fresh GET observed a switch', async () => {
-		const { readCatalog } = await loadCatalog()
-		const now = Date.now()
-		const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
-		await readCatalog(signal())
-		let finishHead!: (response: Response) => void
-		fakeFetch.mockImplementationOnce(
+describe('catalog store', () => {
+	test('loads in server order and concurrent subscribers share one GET', async () => {
+		let finish!: (response: Response) => void
+		const fetcher = vi.fn(
 			() =>
 				new Promise<Response>((resolve) => {
-					finishHead = resolve
+					finish = resolve
 				}),
-		)
-		const older = readCatalog(signal())
-		clock.mockReturnValue(now + 30_001)
-		server = { status: 200, stamp: 'session-b', books: [other] }
-		await readCatalog(signal())
-		finishHead(
-			new Response(null, { headers: { 'X-Library-Session': 'session-a' } }),
-		)
-		expect(await older).toEqual({ ok: true, books: [other] })
+		) as typeof fetch
+		const store = make(fetcher)
+		const notify = vi.fn()
+		const unsubscribe = store.subscribeCatalog(notify)
+		store.subscribeCatalog(notify)
+		await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
+		finish(response([b, a]))
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot()).toEqual({
+			books: [b, a],
+			loading: false,
+			error: '',
+		})
+		unsubscribe()
 	})
 
-	test('an older read cannot deliver a list after a warm HEAD denial', async () => {
-		const { readCatalog } = await loadCatalog()
-		await readCatalog(signal())
-		let release!: () => void
-		const gate = new Promise<void>((resolve) => {
-			release = resolve
+	test('retains rows on every failure, and classifies redirect and malformed data', async () => {
+		let next: Response = response([a])
+		const fetcher = vi.fn(async () => next) as typeof fetch
+		const store = make(fetcher)
+		await store.reloadCatalog()
+		for (const [status, error, redirected] of [
+			[401, 'auth', false],
+			[503, 'unavailable', false],
+			[500, 'offline', false],
+		] as const) {
+			next = new Response('x', {
+				status,
+				headers: redirected ? { Location: '/' } : undefined,
+			})
+			await store.reloadCatalog()
+			expect(store.getCatalogSnapshot()).toMatchObject({ books: [a], error })
+		}
+		next = Response.json({ books: [] })
+		Object.defineProperty(next, 'redirected', { value: true })
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot().error).toBe('auth')
+		next = Response.json({ nope: true })
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot()).toMatchObject({
+			books: [a],
+			error: 'offline',
 		})
-		let heads = 0
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-				const method = init?.method ?? 'GET'
-				methods.push(method)
-				if (method === 'GET')
-					return Response.json(
-						{ books: [other] },
-						{ headers: { 'X-Library-Session': 'session-b' } },
-					)
-				heads += 1
-				if (heads === 1) {
-					await gate
-					return new Response(null, {
-						headers: { 'X-Library-Session': 'session-a' },
-					})
-				}
-				return new Response(null, { status: 401 })
+	})
+
+	test('an auth failure notifies denial listeners exactly once and keeps saved books', async () => {
+		let next: Response = response([a])
+		const store = make(vi.fn(async () => next) as typeof fetch)
+		const listener = vi.fn()
+		const unsubscribe = subscribeCatalogDenied(listener)
+		await store.reloadCatalog()
+		next = new Response('denied', { status: 403 })
+		await store.reloadCatalog()
+		expect(listener).toHaveBeenCalledOnce()
+		expect(store.getCatalogSnapshot()).toMatchObject({
+			books: [a],
+			error: 'auth',
+		})
+		unsubscribe()
+	})
+
+	test('failure with no rows settles loading and later success fully replaces the rows', async () => {
+		let next: Response = response([a, b])
+		const fetcher = vi.fn(async () => next) as typeof fetch
+		const store = make(fetcher)
+		await store.reloadCatalog()
+		next = new Response('x', { status: 500 })
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot()).toMatchObject({
+			books: [a, b],
+			error: 'offline',
+		})
+		next = response([c, { ...a, name: 'Changed.epub' }])
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot()).toMatchObject({
+			books: [c, { ...a, name: 'Changed.epub' }],
+			loading: false,
+			error: '',
+		})
+	})
+
+	test('uses the 30 second freshness boundary and explicit reload always fetches', async () => {
+		let time = 100
+		const fetcher = vi.fn(async () => response([a])) as typeof fetch
+		const store = make(fetcher, () => time)
+		await store.readCatalog(new AbortController().signal)
+		time += 30_000
+		store.subscribeCatalog(() => undefined)
+		expect(fetcher).toHaveBeenCalledOnce()
+		time += 1
+		store.subscribeCatalog(() => undefined)
+		await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
+		await store.reloadCatalog()
+		await store.reloadCatalog()
+		expect(fetcher).toHaveBeenCalledTimes(4)
+	})
+
+	test('read returns stale rows after a failure and rejects on abort', async () => {
+		let next: Response = response([a])
+		const store = make(vi.fn(async () => next) as typeof fetch)
+		await store.reloadCatalog()
+		next = new Response('x', { status: 500 })
+		await store.reloadCatalog()
+		expect(await store.readCatalog(new AbortController().signal)).toEqual({
+			ok: true,
+			books: [a],
+		})
+		const empty = make(
+			vi.fn(async () => new Response('x', { status: 500 })) as typeof fetch,
+		)
+		expect(await empty.readCatalog(new AbortController().signal)).toEqual({
+			ok: false,
+			error: 'offline',
+		})
+		const aborted = new AbortController()
+		aborted.abort()
+		await expect(empty.readCatalog(aborted.signal)).rejects.toThrow()
+	})
+
+	test('does not let a GET started before commit overwrite committed books', async () => {
+		let finish!: (response: Response) => void
+		const fetcher = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					finish = resolve
+				}),
+		) as typeof fetch
+		const store = make(fetcher)
+		const pending = store.reloadCatalog()
+		await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
+		const committing = store.commitCatalog([b])
+		finish(response([a]))
+		await Promise.all([pending, committing])
+		expect(store.getCatalogSnapshot().books).toEqual([b])
+	})
+
+	test('reportCatalogDenied sets auth and notifies denial listeners without dropping rows', async () => {
+		const store = make(vi.fn(async () => response([a])) as typeof fetch)
+		await store.reloadCatalog()
+		const listener = vi.fn()
+		const unsubscribe = subscribeCatalogDenied(listener)
+		store.reportCatalogDenied()
+		expect(store.getCatalogSnapshot()).toMatchObject({
+			books: [a],
+			error: 'auth',
+		})
+		expect(listener).toHaveBeenCalledOnce()
+		unsubscribe()
+	})
+
+	test('shows the network list while storage is still opening, then keeps it', async () => {
+		let open!: () => void
+		const opened = new Promise<void>((resolve) => {
+			open = resolve
+		})
+		const fetcher = vi.fn(async () => response([b, a])) as typeof fetch
+		const store = createCatalogStore({
+			fetch: fetcher,
+			openPersistence: async (query) => {
+				await opened
+				return createMemoryCatalogCollection(query)
+			},
+		})
+		store.subscribeCatalog(() => undefined)
+		await vi.waitFor(() =>
+			expect(store.getCatalogSnapshot()).toEqual({
+				books: [b, a],
+				loading: false,
+				error: '',
 			}),
 		)
-		methods = []
-		const older = readCatalog(signal())
-		expect(await readCatalog(signal())).toEqual({ ok: false, error: 'auth' })
-		release()
-		expect(await older).toEqual({ ok: false, error: 'auth' })
-		expect(methods).toEqual(['HEAD', 'HEAD'])
+		open()
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot().books).toEqual([b, a])
+		// Opening late reuses the request that was already answered.
+		expect(fetcher).toHaveBeenCalledOnce()
+	})
+
+	test('persistence opener failure falls back to network results', async () => {
+		const fetcher = vi.fn(async () => response([a])) as typeof fetch
+		const store = createCatalogStore({
+			fetch: fetcher,
+			openPersistence: async () => {
+				throw new Error('no storage')
+			},
+		})
+		store.subscribeCatalog(() => undefined)
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot().books).toEqual([a])
 	})
 })
