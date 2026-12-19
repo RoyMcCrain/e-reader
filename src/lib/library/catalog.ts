@@ -33,6 +33,7 @@ export interface CatalogDiagnostics {
 	lastAttemptMs: number | null
 	// Set when the list left persisted storage after it had opened.
 	fallback: '' | 'open-rejected' | 'crashed'
+	retrying: boolean
 }
 
 type Dependencies = {
@@ -40,7 +41,9 @@ type Dependencies = {
 	now: () => number
 	openPersistence: (
 		query: (signal: AbortSignal) => Promise<StoredBook[]>,
+		timeoutMs?: number,
 	) => Promise<CatalogCollection>
+	schedule: (run: () => void, delayMs: number) => () => void
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -99,12 +102,27 @@ const plainBook = (stored: StoredBook): CloudBook => {
 	return book as CloudBook
 }
 
+// Unsupported browsers and a missing module do not change while the page lives.
+const retryable = (error: unknown) => {
+	const reason =
+		error && typeof error === 'object' && 'reason' in error
+			? error.reason
+			: undefined
+	return reason !== 'unsupported' && reason !== 'import'
+}
+
 export const createCatalogStore = (
 	dependencies: Partial<Dependencies> = {},
 ) => {
 	const fetcher = dependencies.fetch ?? fetch
 	const now = dependencies.now ?? Date.now
 	const openPersistence = dependencies.openPersistence ?? openCatalogCollection
+	const schedule =
+		dependencies.schedule ??
+		((run, delay) => {
+			const timer = setTimeout(run, delay)
+			return () => clearTimeout(timer)
+		})
 	let snapshot = serverCatalogSnapshot
 	let collection: CatalogCollection | undefined
 	let opening: Promise<void> | undefined
@@ -117,6 +135,9 @@ export const createCatalogStore = (
 	const started = new WeakSet<CatalogCollection>()
 	let persistenceWarned = false
 	let fallback: CatalogDiagnostics['fallback'] = ''
+	let retryCancel: (() => void) | undefined
+	let retryDelay = 5000
+	let retrying = false
 	const listeners = new Set<() => void>()
 	const publish = (next: CatalogSnapshot) => {
 		snapshot = next
@@ -248,6 +269,74 @@ export const createCatalogStore = (
 			},
 		)
 	}
+	const scheduleRetry = () => {
+		if (retryCancel) return
+		retrying = true
+		const delay = retryDelay
+		retryDelay = Math.min(retryDelay * 2, 30_000)
+		retryCancel = schedule(() => {
+			retryCancel = undefined
+			void retryOpen()
+		}, delay)
+	}
+	// Replaces every stored row with the given list in one batch.
+	const writeList = async (target: CatalogCollection, books: CloudBook[]) => {
+		// Direct writes need a ready collection; restoring saved rows makes it ready.
+		await target.preload().catch(() => undefined)
+		const kept = new Set(books.map((book) => book.id))
+		const stale = [...target.state.keys()].filter((id) => !kept.has(id))
+		await target.utils.writeBatch(() => {
+			if (stale.length) void target.utils.writeDelete(stale)
+			if (books.length)
+				void target.utils.writeUpsert(
+					books.map((book, position) => ({ ...book, position })),
+				)
+		})
+	}
+	// Storage opened late: the list already on screen moves into it, so nothing flickers
+	// and the next launch restores it. Stored rows that are older lose to the shown list.
+	const adoptPersisted = async (replacement: CatalogCollection) => {
+		const previous = collection
+		const shown = snapshot.books
+		const startedRevision = revision
+		// While this is set the collection answers its own load with the shown list
+		// instead of a second network request.
+		if (shown.length) committedBooks ??= shown
+		try {
+			if (shown.length) await writeList(replacement, shown)
+			else await replacement.preload().catch(() => undefined)
+		} finally {
+			if (startedRevision === revision && committedBooks === shown)
+				committedBooks = undefined
+		}
+		// A commit landed during the switch: it wins over what was shown before it.
+		if (startedRevision !== revision)
+			await writeList(replacement, snapshot.books)
+		started.add(replacement)
+		installCollection(replacement)
+		settle(replacement)
+		if (previous) void previous.cleanup().catch(() => undefined)
+	}
+	const retryOpen = async () => {
+		let replacement: CatalogCollection
+		try {
+			replacement = await openPersistence(query, 30_000)
+		} catch {
+			scheduleRetry()
+			return
+		}
+		try {
+			await adoptPersisted(replacement)
+			retrying = false
+			retryDelay = 5000
+			fallback = ''
+		} catch (error) {
+			// The list keeps working from memory; the opened storage is released again.
+			warnPersistence(error)
+			void replacement.cleanup().catch(() => undefined)
+			scheduleRetry()
+		}
+	}
 	const ensureOpen = () => {
 		if (opening) return
 		opening = openPersistence(query)
@@ -256,6 +345,8 @@ export const createCatalogStore = (
 				fallback = 'open-rejected'
 				warnPersistence(error)
 				installCollection(createMemoryCatalogCollection(query))
+				// Another tab holding the database, or a slow device: worth trying again.
+				if (retryable(error)) scheduleRetry()
 			})
 	}
 	const refetch = (): Promise<void> => {
@@ -306,19 +397,11 @@ export const createCatalogStore = (
 		ensureOpen()
 		await opening
 		if (!collection) return
-		await collection.preload().catch(() => undefined)
 		const target = collection
 		try {
-			const stale = [...target.state.keys()].filter(
-				(id) => !books.some((book) => book.id === id),
-			)
-			await target.utils.writeBatch(() => {
-				if (stale.length) void target.utils.writeDelete(stale)
-				void target.utils.writeUpsert(
-					books.map((book, position) => ({ ...book, position })),
-				)
-			})
-			committedBooks = undefined
+			await writeList(target, books)
+			// A newer commit owns the queue; only the latest one clears it.
+			if (committedBooks === books) committedBooks = undefined
 			publish({ books: visible(target), loading: false, error: '' })
 		} catch (error) {
 			fallbackFromCrash(target)
@@ -335,6 +418,7 @@ export const createCatalogStore = (
 		error: snapshot.error,
 		lastAttemptMs: Number.isFinite(attemptedAt) ? now() - attemptedAt : null,
 		fallback,
+		retrying,
 	})
 	const reportCatalogDenied = () => {
 		outcome = 'auth'
@@ -342,6 +426,10 @@ export const createCatalogStore = (
 		publish({ ...snapshot, loading: false, error: 'auth' })
 	}
 	const reopen = () => {
+		retryCancel?.()
+		retryCancel = undefined
+		retrying = false
+		retryDelay = 5000
 		const previous = collection
 		collection = undefined
 		opening = undefined

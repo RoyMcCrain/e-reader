@@ -364,7 +364,145 @@ test('the saved book list is shown on an offline launch without caching API data
 	await expect(
 		page.getByText('最新の一覧を確認できませんでした。'),
 	).toBeVisible()
+	const assertNoticeGeometry = async () => {
+		const geometry = await page.evaluate(() => {
+			const noticeElement = [...document.querySelectorAll('output')].find(
+				(element) => element.textContent?.includes('保存済みの一覧'),
+			)
+			const paragraph = noticeElement?.querySelector('p')
+			const button = noticeElement?.querySelector('button')
+			if (!noticeElement || !paragraph || !button) return null
+			const box = (element: Element) => {
+				const rect = element.getBoundingClientRect()
+				return {
+					left: rect.left,
+					right: rect.right,
+					top: rect.top,
+					bottom: rect.bottom,
+					height: rect.height,
+				}
+			}
+			return {
+				notice: box(noticeElement),
+				paragraph: box(paragraph),
+				button: box(button),
+				scrollWidth: document.documentElement.scrollWidth,
+				clientWidth: document.documentElement.clientWidth,
+			}
+		})
+		expect(geometry).not.toBeNull()
+		if (!geometry) return
+		for (const child of [geometry.paragraph, geometry.button]) {
+			expect(child.left).toBeGreaterThanOrEqual(geometry.notice.left - 1)
+			expect(child.right).toBeLessThanOrEqual(geometry.notice.right + 1)
+			expect(child.top).toBeGreaterThanOrEqual(geometry.notice.top - 1)
+			expect(child.bottom).toBeLessThanOrEqual(geometry.notice.bottom + 1)
+		}
+		expect(geometry.button.height).toBeGreaterThanOrEqual(36)
+		expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth)
+	}
+	await assertNoticeGeometry()
+	await page.setViewportSize({ width: 320, height: 800 })
+	await assertNoticeGeometry()
 	expect(await hasApiCache(page)).toBe(false)
+})
+
+test('the book list is saved once another tab releases the storage', async ({
+	page,
+	context,
+}) => {
+	// The first open waits 10 s before the list falls back to memory and retries.
+	test.setTimeout(90_000)
+	const books = [
+		{ id: 'c'.repeat(64), name: '後から保存1.epub', format: 'epub', size: 10 },
+		{ id: 'd'.repeat(64), name: '後から保存2.zip', format: 'zip', size: 20 },
+	]
+	const json = (body: unknown) => ({
+		status: 200,
+		contentType: 'application/json',
+		body: JSON.stringify(body),
+	})
+	await context.route('**/api/books', (route) => route.fulfill(json({ books })))
+	await context.route('**/api/read-later', (route) =>
+		route.fulfill(json({ saves: [] })),
+	)
+	await context.route('**/api/reading-positions', (route) =>
+		route.fulfill(json({ positions: [] })),
+	)
+	await context.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: '' }),
+	)
+	let offline = false
+	await context.route('**/*', (route) =>
+		offline ? route.abort('internetdisconnected') : route.fallback(),
+	)
+	await controlled(page)
+	await expect
+		.poll(() =>
+			page.evaluate(async () =>
+				(await (await caches.open('shiori-shell-v1')).keys()).some((request) =>
+					request.url.endsWith('.wasm'),
+				),
+			),
+		)
+		.toBe(true)
+	// Another tab of the site keeps the database's lock, like a suspended tab on a phone.
+	const holder = await context.newPage()
+	await holder.goto('/config')
+	await holder.evaluate(() => {
+		void navigator.locks.request(
+			'ahp:/shiori.sqlite',
+			() => new Promise<void>(() => undefined),
+		)
+	})
+	await expect
+		.poll(() =>
+			holder.evaluate(async () =>
+				((await navigator.locks.query()).held ?? []).some(
+					(lock) => lock.name === 'ahp:/shiori.sqlite',
+				),
+			),
+		)
+		.toBe(true)
+
+	// The list still comes from the network while storage cannot be opened.
+	const gaveUp = page.waitForEvent('console', {
+		predicate: (message) =>
+			message.text().includes('Catalog persistence unavailable'),
+		timeout: 30_000,
+	})
+	await page.goto('/bookshelf')
+	const first = page.getByRole('button', { name: '後から保存1.epub、EPUB' })
+	await expect(first).toBeVisible()
+	// The persisted list takes this lock; it is the sign that storage is in use.
+	const persisted = () =>
+		page.evaluate(async () =>
+			((await navigator.locks.query()).held ?? []).some(
+				(lock) => lock.name === 'tsdb:leader:shiori:catalog-books',
+			),
+		)
+	// Wait for the first open to time out, so the retry is what opens storage below.
+	await gaveUp
+	expect(await persisted()).toBe(false)
+
+	// The other tab goes away; this page is not reloaded and saves the list on a retry.
+	await holder.close()
+	await expect.poll(persisted, { timeout: 45_000 }).toBe(true)
+	await expect(first).toBeVisible()
+
+	// The next launch has no network and restores the list that was saved late.
+	await expect(async () => {
+		offline = true
+		await page.goto('/')
+		await page.getByRole('link', { name: '本棚', exact: true }).click()
+		await expect(first).toBeVisible({ timeout: 3000 })
+	}).toPass({ timeout: 30_000 })
+	await expect(
+		page.getByRole('button', { name: '後から保存2.zip、ZIP' }),
+	).toBeVisible()
+	await expect(
+		page.getByText('最新の一覧を確認できませんでした。'),
+	).toBeVisible()
 })
 
 test('settings reports the manual offline shell save outcome', async ({
