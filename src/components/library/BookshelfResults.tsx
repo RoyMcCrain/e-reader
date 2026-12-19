@@ -13,6 +13,7 @@ export const BookshelfResults = (props: BookshelfContentProps) => {
 		books,
 		loading,
 		listError,
+		listNotice,
 		retry,
 		busyId,
 		openBook,
@@ -35,7 +36,12 @@ export const BookshelfResults = (props: BookshelfContentProps) => {
 	}
 	return (
 		<>
-			<LibraryState loading={loading} listError={listError} retry={retry} />
+			<LibraryState
+				loading={loading}
+				listError={listError}
+				listNotice={listNotice}
+				retry={retry}
+			/>
 			{!loading && (savedBooks.length > 0 || savedSeries.length > 0) && (
 				<OfflineShelf
 					savedBooks={savedBooks}

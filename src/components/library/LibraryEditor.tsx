@@ -20,7 +20,6 @@ import styles from '#components/library/LibraryEditor.module.css'
 
 interface LibraryEditorProps {
 	books: CloudBook[]
-	onSaved: (books: CloudBook[]) => void
 }
 
 type FieldName = keyof EditForm
@@ -163,7 +162,7 @@ const BookPicker = ({
 	)
 }
 
-export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
+export const LibraryEditor = ({ books }: LibraryEditorProps) => {
 	const dialog = useRef<HTMLDialogElement>(null)
 	const [selected, setSelected] = useState<Set<string>>(new Set())
 	const [saving, setSaving] = useState(false)
@@ -189,8 +188,8 @@ export const LibraryEditor = ({ books, onSaved }: LibraryEditorProps) => {
 					return
 				}
 				setSelected(new Set())
+				// The catalog store already holds the committed list.
 				form.reset(emptyEditForm)
-				onSaved(result.books)
 			} catch {
 				setError(editFailureMessage(0))
 			} finally {

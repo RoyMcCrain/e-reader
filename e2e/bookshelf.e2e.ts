@@ -2035,7 +2035,7 @@ test('bulk edit changes only the ticked genre and keeps each other field', async
 	expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client)
 })
 
-test('losing catalog access during an edit removes the displayed cloud volume', async ({
+test('losing catalog access during an edit keeps the saved volumes and asks to log in', async ({
 	page,
 }) => {
 	await mockLibrary(page, books)
@@ -2051,8 +2051,8 @@ test('losing catalog access during an edit removes the displayed cloud volume', 
 	await page.getByRole('button', { name: 'シリーズ名を変更' }).click()
 	await page.getByRole('textbox', { name: '新しいシリーズ名' }).fill('別名')
 	await page.getByRole('button', { name: 'シリーズ名を保存' }).click()
-	await expect(page.getByText(/本を読むにはログインが必要/)).toBeAttached()
-	await expect(volume).toHaveCount(0)
+	await expect(page.getByText('ログインが切れています。')).toBeVisible()
+	await expect(volume).toBeVisible()
 })
 
 test('renaming a series moves the page to the new name and keeps the return origin', async ({

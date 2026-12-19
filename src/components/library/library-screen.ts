@@ -6,6 +6,7 @@ export interface LibraryScreenProps {
 	books: CloudBook[]
 	loading: boolean
 	listError: LibraryListError
+	listNotice: LibraryListError
 	retry: () => void
 	busyId: string
 	openBook: (book: CloudBook) => void

@@ -12,7 +12,8 @@ function clientPrecache(): Plugin {
 			const paths = Object.keys(bundle)
 				.filter(
 					(file) =>
-						/^assets\/.*\.(?:js|css)$/.test(file) && !file.endsWith('.map'),
+						/^assets\/.*\.(?:js|css|wasm)$/.test(file) &&
+						!file.endsWith('.map'),
 				)
 				.map((file) => `/${file}`)
 			this.emitFile({

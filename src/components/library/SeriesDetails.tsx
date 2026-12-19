@@ -31,7 +31,7 @@ interface SeriesDetailsProps extends LibraryScreenProps {
 	toggleSeries: (series: string) => void
 	savedIds: Set<string>
 	toggleBookSave: (book: CloudBook) => void
-	onRenamed: (books: CloudBook[]) => void
+	onRenamed: () => void
 }
 
 const SeriesBookList = ({
@@ -181,6 +181,7 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 		seriesName,
 		loading,
 		listError,
+		listNotice,
 		retry,
 		busyId,
 		downloadError,
@@ -217,6 +218,7 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 			<LibraryState
 				loading={loading}
 				listError={listError}
+				listNotice={listNotice}
 				books={books}
 				retry={retry}
 			/>

@@ -300,6 +300,70 @@ test('pinned covers work offline and survive Access denial', async ({
 	).toBe(false)
 })
 
+test('the saved book list is shown on an offline launch without caching API data', async ({
+	page,
+	context,
+}) => {
+	const books = [
+		{ id: 'a'.repeat(64), name: '保存本1.epub', format: 'epub', size: 10 },
+		{ id: 'b'.repeat(64), name: '保存本2.zip', format: 'zip', size: 20 },
+	]
+	const json = (body: unknown) => ({
+		status: 200,
+		contentType: 'application/json',
+		body: JSON.stringify(body),
+	})
+	await context.route('**/api/books', (route) => route.fulfill(json({ books })))
+	await context.route('**/api/read-later', (route) =>
+		route.fulfill(json({ saves: [] })),
+	)
+	await context.route('**/api/reading-positions', (route) =>
+		route.fulfill(json({ positions: [] })),
+	)
+	await context.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: '' }),
+	)
+	// Registered last, so it runs first: one switch takes the whole network away.
+	let offline = false
+	await context.route('**/*', (route) =>
+		offline ? route.abort('internetdisconnected') : route.fallback(),
+	)
+	await controlled(page)
+	await page.reload()
+	// The list is stored by SQLite, whose wasm must be part of the offline shell.
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const keys = await (await caches.open('shiori-shell-v1')).keys()
+				return (
+					keys.some((request) => new URL(request.url).pathname === '/') &&
+					keys.some((request) => request.url.endsWith('.wasm'))
+				)
+			}),
+		)
+		.toBe(true)
+	const first = page.getByRole('button', { name: '保存本1.epub、EPUB' })
+	const second = page.getByRole('button', { name: '保存本2.zip、ZIP' })
+	const openShelf = async () => {
+		await page.goto('/')
+		await page.getByRole('link', { name: '本棚', exact: true }).click()
+	}
+	// Rows reach storage shortly after they reach the screen, so an early launch may restore nothing.
+	await expect(async () => {
+		offline = false
+		await openShelf()
+		await expect(first).toBeVisible()
+		offline = true
+		await openShelf()
+		await expect(first).toBeVisible({ timeout: 3000 })
+	}).toPass({ timeout: 30_000 })
+	await expect(second).toBeVisible()
+	await expect(
+		page.getByText('最新の一覧を確認できませんでした。'),
+	).toBeVisible()
+	expect(await hasApiCache(page)).toBe(false)
+})
+
 test('offline launch serves the cached app shell without caching API data', async ({
 	page,
 	context,
