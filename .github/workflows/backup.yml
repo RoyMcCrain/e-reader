@@ -53,7 +53,7 @@ jobs:
           echo "${RCLONE_SHA256}  ${RUNNER_TEMP}/${ARCHIVE}" | sha256sum --check -
           unzip -q "${RUNNER_TEMP}/${ARCHIVE}" -d "${RUNNER_TEMP}"
           sudo install -m 0755 "${RUNNER_TEMP}/rclone-v${RCLONE_VERSION}-linux-amd64/rclone" /usr/local/bin/rclone
-          rclone version | head -n 1
+          rclone version
         shell: bash
 
       - name: Write rclone config
