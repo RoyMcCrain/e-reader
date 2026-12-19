@@ -3,7 +3,12 @@ import {
 	createMemoryCatalogCollection,
 	openCatalogCollection,
 } from './catalog-db'
-import type { CatalogCollection, StoredBook } from './catalog-db'
+import { catalogStorageState } from './catalog-db'
+import type {
+	CatalogCollection,
+	CatalogStorageState,
+	StoredBook,
+} from './catalog-db'
 import { validBookMetadata } from './metadata'
 import type { CloudBook } from './types'
 
@@ -16,6 +21,18 @@ export interface CatalogSnapshot {
 	books: CloudBook[]
 	loading: boolean
 	error: '' | CatalogError
+}
+
+export interface CatalogDiagnostics {
+	storage: CatalogStorageState | undefined
+	collectionStatus: string
+	rows: number
+	shown: number
+	loading: boolean
+	error: '' | CatalogError
+	lastAttemptMs: number | null
+	// Set when the list left persisted storage after it had opened.
+	fallback: '' | 'open-rejected' | 'crashed'
 }
 
 type Dependencies = {
@@ -99,6 +116,7 @@ export const createCatalogStore = (
 	let outcome: '' | CatalogError = ''
 	const started = new WeakSet<CatalogCollection>()
 	let persistenceWarned = false
+	let fallback: CatalogDiagnostics['fallback'] = ''
 	const listeners = new Set<() => void>()
 	const publish = (next: CatalogSnapshot) => {
 		snapshot = next
@@ -208,6 +226,7 @@ export const createCatalogStore = (
 	}
 	const fallbackFromCrash = (crashed: CatalogCollection) => {
 		const retained = rows(crashed)
+		fallback = 'crashed'
 		warnPersistence()
 		void crashed.cleanup().catch(() => undefined)
 		collection = undefined
@@ -234,6 +253,7 @@ export const createCatalogStore = (
 		opening = openPersistence(query)
 			.then(installCollection)
 			.catch((error: unknown) => {
+				fallback = 'open-rejected'
 				warnPersistence(error)
 				installCollection(createMemoryCatalogCollection(query))
 			})
@@ -306,6 +326,16 @@ export const createCatalogStore = (
 			publish({ books, loading: false, error: '' })
 		}
 	}
+	const getCatalogDiagnostics = (): CatalogDiagnostics => ({
+		storage: catalogStorageState(),
+		collectionStatus: collection?.status ?? 'none',
+		rows: collection?.state.size ?? 0,
+		shown: snapshot.books.length,
+		loading: snapshot.loading,
+		error: snapshot.error,
+		lastAttemptMs: Number.isFinite(attemptedAt) ? now() - attemptedAt : null,
+		fallback,
+	})
 	const reportCatalogDenied = () => {
 		outcome = 'auth'
 		notifyCatalogDenied()
@@ -322,6 +352,7 @@ export const createCatalogStore = (
 		reopen,
 		subscribeCatalog,
 		getCatalogSnapshot: () => snapshot,
+		getCatalogDiagnostics,
 		reloadCatalog: refetch,
 		readCatalog,
 		commitCatalog,
@@ -340,6 +371,7 @@ export const subscribeCatalog = (listener: () => void) =>
 	browserStore?.subscribeCatalog(listener) ?? (() => undefined)
 export const getCatalogSnapshot = () =>
 	browserStore?.getCatalogSnapshot() ?? serverCatalogSnapshot
+export const catalogDiagnostics = () => browserStore?.getCatalogDiagnostics()
 export const reloadCatalog = () =>
 	browserStore?.reloadCatalog() ?? Promise.resolve()
 export const readCatalog = (signal: AbortSignal) =>

@@ -371,12 +371,26 @@ test('settings reports the manual offline shell save outcome', async ({
 	page,
 	context,
 }) => {
+	await context.route('**/api/books**', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				books: [
+					{ id: 'a'.repeat(64), name: 'A.epub', format: 'epub', size: 4 },
+					{ id: 'b'.repeat(64), name: 'B.epub', format: 'epub', size: 5 },
+				],
+			}),
+		}),
+	)
 	await controlled(page)
 	await page.goto('/config')
 	const button = page.getByRole('button', { name: '状態を確認' })
 	await button.click()
 	const report = page.getByTestId('offline-report')
 	await expect(report).toContainText('保存結果: 成功（manual）')
+	await expect(report).toContainText('保存方式: SQLite（端末に保存）')
+	await expect(report).toContainText('行数: 2件')
 	// The save that ran when the worker took over is shown next to the manual one.
 	await expect(report).toContainText('前回の自動保存: 成功（activate）')
 	await expect(report).toContainText('/ 文書: あり')

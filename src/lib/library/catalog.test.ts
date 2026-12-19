@@ -34,6 +34,30 @@ const make = (fetcher: typeof fetch, clock = () => 0) =>
 	})
 
 describe('catalog store', () => {
+	test('catalog diagnostics tracks rows and failed reloads without loading on read', async () => {
+		let next: Response = response([a, b])
+		const fetcher = vi.fn(async () => next) as typeof fetch
+		const store = make(fetcher)
+		expect(store.getCatalogDiagnostics()).toMatchObject({
+			collectionStatus: 'none',
+			rows: 0,
+			lastAttemptMs: null,
+		})
+		expect(fetcher).not.toHaveBeenCalled()
+		await store.reloadCatalog()
+		expect(store.getCatalogDiagnostics()).toMatchObject({
+			rows: 2,
+			error: '',
+		})
+		next = new Response('x', { status: 500 })
+		await store.reloadCatalog()
+		expect(store.getCatalogDiagnostics()).toMatchObject({
+			rows: 2,
+			shown: 2,
+			error: 'offline',
+		})
+	})
+
 	test('loads in server order and concurrent subscribers share one GET', async () => {
 		let finish!: (response: Response) => void
 		const fetcher = vi.fn(
