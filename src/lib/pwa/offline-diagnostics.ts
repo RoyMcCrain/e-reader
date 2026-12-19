@@ -9,6 +9,8 @@ export interface ShellRecord {
 	failures?: string[]
 }
 
+import { catalogDiagnostics, readCatalog } from '#lib/library/catalog'
+
 export interface OfflineReport {
 	serviceWorker: string[]
 	// The last automatic save, read before the manual one replaces it.
@@ -18,6 +20,7 @@ export interface OfflineReport {
 	cacheStorage: string[]
 	storage: string[]
 	opfs: string[]
+	catalog: string[]
 	connection: string[]
 }
 
@@ -177,6 +180,100 @@ async function opfsStep() {
 	}
 }
 
+async function loadCatalogForDiagnostics() {
+	let unanswered = false
+	try {
+		const load = readCatalog(new AbortController().signal).catch(
+			() => undefined,
+		)
+		let timer: ReturnType<typeof setTimeout> | undefined
+		await Promise.race([
+			load,
+			new Promise<void>((resolve) => {
+				timer = setTimeout(() => {
+					unanswered = true
+					resolve()
+				}, 15_000)
+			}),
+		]).finally(() => {
+			if (timer) clearTimeout(timer)
+		})
+	} catch {
+		// Diagnostics must continue when catalog loading fails.
+	}
+	return unanswered
+}
+
+function storageLines(
+	storage: NonNullable<ReturnType<typeof catalogDiagnostics>>['storage'],
+) {
+	if (!storage) return ['  保存方式: 未確認（保存領域を開いていません）']
+	const lines = [
+		`  保存方式: ${storage.mode === 'persisted' ? 'SQLite（端末に保存）' : 'メモリのみ（保存されません）'}`,
+		`  開くのにかかった時間: ${storage.openMs} ms`,
+	]
+	if (storage.mode === 'memory' && storage.reason)
+		lines.push(`  失敗した段階: ${storage.reason}`)
+	if (storage.error) lines.push(`  エラー: ${storage.error}`)
+	return lines
+}
+
+function catalogLines(
+	diagnostic: ReturnType<typeof catalogDiagnostics>,
+	unanswered: boolean,
+) {
+	const lines = ['書庫一覧:']
+	if (unanswered) lines.push('  応答なし（15秒）')
+	if (!diagnostic) return [...lines, '  状態: none']
+	return [
+		...lines,
+		...storageLines(diagnostic.storage),
+		...(diagnostic.fallback
+			? [`  途中でメモリに切替: ${diagnostic.fallback}`]
+			: []),
+		`  状態: ${diagnostic.collectionStatus}`,
+		`  行数: ${diagnostic.rows}件 / 表示 ${diagnostic.shown}件`,
+		`  読み込み中: ${diagnostic.loading ? 'はい' : 'いいえ'}`,
+		`  同期エラー: ${diagnostic.error || 'なし'}`,
+	]
+}
+
+async function lockLines() {
+	let locks: LockManager | undefined
+	try {
+		locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+	} catch {
+		locks = undefined
+	}
+	if (!locks) return ['  ロック: 非対応', '  ロック名: 非対応']
+	try {
+		const queried = await locks.query()
+		const held = queried.held ?? []
+		const pending = queried.pending ?? []
+		const names = [
+			...held.map((lock) => lock.name),
+			...pending.map((lock) => `待ち:${lock.name}`),
+		].slice(0, 8)
+		return [
+			`  ロック: 保持 ${held.length}件 / 待ち ${pending.length}件`,
+			`  ロック名: ${names.length ? names.join(', ') : 'なし'}`,
+		]
+	} catch (error) {
+		return [`  ロック: ${shortError(error)}`]
+	}
+}
+
+async function catalogStep() {
+	const unanswered = await loadCatalogForDiagnostics()
+	let diagnostic: ReturnType<typeof catalogDiagnostics>
+	try {
+		diagnostic = catalogDiagnostics()
+	} catch {
+		diagnostic = undefined
+	}
+	return [...catalogLines(diagnostic, unanswered), ...(await lockLines())]
+}
+
 async function connectionStep() {
 	try {
 		if (typeof navigator === 'undefined') return ['接続: 非対応']
@@ -202,6 +299,7 @@ export async function gatherOfflineReport(): Promise<OfflineReport> {
 		cacheStorage: await cacheStep(),
 		storage: await storageStep(),
 		opfs: await opfsStep(),
+		catalog: await catalogStep(),
 		connection: await connectionStep(),
 	}
 }
@@ -234,6 +332,7 @@ export function formatOfflineReport(report: OfflineReport): string {
 		...report.cacheStorage,
 		...report.storage,
 		...report.opfs,
+		...report.catalog,
 		...report.connection,
 	].join('\n')
 }
