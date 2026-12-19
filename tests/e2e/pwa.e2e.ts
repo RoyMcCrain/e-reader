@@ -22,7 +22,7 @@ async function hasApiCache(page: import('@playwright/test').Page) {
 	})
 }
 
-test('production PWA metadata and service worker avoid caching API responses or reloading', async ({
+test('production PWA metadata and service worker avoid caching API responses, and an update takes over without reloading', async ({
 	page,
 }) => {
 	const navigations: string[] = []
@@ -119,29 +119,28 @@ test('production PWA metadata and service worker avoid caching API responses or 
 			updateViaCache: 'none',
 		})
 	})
+	// The update controls the open page at once, without waiting for it to close.
+	const updated = `${new URL('/', page.url()).origin}/sw.js?update=probe`
 	await expect
 		.poll(() =>
-			page.evaluate(
-				async () =>
-					(await navigator.serviceWorker.getRegistration('/'))?.waiting
-						?.scriptURL,
-			),
+			page.evaluate(async () => {
+				const registration = await navigator.serviceWorker.getRegistration('/')
+				return {
+					activeURL: registration?.active?.scriptURL,
+					waitingURL: registration?.waiting?.scriptURL,
+					controllerURL: navigator.serviceWorker.controller?.scriptURL,
+				}
+			}),
 		)
-		.toBe(`${new URL('/', page.url()).origin}/sw.js?update=probe`)
+		.toEqual({
+			activeURL: updated,
+			waitingURL: undefined,
+			controllerURL: updated,
+		})
+	// The page itself was neither reloaded nor navigated.
 	expect(
-		await page.evaluate(async () => {
-			const registration = await navigator.serviceWorker.getRegistration('/')
-			return {
-				activeURL: registration?.active?.scriptURL,
-				controllerURL: navigator.serviceWorker.controller?.scriptURL,
-				sentinel: document.documentElement.dataset.pwaSentinel,
-			}
-		}),
-	).toEqual({
-		activeURL: `${new URL('/', page.url()).origin}/sw.js`,
-		controllerURL: `${new URL('/', page.url()).origin}/sw.js`,
-		sentinel: 'preserved',
-	})
+		await page.evaluate(() => document.documentElement.dataset.pwaSentinel),
+	).toBe('preserved')
 	expect(navigations).toHaveLength(1)
 })
 
@@ -348,11 +347,15 @@ test('the saved book list is shown on an offline launch without caching API data
 		await page.goto('/')
 		await page.getByRole('link', { name: '本棚', exact: true }).click()
 	}
-	// Rows reach storage shortly after they reach the screen, so an early launch may restore nothing.
+	// The network list is on screen before storage has opened and saved it, and nothing on the
+	// page signals the save. Each attempt therefore stays online a little longer before leaving.
+	let settle = 0
 	await expect(async () => {
 		offline = false
 		await openShelf()
 		await expect(first).toBeVisible()
+		await page.waitForTimeout(settle)
+		settle += 1000
 		offline = true
 		await openShelf()
 		await expect(first).toBeVisible({ timeout: 3000 })
@@ -368,8 +371,8 @@ test('offline launch serves the cached app shell without caching API data', asyn
 	page,
 	context,
 }) => {
+	// One visit is enough: the shell is saved when the worker takes over.
 	await controlled(page)
-	await page.reload()
 	await expect
 		.poll(() =>
 			page.evaluate(async () => {
