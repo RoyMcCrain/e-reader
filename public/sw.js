@@ -123,7 +123,7 @@ async function removeUnlistedShell(shell, listed) {
 }
 
 /** @param {Response} response */
-async function refreshShell(response) {
+async function storeShell(response) {
 	const shell = await caches.open(shellCache)
 	const manifestResponse = await fetch('/precache.json', { cache: 'no-store' })
 	if (!manifestResponse.ok) throw new Error('Precache manifest request failed')
@@ -132,15 +132,30 @@ async function refreshShell(response) {
 	await cacheMissingAssets(listed, shell)
 	// A route loader that renders private data would make this document private.
 	await shell.put('/', response)
+	return { shell, listed }
+}
+
+/** @param {Response} response */
+async function refreshShell(response) {
+	const { shell, listed } = await storeShell(response)
 	await removeUnlistedShell(shell, listed)
 }
 
-/** @param {Request} request @param {Response} response */
-function shouldRefreshShell(request, response) {
-	const url = new URL(request.url)
+// Saves the shell as soon as this version takes over, so the next launch works offline
+// without first reopening the top page. Pages still running the previous build keep its
+// cached files; they are removed on the next online visit to the top page.
+async function warmShell() {
+	const response = await fetch('/', {
+		credentials: 'same-origin',
+		cache: 'no-store',
+	})
+	if (isShellDocument(response)) await storeShell(response)
+	else await response.body?.cancel()
+}
+
+/** @param {Response} response */
+function isShellDocument(response) {
 	return (
-		url.pathname === '/' &&
-		url.search === '' &&
 		response.ok &&
 		response.type === 'basic' &&
 		!response.redirected &&
@@ -148,6 +163,12 @@ function shouldRefreshShell(request, response) {
 			.toLowerCase()
 			.startsWith('text/html')
 	)
+}
+
+/** @param {Request} request @param {Response} response */
+function shouldRefreshShell(request, response) {
+	const url = new URL(request.url)
+	return url.pathname === '/' && url.search === '' && isShellDocument(response)
 }
 
 // Runs on every navigation so expired covers are removed even when never requested again.
@@ -202,8 +223,19 @@ async function handleAsset(event) {
 	return response
 }
 
+// A new version takes over at once instead of waiting for every tab and the installed
+// app to close, which rarely happens on a phone. Open pages are not reloaded.
+worker.addEventListener('install', (event) => {
+	event.waitUntil(worker.skipWaiting())
+})
+
 worker.addEventListener('activate', (event) => {
-	event.waitUntil(worker.clients.claim())
+	event.waitUntil(
+		worker.clients
+			.claim()
+			// Offline, or signed out of Access: the next online visit saves the shell.
+			.then(() => warmShell().catch(() => {})),
+	)
 })
 
 worker.addEventListener('fetch', (event) => {

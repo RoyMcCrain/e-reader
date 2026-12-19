@@ -151,9 +151,11 @@ const openLocalBookInSettings = async (
 	page: import('@playwright/test').Page,
 	name: string,
 	archive: Buffer,
+	// A test that holds the list request open replaces the idle wait, which would never end.
+	shelfReady: () => Promise<void> = () => page.waitForLoadState('networkidle'),
 ) => {
 	await page.goto('/bookshelf')
-	await page.waitForLoadState('networkidle')
+	await shelfReady()
 	await page.locator('input[type=file]').setInputFiles({
 		name,
 		mimeType: 'application/zip',
@@ -221,9 +223,12 @@ test('config holds the book editor space with a skeleton while the catalog loads
 }) => {
 	const archive = await makeArchive()
 	const currentId = createHash('sha256').update(archive).digest('hex')
-	// Only lookups made after the file is open are held; the bookshelf list is not.
-	const gate: { hold?: Promise<void> } = {}
-	await mockCatalog(
+	// The first list request is held: once a list is saved, a lookup is answered from it at once.
+	let releaseLookup = () => {}
+	const hold = new Promise<void>((resolve) => {
+		releaseLookup = resolve
+	})
+	const catalog = await mockCatalog(
 		page,
 		[
 			{
@@ -233,16 +238,12 @@ test('config holds the book editor space with a skeleton while the catalog loads
 				size: archive.byteLength,
 			},
 		],
-		() => gate.hold,
+		() => hold,
 	)
-	await openLocalBookInSettings(page, 'current.zip', archive)
-	let releaseLookup = () => {}
-	gate.hold = new Promise<void>((resolve) => {
-		releaseLookup = resolve
-	})
-	await page.getByRole('button', { name: '読書に戻る' }).click()
-	await revealReader(page)
-	await page.getByRole('button', { name: '設定' }).click()
+	// The request is sent after hydration, so the file input is ready by then.
+	await openLocalBookInSettings(page, 'current.zip', archive, () =>
+		expect.poll(() => catalog.listed()).toBe(1),
+	)
 	const section = page.getByRole('region', { name: '書籍情報' })
 	await expect(section).toHaveAttribute('aria-busy', 'true')
 	await expect(section.getByText('書籍情報を読み込んでいます…')).toBeAttached()
@@ -263,38 +264,35 @@ test('config keeps the book editor space for a local file missing from the catal
 	page,
 }) => {
 	const archive = await makeArchive()
-	const gate: { hold?: Promise<void> } = {}
-	await mockCatalog(
-		page,
-		[{ id: 'f'.repeat(64), name: '別の本.epub', format: 'epub', size: 10 }],
-		() => gate.hold,
-	)
-	await openLocalBookInSettings(page, 'unlisted.zip', archive)
-	const section = page.getByRole('region', { name: '書籍情報' })
-	await expect(
-		section.getByText('この本は書庫にありません。', { exact: false }),
-	).toBeVisible()
-	await expect(section.getByRole('textbox')).toHaveCount(0)
-	await expect(section.getByRole('button')).toHaveCount(0)
-	const settled = await page
-		.getByRole('heading', { name: '表示', exact: true })
-		.boundingBox()
-	// Reopening settings shows the skeleton first; the settings must not move.
+	// The first list request is held, so the skeleton is on screen until it is released.
 	let releaseLookup = () => {}
-	gate.hold = new Promise<void>((resolve) => {
+	const hold = new Promise<void>((resolve) => {
 		releaseLookup = resolve
 	})
-	await page.getByRole('button', { name: '読書に戻る' }).click()
-	await revealReader(page)
-	await page.getByRole('button', { name: '設定' }).click()
+	const catalog = await mockCatalog(
+		page,
+		[{ id: 'f'.repeat(64), name: '別の本.epub', format: 'epub', size: 10 }],
+		() => hold,
+	)
+	await openLocalBookInSettings(page, 'unlisted.zip', archive, () =>
+		expect.poll(() => catalog.listed()).toBe(1),
+	)
+	const section = page.getByRole('region', { name: '書籍情報' })
 	await expect(section).toHaveAttribute('aria-busy', 'true')
 	const display = page.getByRole('heading', { name: '表示', exact: true })
 	const loading = await display.boundingBox()
 	releaseLookup()
+	await expect(
+		section.getByText('この本は書庫にありません。', { exact: false }),
+	).toBeVisible()
 	await expect(section).toHaveAttribute('aria-busy', 'false')
-	const after = await display.boundingBox()
-	expect(Math.abs(loading!.y - settled!.y)).toBeLessThanOrEqual(1)
-	expect(Math.abs(after!.y - settled!.y)).toBeLessThanOrEqual(1)
+	await expect(section.getByRole('textbox')).toHaveCount(0)
+	await expect(section.getByRole('button')).toHaveCount(0)
+	// The notice replaces the skeleton in the same space; the settings must not move.
+	const settled = await display.boundingBox()
+	expect(loading).not.toBeNull()
+	expect(settled).not.toBeNull()
+	expect(Math.abs(settled!.y - loading!.y)).toBeLessThanOrEqual(1)
 })
 
 test('config tells a failed catalog lookup apart from a missing book', async ({
