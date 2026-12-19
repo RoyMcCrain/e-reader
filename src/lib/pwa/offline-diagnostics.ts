@@ -215,6 +215,8 @@ function storageLines(
 	if (storage.mode === 'memory' && storage.reason)
 		lines.push(`  失敗した段階: ${storage.reason}`)
 	if (storage.error) lines.push(`  エラー: ${storage.error}`)
+	if (storage.mode === 'persisted' && storage.attempt > 1)
+		lines.push(`  開くまでの試行: ${storage.attempt}回`)
 	return lines
 }
 
@@ -228,6 +230,9 @@ function catalogLines(
 	return [
 		...lines,
 		...storageLines(diagnostic.storage),
+		...(diagnostic.retrying && diagnostic.storage
+			? [`  再試行: ${diagnostic.storage.attempt + 1}回目を待機中`]
+			: []),
 		...(diagnostic.fallback
 			? [`  途中でメモリに切替: ${diagnostic.fallback}`]
 			: []),

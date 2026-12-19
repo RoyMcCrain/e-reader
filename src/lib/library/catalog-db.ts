@@ -5,19 +5,15 @@ import { queryCollectionOptions } from '@tanstack/query-db-collection'
 import type { CloudBook } from '#lib/library/types'
 
 export type StoredBook = CloudBook & { position: number }
-let persistenceWarningLogged = false
 let latestStorageState: CatalogStorageState | undefined
-const warnPersistence = (error: string) => {
-	if (persistenceWarningLogged) return
-	persistenceWarningLogged = true
-	console.warn('Catalog persistence unavailable', error)
-}
+let storageAttempts = 0
 export interface CatalogStorageState {
 	mode: 'persisted' | 'memory'
 	reason: '' | 'unsupported' | 'import' | 'open' | 'create'
 	error: string
 	openMs: number
 	at: number
+	attempt: number
 }
 export const catalogStorageState = () => latestStorageState
 const errorText = (error: unknown) =>
@@ -28,12 +24,14 @@ const finishStorageState = (
 	reason: CatalogStorageState['reason'],
 	error = '',
 ) => {
+	storageAttempts += 1
 	latestStorageState = {
 		mode,
 		reason,
 		error,
 		openMs: Date.now() - startedAt,
 		at: Date.now(),
+		attempt: storageAttempts,
 	}
 }
 export interface CatalogCollection {
@@ -78,18 +76,20 @@ const persistenceSupported = () =>
 
 export const openCatalogCollection = async (
 	queryFn: (signal: AbortSignal) => Promise<StoredBook[]>,
+	timeoutMs = 10_000,
 ): Promise<CatalogCollection> => {
 	const startedAt = Date.now()
 	if (!persistenceSupported()) {
 		finishStorageState(startedAt, 'memory', 'unsupported')
-		warnPersistence('')
-		return createMemoryCatalogCollection(queryFn)
+		throw Object.assign(new Error('Persistence unsupported'), {
+			reason: 'unsupported',
+		})
 	}
 	let persistenceModule: typeof import('@tanstack/browser-db-sqlite-persistence')
 	try {
 		persistenceModule = await import('@tanstack/browser-db-sqlite-persistence')
 	} catch (error) {
-		return memoryAfterFailure(queryFn, startedAt, 'import', error)
+		return persistentFailure(startedAt, 'import', error)
 	}
 	let database: Awaited<
 		ReturnType<typeof persistenceModule.openBrowserWASQLiteOPFSDatabase>
@@ -97,10 +97,10 @@ export const openCatalogCollection = async (
 	try {
 		database = await persistenceModule.openBrowserWASQLiteOPFSDatabase({
 			databaseName: 'shiori.sqlite',
-			timeoutMs: 5000,
+			timeoutMs,
 		})
 	} catch (error) {
-		return memoryAfterFailure(queryFn, startedAt, 'open', error)
+		return persistentFailure(startedAt, 'open', error)
 	}
 	try {
 		const coordinator = new persistenceModule.BrowserCollectionCoordinator({
@@ -121,18 +121,19 @@ export const openCatalogCollection = async (
 		finishStorageState(startedAt, 'persisted', '')
 		return collection
 	} catch (error) {
-		return memoryAfterFailure(queryFn, startedAt, 'create', error)
+		return persistentFailure(startedAt, 'create', error)
 	}
 }
 
-const memoryAfterFailure = (
-	queryFn: (signal: AbortSignal) => Promise<StoredBook[]>,
+const persistentFailure = (
 	startedAt: number,
 	reason: CatalogStorageState['reason'],
 	cause: unknown,
-) => {
+): never => {
 	const error = errorText(cause)
 	finishStorageState(startedAt, 'memory', reason, error)
-	warnPersistence(error)
-	return createMemoryCatalogCollection(queryFn)
+	// The store that asked for storage reports the failure, once per page.
+	throw Object.assign(cause instanceof Error ? cause : new Error(error), {
+		reason,
+	})
 }

@@ -243,6 +243,101 @@ describe('catalog store', () => {
 		expect(fetcher).toHaveBeenCalledOnce()
 	})
 
+	test('retries persistence and copies the visible network list without an empty snapshot', async () => {
+		const fetcher = vi.fn(async () => response([b, a])) as typeof fetch
+		const scheduled: (() => void)[] = []
+		let opens = 0
+		let persisted: ReturnType<typeof createMemoryCatalogCollection> | undefined
+		const store = createCatalogStore({
+			fetch: fetcher,
+			schedule: (run) => {
+				scheduled.push(run)
+				return () => undefined
+			},
+			openPersistence: async (query) => {
+				opens += 1
+				if (opens === 1) throw new Error('temporary')
+				persisted = createMemoryCatalogCollection(query)
+				return persisted
+			},
+		})
+		const seen: string[][] = []
+		store.subscribeCatalog(() =>
+			seen.push(store.getCatalogSnapshot().books.map((book) => book.id)),
+		)
+		await store.reloadCatalog()
+		expect(store.getCatalogSnapshot().books).toEqual([b, a])
+		expect(scheduled).toHaveLength(1)
+		const requests = vi.mocked(fetcher).mock.calls.length
+		scheduled[0]?.()
+		await vi.waitFor(() => expect(persisted?.state.size).toBe(2))
+		await vi.waitFor(() =>
+			expect(store.getCatalogDiagnostics().retrying).toBe(false),
+		)
+		// Once the list is on screen it never empties or reorders during the switch.
+		const shown = seen.slice(seen.findIndex((ids) => ids.length > 0))
+		expect(shown.length).toBeGreaterThan(0)
+		expect(shown.every((ids) => ids.join() === [b.id, a.id].join())).toBe(true)
+		expect(
+			[...persisted!.state.values()]
+				.sort((x, y) => x.position - y.position)
+				.map((book) => book.id),
+		).toEqual([b.id, a.id])
+		// The switch reuses the shown list instead of asking the server again.
+		expect(fetcher).toHaveBeenCalledTimes(requests)
+		// Later refreshes go through the persisted collection.
+		await store.reloadCatalog()
+		expect(fetcher).toHaveBeenCalledTimes(requests + 1)
+		expect(store.getCatalogSnapshot()).toEqual({
+			books: [b, a],
+			loading: false,
+			error: '',
+		})
+	})
+
+	test('does not retry unsupported persistence or import failures', async () => {
+		for (const reason of ['unsupported', 'import']) {
+			const schedule = vi.fn(() => () => undefined)
+			const store = createCatalogStore({
+				fetch: vi.fn(async () => response([a])) as typeof fetch,
+				schedule,
+				openPersistence: async () => {
+					throw Object.assign(new Error(reason), { reason })
+				},
+			})
+			await store.reloadCatalog()
+			expect(store.getCatalogSnapshot().books).toEqual([a])
+			expect(schedule).not.toHaveBeenCalled()
+		}
+	})
+
+	test('commit during memory fallback is copied to persistent storage', async () => {
+		const scheduled: (() => void)[] = []
+		let opens = 0
+		let persisted: ReturnType<typeof createMemoryCatalogCollection> | undefined
+		const store = createCatalogStore({
+			fetch: vi.fn(async () => response([a])) as typeof fetch,
+			schedule: (run) => {
+				scheduled.push(run)
+				return () => undefined
+			},
+			openPersistence: async (query) => {
+				if (opens++ === 0) throw new Error('temporary')
+				persisted = createMemoryCatalogCollection(query)
+				return persisted
+			},
+		})
+		await store.reloadCatalog()
+		await store.commitCatalog([c, b])
+		scheduled[0]?.()
+		await vi.waitFor(() => expect(persisted?.state.size).toBe(2))
+		expect(
+			[...persisted!.state.values()]
+				.sort((x, y) => x.position - y.position)
+				.map((book) => book.id),
+		).toEqual([c.id, b.id])
+	})
+
 	test('persistence opener failure falls back to network results', async () => {
 		const fetcher = vi.fn(async () => response([a])) as typeof fetch
 		const store = createCatalogStore({
