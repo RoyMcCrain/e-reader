@@ -6,6 +6,7 @@ import { pickRandomBooks } from '#lib/library/bookshelf'
 import { readCatalog } from '#lib/library/catalog'
 import type { CatalogError } from '#lib/library/catalog'
 import { subscribeCatalogDenied } from '#lib/library/catalog-access'
+import { clearSessionCovers } from '#lib/library/cover-cache'
 import { readLaterStore } from '#lib/library/read-later-store'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
@@ -79,6 +80,8 @@ export const useCatalogScreen = ({
 // Read-later sources are shared across screens; mutations update them optimistically.
 // A catalog denial also drops shared cloud save state instead of showing it to another account.
 subscribeCatalogDenied(readLaterStore.clearRemote)
+// Session covers must not outlive the denial that ended their session.
+subscribeCatalogDenied(() => void clearSessionCovers().catch(() => undefined))
 
 export const useReadLaterSources = () => {
 	const snapshot = useSyncExternalStore(

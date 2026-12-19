@@ -60,7 +60,11 @@ export const verifiedSubject = async (request: Request, env: AccessEnv) => {
 		})
 		if (!validClaims(payload)) return { status: 401 as const }
 		if (payload.email !== settings.email) return { status: 403 as const }
-		return { status: 200 as const, subject: payload.sub as string }
+		return {
+			status: 200 as const,
+			subject: payload.sub as string,
+			expiresAt: Math.floor(payload.exp as number),
+		}
 	} catch {
 		return { status: 401 as const }
 	}

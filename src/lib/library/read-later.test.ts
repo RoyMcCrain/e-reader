@@ -71,7 +71,16 @@ describe('mergeSavedBooks', () => {
 	test('prefers book list metadata and drops ids that have no metadata anywhere', () => {
 		const merged = mergeSavedBooks(
 			[{ ...book(1, 'Cloud.epub'), genre: 'manga' }],
-			[local(1, 1_000), local(2, 1_000)],
+			[
+				{
+					...local(1, 1_000),
+					genre: 'novel' as const,
+					series: 'Local series',
+					author: 'Local author',
+					authors: ['Local author'],
+				},
+				local(2, 1_000),
+			],
 			[
 				{ bookId: id(1), savedAt: 1 },
 				{ bookId: id(3), savedAt: 2 },
@@ -82,20 +91,35 @@ describe('mergeSavedBooks', () => {
 		expect(merged.find((save) => save.bookId === id(1))?.name).toBe(
 			'Cloud.epub',
 		)
-		expect(merged.find((save) => save.bookId === id(1))?.genre).toBe('manga')
+		expect(merged.find((save) => save.bookId === id(1))).toMatchObject({
+			genre: 'manga',
+			series: undefined,
+			author: undefined,
+			authors: undefined,
+		})
 		expect(merged.find((save) => save.bookId === id(2))?.genre).toBeUndefined()
 		expect(merged.some((save) => save.bookId === id(3))).toBe(false)
 	})
 
-	test('treats an undefined remote list as device-only saves', () => {
-		const merged = mergeSavedBooks([book(1)], [local(1, 1_000)], undefined)
+	test('returns device metadata when the catalog is unavailable', () => {
+		const save = {
+			...local(1, 1_000),
+			genre: 'novel' as const,
+			series: 'Local series',
+			author: 'Local author',
+			authors: ['Local author', 'Another author'],
+		}
 
-		expect(merged).toEqual([
+		expect(mergeSavedBooks([], [save], undefined)).toEqual([
 			{
 				bookId: id(1),
-				name: 'B1.epub',
+				name: 'L1.epub',
 				format: 'epub',
-				size: 10,
+				size: 20,
+				genre: 'novel',
+				series: 'Local series',
+				author: 'Local author',
+				authors: ['Local author', 'Another author'],
 				savedAt: 1_000,
 				local: true,
 			},

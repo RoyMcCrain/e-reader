@@ -1,8 +1,28 @@
 import { mutatorVite } from '@mizchi/mutator-playwright/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite-plus'
+import { defineConfig, type Plugin } from 'vite-plus'
 import { voidPlugin } from 'void'
+
+function clientPrecache(): Plugin {
+	return {
+		name: 'client-precache',
+		generateBundle(_options, bundle) {
+			if (this.environment.name !== 'client') return
+			const paths = Object.keys(bundle)
+				.filter(
+					(file) =>
+						/^assets\/.*\.(?:js|css)$/.test(file) && !file.endsWith('.map'),
+				)
+				.map((file) => `/${file}`)
+			this.emitFile({
+				type: 'asset',
+				fileName: 'precache.json',
+				source: JSON.stringify(paths),
+			})
+		},
+	}
+}
 
 export default defineConfig({
 	plugins: [
@@ -10,6 +30,7 @@ export default defineConfig({
 		voidPlugin(),
 		tanstackStart(),
 		react({ compiler: true }),
+		clientPrecache(),
 	],
 	lint: {
 		plugins: ['typescript', 'react', 'jsx-a11y'],

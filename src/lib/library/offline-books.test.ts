@@ -51,6 +51,55 @@ describe('offline books', () => {
 		})
 	})
 
+	test('round-trips optional book metadata', async () => {
+		const metadataBook = {
+			...epubBook,
+			genre: 'manga' as const,
+			series: 'シリーズ',
+			author: '作者',
+			authors: ['作者', '別の作者'],
+		}
+
+		await saveOfflineBook(metadataBook, bytes([1, 2, 3]))
+
+		expect(await listOfflineSaves()).toMatchObject([
+			{
+				bookId: epubBook.id,
+				genre: 'manga',
+				series: 'シリーズ',
+				author: '作者',
+				authors: ['作者', '別の作者'],
+			},
+		])
+	})
+
+	test('drops invalid optional metadata without rejecting a stored save', async () => {
+		const raw = await openDB('reader-offline-books', 1)
+		await raw.put('books', {
+			bookId: bookId('e'),
+			name: '保存.epub',
+			format: 'epub',
+			size: 1,
+			blob: bytes([1]),
+			savedAt: 1,
+			genre: 'unknown',
+			series: '',
+			author: 42,
+			authors: ['作者', ''],
+		})
+		raw.close()
+
+		const saves = await listOfflineSaves()
+		expect(saves).toHaveLength(1)
+		expect(saves[0]).toMatchObject({
+			bookId: bookId('e'),
+			authors: ['作者'],
+		})
+		expect(saves[0]).not.toHaveProperty('genre')
+		expect(saves[0]).not.toHaveProperty('series')
+		expect(saves[0]).not.toHaveProperty('author')
+	})
+
 	test('loads a saved book as a File with the format MIME type', async () => {
 		// Arrange
 		await saveOfflineBook(epubBook, bytes([1, 2, 3]))

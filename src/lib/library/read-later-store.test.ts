@@ -10,6 +10,10 @@ const book = {
 	name: '巻1.epub',
 	format: 'epub' as const,
 	size: 3,
+	genre: 'manga' as const,
+	series: 'シリーズ',
+	author: '作者',
+	authors: ['作者'],
 }
 
 const emptyRemote = (): ReadLaterState => ({ books: [], series: [] })
@@ -34,6 +38,8 @@ const deps = (overrides: Partial<ReadLaterStoreDeps>): ReadLaterStoreDeps => ({
 	download: async () => new File(['x'], book.name),
 	saveLocal: async () => undefined,
 	removeLocal: async () => undefined,
+	pinCover: async () => undefined,
+	unpinCover: async () => undefined,
 	now: () => 100_000,
 	...overrides,
 })
@@ -123,11 +129,17 @@ describe('readLaterStore', () => {
 	test('shows a book save before the download finishes and stores both sources', async () => {
 		const download = deferred<File>()
 		const localWrites: string[] = []
+		const order: string[] = []
 		const store = createReadLaterStore(
 			deps({
 				download: () => download.promise,
 				saveLocal: async (saved) => {
 					localWrites.push(saved.id)
+					order.push('save')
+				},
+				pinCover: async (id) => {
+					expect(id).toBe(bookId)
+					order.push('pin')
 				},
 			}),
 		)
@@ -138,14 +150,77 @@ describe('readLaterStore', () => {
 		expect(store.getSnapshot().sources?.local[0]).toMatchObject({
 			bookId,
 			name: book.name,
+			genre: book.genre,
+			series: book.series,
+			author: book.author,
+			authors: book.authors,
 		})
 		download.resolve(new File(['x'], book.name))
 		expect(await mutation).toBe('saved')
 		expect(localWrites).toEqual([bookId])
+		expect(order).toEqual(['save', 'pin'])
 		expect(store.getSnapshot().sources?.remote?.books).toEqual([
 			{ bookId, savedAt: 10 },
 		])
 		expect(store.getSnapshot().sources?.local[0]?.bookId).toBe(bookId)
+	})
+
+	test('keeps a saved result when pinning fails and skips pinning after download failure', async () => {
+		let pins = 0
+		const pinFailure = createReadLaterStore(
+			deps({
+				pinCover: async () => {
+					pins += 1
+					throw new Error('cache unavailable')
+				},
+			}),
+		)
+		await pinFailure.reload()
+		expect(await pinFailure.saveBook(book)).toBe('saved')
+		expect(pins).toBe(1)
+
+		const downloadFailure = createReadLaterStore(
+			deps({
+				download: async () => {
+					throw new Error('offline')
+				},
+				pinCover: async () => {
+					pins += 1
+				},
+			}),
+		)
+		await downloadFailure.reload()
+		expect(await downloadFailure.saveBook(book)).toBe('partial')
+		expect(pins).toBe(1)
+	})
+
+	test('unpins after local removal and reports a failed unpin as partial', async () => {
+		const unpins: string[] = []
+		const store = createReadLaterStore(
+			deps({
+				unpinCover: async (id) => {
+					unpins.push(id)
+				},
+			}),
+		)
+		await store.reload()
+		expect(await store.removeBook(bookId)).toBe('removed')
+		expect(unpins).toEqual([bookId])
+
+		const failed = createReadLaterStore(
+			deps({
+				loadLocal: async () => [
+					{ bookId, name: book.name, format: book.format, size: 3, savedAt: 1 },
+				],
+				unpinCover: async () => {
+					throw new Error('cache unavailable')
+				},
+			}),
+		)
+		await failed.reload()
+		expect(await failed.removeBook(bookId)).toBe('partial')
+		// The file is gone, so the save must not stay listed as readable.
+		expect(failed.getSnapshot().sources?.local).toEqual([])
 	})
 
 	test('rolls back a book save when both the server and offline save fail', async () => {

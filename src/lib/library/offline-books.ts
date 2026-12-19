@@ -1,6 +1,13 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 
 import { bookMimeType } from '#lib/library/book-format'
+import { parseBookGenre } from '#lib/library/genres'
+import {
+	parseAuthorList,
+	parseAuthorName,
+	parseSeriesName,
+} from '#lib/library/metadata'
+import type { CloudBook } from '#lib/library/types'
 
 export interface OfflineSave {
 	bookId: string
@@ -9,6 +16,10 @@ export interface OfflineSave {
 	size: number
 	blob: Blob
 	savedAt: number
+	genre?: CloudBook['genre']
+	series?: string
+	author?: string
+	authors?: string[]
 }
 interface OfflineBookDatabase extends DBSchema {
 	books: { key: string; value: OfflineSave }
@@ -36,6 +47,20 @@ const validSaveFields = (
 	row.blob instanceof Blob &&
 	validSavedAt(row.savedAt)
 
+const optionalMetadataOf = (row: Record<string, unknown>) => {
+	const metadata: Pick<OfflineSave, 'genre' | 'series' | 'author' | 'authors'> =
+		{}
+	const genre = parseBookGenre(row.genre)
+	const series = parseSeriesName(row.series)
+	const author = parseAuthorName(row.author)
+	const authors = parseAuthorList(row.authors)
+	if (genre !== undefined) metadata.genre = genre
+	if (series !== undefined) metadata.series = series
+	if (author !== undefined) metadata.author = author
+	if (authors.length > 0) metadata.authors = authors
+	return metadata
+}
+
 const parseSave = (value: unknown): OfflineSave | undefined => {
 	if (!value || typeof value !== 'object') return undefined
 	const row = value as Record<string, unknown>
@@ -47,6 +72,7 @@ const parseSave = (value: unknown): OfflineSave | undefined => {
 		size: row.size,
 		blob: row.blob,
 		savedAt: row.savedAt,
+		...optionalMetadataOf(row),
 	}
 }
 
@@ -81,7 +107,17 @@ export const listOfflineSaves = async (): Promise<OfflineSave[]> => {
 }
 
 export const saveOfflineBook = async (
-	book: { id: string; name: string; format: 'epub' | 'zip'; size: number },
+	book: Pick<
+		CloudBook,
+		| 'id'
+		| 'name'
+		| 'format'
+		| 'size'
+		| 'genre'
+		| 'series'
+		| 'author'
+		| 'authors'
+	>,
 	blob: Blob,
 ): Promise<void> => {
 	const save = parseSave({
@@ -91,6 +127,10 @@ export const saveOfflineBook = async (
 		size: blob.size,
 		blob,
 		savedAt: Date.now(),
+		genre: book.genre,
+		series: book.series,
+		author: book.author,
+		authors: book.authors,
 	})
 	if (!save) throw new Error('Invalid offline book')
 	const db = await database()

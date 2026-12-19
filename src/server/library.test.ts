@@ -9,7 +9,11 @@ import {
 	setupJwks,
 	tokenFor,
 } from '#server/access-fixture.ts'
-import { handleLibrary, type LibraryEnv } from '#server/library.ts'
+import {
+	handleLibrary,
+	sessionExpiresHeader,
+	type LibraryEnv,
+} from '#server/library.ts'
 
 const id = 'a'.repeat(64)
 // Manifest metadata deliberately differs from the 3-byte download bodies.
@@ -209,6 +213,7 @@ describe('handleLibrary', () => {
 		expect(zip.headers.get('Content-Disposition')).toBe(
 			"attachment; filename*=UTF-8''O%27Brian%21%281%29.zip",
 		)
+		expect(zip.headers.get(sessionExpiresHeader)).toBeNull()
 		failureHeaders(zip)
 
 		const epubResult = await handleLibrary(
@@ -310,6 +315,9 @@ describe('handleLibrary', () => {
 		)
 		expect(result.status).toBe(200)
 		expect(new Uint8Array(await result.arrayBuffer())).toEqual(webp)
+		expect(result.headers.get(sessionExpiresHeader)).toBe(
+			String(fixedNow / 1000 + 300),
+		)
 		expect(result.headers.get('Content-Type')).toBe('image/webp')
 		expect(result.headers.get('Content-Length')).toBe('524288')
 		expect(result.headers.get('Cross-Origin-Resource-Policy')).toBe(
@@ -388,6 +396,7 @@ describe('handleLibrary', () => {
 				envFor(fixture.bucket),
 			)
 			expect(result.status, name).toBe(404)
+			expect(result.headers.get(sessionExpiresHeader), name).toBeNull()
 			failureHeaders(result)
 			expect(fixture.gets, name).toEqual(reads)
 		}
@@ -396,6 +405,7 @@ describe('handleLibrary', () => {
 			envFor(bucketFor().bucket),
 		)
 		expect(post.status).toBe(405)
+		expect(post.headers.get(sessionExpiresHeader)).toBeNull()
 		expect(post.headers.get('Allow')).toBe('GET')
 	})
 
@@ -414,6 +424,9 @@ describe('handleLibrary', () => {
 			envFor(fixture.bucket),
 		)
 		expect(first.status).toBe(200)
+		expect(first.headers.get(sessionExpiresHeader)).toBe(
+			String(fixedNow / 1000 + 300),
+		)
 		expect(new Uint8Array(await first.arrayBuffer())).toEqual(png)
 		expect(first.headers.get('Content-Type')).toBe('image/png')
 		expect(first.headers.get('Content-Length')).toBe(String(png.byteLength))
