@@ -640,3 +640,60 @@ test('offline launch serves the cached app shell without caching API data', asyn
 		),
 	).toBe(true)
 })
+
+test('the stored shelf view and footer state apply to the server-rendered shelf', async ({
+	page,
+}) => {
+	const books = [
+		{
+			id: 'a'.repeat(64),
+			name: '漫画.epub',
+			format: 'epub',
+			size: 10,
+			genre: 'manga',
+		},
+		{ id: 'b'.repeat(64), name: '小説.epub', format: 'epub', size: 10 },
+	]
+	const json = (body: unknown) => ({
+		status: 200,
+		contentType: 'application/json',
+		body: JSON.stringify(body),
+	})
+	await page.route('**/api/books', (route) => route.fulfill(json({ books })))
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill(json({ saves: [] })),
+	)
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill(json({ positions: [] })),
+	)
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: '' }),
+	)
+	await page.addInitScript(() => {
+		localStorage.setItem(
+			'shiori.bookshelf.view.v1',
+			JSON.stringify({ sort: 'newest', genre: 'manga' }),
+		)
+		localStorage.setItem('shiori.bookshelf.footer-collapsed.v1', '1')
+	})
+	await page.setViewportSize({ width: 390, height: 700 })
+	const pageErrors: string[] = []
+	page.on('pageerror', (error) => pageErrors.push(error.message))
+
+	await page.goto('/bookshelf')
+
+	// The server renders the defaults; the stored values must replace them.
+	const show = page.getByRole('button', { name: '表示設定を開く' })
+	await expect(show).toBeInViewport({ ratio: 1 })
+	await expect(
+		page.getByRole('contentinfo', { name: '本棚の絞り込みと表示設定' }),
+	).toBeHidden()
+	await show.click()
+	await expect(page.getByLabel('表示順')).toHaveValue('newest')
+	await expect(page.getByLabel('ジャンル', { exact: true })).toHaveValue(
+		'manga',
+	)
+	await expect(page.getByText('条件に合う本 1 冊')).toBeVisible()
+	// A first render that differs from the server HTML makes React throw.
+	expect(pageErrors).toEqual([])
+})

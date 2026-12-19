@@ -1919,6 +1919,12 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 	await expect(coverButtons(all)).toHaveCount(4)
 	await expect(page.getByRole('button', { name: '条件をクリア' })).toBeHidden()
 
+	await genre.selectOption('manga')
+	await page.reload()
+	await expect(page.getByLabel('表示順')).toHaveValue('newest')
+	await expect(genre).toHaveValue('manga')
+	await genre.selectOption('all')
+
 	const genreBox = await genre.boundingBox()
 	expect(genreBox).not.toBeNull()
 	expect(genreBox!.x + genreBox!.width).toBeLessThanOrEqual(320)

@@ -12,7 +12,7 @@ AI agent が生成する CSS・UI を統一するためのルール。テスト�
 
 ## レイアウト
 
-- 画面全体は `AppShell`（`__root.module.css` の `.shell`）が flex column で束ねる：バナー等の固定部＋スクロール部（`.shellBody`: `flex: 1 1 auto; min-height: 0`）。文書全体のスクロール（`window.scrollY` の増加）に依存した配置にしない。
+- 画面全体は `AppShell`（`__root.module.css` の `.shell`）が `position: fixed; inset: 0` で表示領域に固定し、flex column で束ねる（Android のホーム画面アプリで `100dvh` が表示領域より高くなり、下端が切れたため）：バナー等の固定部＋スクロール部（`.shellBody`: `flex: 1 1 auto; min-height: 0`）。文書全体のスクロール（`window.scrollY` の増加）に依存した配置にしない。
 - ページ本体（本棚の `.layout` 等）はシェル内に収める。`height: 100dvh` を直接使わない（バナー表示時に押し出されてフッターが隠れる）。`100dvh` が必要な箇所には `height: 100vh` のフォールバックを先に書く。
 - スクロール領域には `overflow-y: auto` と `min-height: 0` を付ける。
 - 追従要素（「先頭へ戻る」ボタン等）は `position: absolute` で配置し、レイアウトを押し出さない。
