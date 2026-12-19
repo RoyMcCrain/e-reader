@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
 import { CurrentBookEditor } from '#components/library/CurrentBookEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { parseSeriesName } from '#lib/library/metadata'
@@ -255,6 +256,7 @@ function Config() {
 					onChange={setNumber}
 				/>
 			</section>
+			<OfflineDiagnostics />
 			<button className={styles.reset} onClick={resetSettings}>
 				初期設定に戻す
 			</button>
