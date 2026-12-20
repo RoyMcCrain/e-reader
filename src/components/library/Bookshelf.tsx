@@ -1,3 +1,4 @@
+import { useHydrated } from '@tanstack/react-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 
 import type {
@@ -13,6 +14,11 @@ import { Icon } from '#components/reader/Icon'
 import { filterBooks } from '#lib/library/bookshelf'
 import type { BookSort } from '#lib/library/bookshelf'
 import type { GenreFilter } from '#lib/library/genres'
+import {
+	DEFAULT_SHELF_VIEW,
+	readShelfView,
+	writeShelfView,
+} from '#lib/library/shelf-view'
 
 import styles from '#components/library/Bookshelf.module.css'
 
@@ -47,9 +53,11 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 	const ready = !props.loading && !props.listError
 	const scroller = useRef<HTMLElement>(null)
 	const [showBackToTop, setShowBackToTop] = useState(false)
-	const [footerCollapsed, setFooterCollapsed] = useState(
+	const [storedCollapsed, setFooterCollapsed] = useState(
 		readShelfFooterCollapsed,
 	)
+	// Expanded until hydration so the server HTML and the first client render agree.
+	const footerCollapsed = useHydrated() && storedCollapsed
 	const footerToggleLabel = footerCollapsed
 		? '表示設定を開く'
 		: '表示設定を隠す'
@@ -149,8 +157,19 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 	const { books } = props
 	const [query, setQuery] = useState('')
-	const [genre, setGenre] = useState<GenreFilter>('all')
-	const [sort, setSort] = useState<BookSort>('series')
+	const [shelfView, setShelfView] = useState(readShelfView)
+	// Defaults until hydration so the server HTML and the first client render agree.
+	const { genre, sort } = useHydrated() ? shelfView : DEFAULT_SHELF_VIEW
+	const setGenre = (genre: GenreFilter) => {
+		const next = { ...shelfView, genre }
+		setShelfView(next)
+		writeShelfView(next)
+	}
+	const setSort = (sort: BookSort) => {
+		const next = { ...shelfView, sort }
+		setShelfView(next)
+		writeShelfView(next)
+	}
 	const filtered = useMemo(
 		() => filterBooks(books, { query, format: 'all', genre }),
 		[books, query, genre],
