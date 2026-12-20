@@ -86,6 +86,26 @@ const parseRows = <T>(
 	parse: (item: unknown) => T | undefined,
 ): T[] => rows.map(parse).filter((entry): entry is T => entry !== undefined)
 
+// The device copy is trusted only when every row is valid.
+export const parseCachedReadLaterState = (
+	data: unknown,
+): ReadLaterState | undefined => {
+	if (
+		!isRecord(data) ||
+		!Array.isArray(data.books) ||
+		!Array.isArray(data.series)
+	)
+		return undefined
+	const books = parseRows(data.books, parseEntry)
+	const series = parseRows(data.series, parseSeriesEntry)
+	if (
+		books.length !== data.books.length ||
+		series.length !== data.series.length
+	)
+		return undefined
+	return { books, series }
+}
+
 // Older servers omit seriesSaves, which reads as no series saves.
 const parseState = (data: unknown): ReadLaterState | undefined => {
 	if (!isRecord(data) || !Array.isArray(data.saves)) return undefined

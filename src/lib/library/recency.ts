@@ -1,6 +1,8 @@
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const bookIdPattern = /^[a-f0-9]{64}$/u
+
 export const parsePosition = (item: unknown) => {
 	if (!isRecord(item)) return undefined
 	const { bookId, updatedAt } = item
@@ -15,6 +17,26 @@ export const parsePosition = (item: unknown) => {
 	const readAt = updatedAt * 1000
 	if (!Number.isFinite(new Date(readAt).getTime())) return undefined
 	return [bookId, readAt] as const
+}
+
+export const parseCachedRecency = (
+	data: unknown,
+): Record<string, number> | undefined => {
+	if (!isRecord(data)) return undefined
+	const values: Record<string, number> = {}
+	for (const [bookId, readAt] of Object.entries(data)) {
+		if (
+			// Book ids only: a key such as __proto__ would not survive as a plain entry.
+			!bookIdPattern.test(bookId) ||
+			typeof readAt !== 'number' ||
+			!Number.isSafeInteger(readAt) ||
+			readAt < 0 ||
+			!Number.isFinite(new Date(readAt).getTime())
+		)
+			return undefined
+		values[bookId] = readAt
+	}
+	return values
 }
 
 export const parseRecency = (data: unknown) => {

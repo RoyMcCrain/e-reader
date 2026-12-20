@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { useOnDevice } from '#components/library/device-books'
 import { Icon } from '#components/reader/Icon'
 import { fileBaseName } from '#lib/library/file-name'
 import type { SavedSeries } from '#lib/library/read-later'
@@ -30,6 +31,7 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const [coverLoaded, setCoverLoaded] = useState(false)
+	const onDevice = useOnDevice(book.id)
 	return (
 		<>
 			<span
@@ -50,6 +52,15 @@ export const BookCover = ({
 				<span className={styles.spine} />
 				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
 				<span className={styles.badge}>{book.format.toUpperCase()}</span>
+				{onDevice && (
+					<span
+						className={`${styles.badge} ${styles.deviceBadge}`}
+						title="端末に保存済み"
+						aria-hidden="true"
+					>
+						端末
+					</span>
+				)}
 			</span>
 			<span className={styles.cardTitle}>{title}</span>
 		</>
@@ -60,16 +71,26 @@ export const BookshelfBook = ({
 	book,
 	busyId,
 	openBook,
-}: BookActions & { book: CloudBook }) => (
-	<button
-		className={styles.book}
-		aria-label={`${book.name}、${book.format.toUpperCase()}`}
-		disabled={Boolean(busyId)}
-		onClick={() => openBook(book)}
-	>
-		<BookCover book={book} />
-	</button>
-)
+}: BookActions & { book: CloudBook }) => {
+	const onDevice = useOnDevice(book.id)
+	const descriptionId = useId()
+	return (
+		<button
+			className={styles.book}
+			aria-label={`${book.name}、${book.format.toUpperCase()}`}
+			aria-describedby={onDevice ? descriptionId : undefined}
+			disabled={Boolean(busyId)}
+			onClick={() => openBook(book)}
+		>
+			<BookCover book={book} />
+			{onDevice && (
+				<span className={styles.srOnly} id={descriptionId}>
+					端末に保存済み
+				</span>
+			)}
+		</button>
+	)
+}
 
 export interface SaveProps {
 	savedIds?: Set<string>
@@ -158,13 +179,23 @@ export const SeriesBook = ({
 }: {
 	book: CloudBook
 	from?: '/' | '/bookshelf'
-}) => (
-	<Link
-		className={styles.book}
-		to="/bookshelf/series"
-		search={{ name: book.series, from }}
-		aria-label={`${book.name}、${book.format.toUpperCase()}`}
-	>
-		<BookCover book={book} />
-	</Link>
-)
+}) => {
+	const onDevice = useOnDevice(book.id)
+	const descriptionId = useId()
+	return (
+		<Link
+			className={styles.book}
+			to="/bookshelf/series"
+			search={{ name: book.series, from }}
+			aria-label={`${book.name}、${book.format.toUpperCase()}`}
+			aria-describedby={onDevice ? descriptionId : undefined}
+		>
+			<BookCover book={book} />
+			{onDevice && (
+				<span className={styles.srOnly} id={descriptionId}>
+					端末に保存済み
+				</span>
+			)}
+		</Link>
+	)
+}

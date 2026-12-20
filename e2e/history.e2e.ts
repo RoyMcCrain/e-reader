@@ -136,6 +136,57 @@ test('history combines series and books in recency order with read dates', async
 	await expect(page).toHaveURL('/history')
 })
 
+test('history shows the saved reading history when the server is unreachable', async ({
+	page,
+}) => {
+	const read = { ...standalone, id: 'c'.repeat(64) }
+	let offline = false
+	await page.route('**/api/books', (route) =>
+		offline
+			? route.abort('internetdisconnected')
+			: route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					// The unread book tells saved history apart from "every saved book".
+					body: JSON.stringify({ books: [read, unread] }),
+				}),
+	)
+	await page.route('**/api/reading-positions', (route) =>
+		offline
+			? route.abort('internetdisconnected')
+			: route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						positions: [{ bookId: read.id, updatedAt: 1_800_000_000 }],
+					}),
+				}),
+	)
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	let settle = 0
+	await expect(async () => {
+		offline = false
+		await page.goto('/history')
+		await expect(page.getByRole('region', { name: '読書履歴' })).toContainText(
+			'読み切り',
+		)
+		await page.waitForTimeout(settle)
+		settle += 1000
+		offline = true
+		const refreshFailed = page.waitForEvent('requestfailed', (request) =>
+			request.url().endsWith('/api/reading-positions'),
+		)
+		await page.reload()
+		// The saved history must still be there once the refresh has failed.
+		await refreshFailed
+		const history = page.getByRole('region', { name: '読書履歴' })
+		await expect(history).toContainText('読み切り')
+		await expect(history).not.toContainText('未読')
+	}).toPass({ timeout: 30_000 })
+})
+
 test('history shows every read book without a limit', async ({ page }) => {
 	const many = Array.from({ length: 12 }, (_, index) => ({
 		id: index.toString(16).padStart(64, '0'),

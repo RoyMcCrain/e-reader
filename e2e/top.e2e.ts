@@ -139,6 +139,136 @@ test('top keeps preview sections in the skeleton until recency settles', async (
 	).toBe(0)
 })
 
+test('top shows saved sections at once on a later visit while the server is slow', async ({
+	page,
+}) => {
+	const series = 'S1'
+	const read = books[0]!
+	await mockBooks(page, books)
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: [],
+				seriesSaves: [{ series, savedAt: 1_800_000_000 }],
+			}),
+		}),
+	)
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				positions: [{ bookId: read.id, updatedAt: 1_800_000_000 }],
+			}),
+		}),
+	)
+	await page.goto('/')
+	await expect(page.getByRole('heading', { name: '後で読む' })).toBeVisible()
+	await expect(page.getByRole('link', { name: series })).toBeVisible()
+	await expect(
+		page.getByRole('heading', { name: '最近読んだ本' }),
+	).toBeVisible()
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				Boolean(
+					localStorage.getItem('shiori.library.read-later.v1') &&
+					localStorage.getItem('shiori.library.recency.v1'),
+				),
+			),
+		)
+		.toBe(true)
+	await page.unroute('**/api/read-later')
+	await page.unroute('**/api/reading-positions')
+	await page.route('**/api/read-later', () => new Promise(() => {}))
+	await page.route('**/api/reading-positions', () => new Promise(() => {}))
+	await page.reload()
+	await expect(
+		page.getByRole('region', { name: '後で読む' }).getByRole('link', {
+			name: series,
+		}),
+	).toBeVisible()
+	// The read book belongs to series S0, which is what its recent card shows.
+	await expect(
+		page
+			.getByRole('region', { name: '最近読んだ本' })
+			.getByText('S0', { exact: true }),
+	).toBeVisible()
+	await expect(page.getByText('本を確認しています…')).toHaveCount(0)
+})
+
+test('top shows the saved series and recent books when the server is unreachable', async ({
+	page,
+}) => {
+	const series = 'S1'
+	const read = books[0]!
+	let offline = false
+	await page.route('**/api/books', (route) =>
+		offline
+			? route.abort('internetdisconnected')
+			: route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ books }),
+				}),
+	)
+	await page.route('**/api/read-later', (route) =>
+		offline
+			? route.abort('internetdisconnected')
+			: route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						saves: [],
+						seriesSaves: [{ series, savedAt: 1_800_000_000 }],
+					}),
+				}),
+	)
+	await page.route('**/api/reading-positions', (route) =>
+		offline
+			? route.abort('internetdisconnected')
+			: route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						positions: [{ bookId: read.id, updatedAt: 1_800_000_000 }],
+					}),
+				}),
+	)
+	await page.route('**/api/books/*/cover', (route) =>
+		route.fulfill({ status: 404, body: 'Not found' }),
+	)
+	let settle = 0
+	await expect(async () => {
+		offline = false
+		await page.goto('/')
+		await expect(page.getByRole('heading', { name: '後で読む' })).toBeVisible()
+		await expect(
+			page.getByRole('heading', { name: '最近読んだ本' }),
+		).toBeVisible()
+		await page.waitForTimeout(settle)
+		settle += 1000
+		offline = true
+		await page.reload()
+		// The notice appears once the refresh has failed; the saved items must outlast it.
+		await expect(
+			page.getByText('最新の一覧を確認できませんでした。'),
+		).toBeVisible()
+		await expect(
+			page.getByRole('region', { name: '後で読む' }).getByRole('link', {
+				name: series,
+			}),
+		).toBeVisible()
+		await expect(
+			page
+				.getByRole('region', { name: '最近読んだ本' })
+				.getByText('S0', { exact: true }),
+		).toBeVisible()
+	}).toPass({ timeout: 30_000 })
+})
+
 test('top rerolls the random pickup on demand', async ({ page }) => {
 	// Fixed random values make the picks predictable: value % pool size is the splice index.
 	await page.addInitScript(() => {
@@ -388,6 +518,89 @@ test('top opens a saved book offline from the later-read section', async ({
 	} finally {
 		await page.context().setOffline(false)
 	}
+})
+
+test('covers of books saved on the device carry a device badge', async ({
+	page,
+}) => {
+	const saved = {
+		id: 'c'.repeat(64),
+		name: '端末保存.epub',
+		format: 'epub',
+		size: 10,
+		series: '端末保存シリーズ',
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	const other = {
+		id: 'b'.repeat(64),
+		name: '未保存.epub',
+		format: 'epub',
+		size: 10,
+		series: '未保存シリーズ',
+		uploadedAt: '2024-01-02T00:00:00Z',
+	}
+	let isSaved = true
+	await page.addInitScript(async (book) => {
+		const request = indexedDB.open('reader-offline-books', 1)
+		request.onupgradeneeded = () =>
+			request.result.createObjectStore('books', { keyPath: 'bookId' })
+		await new Promise<void>((resolve, reject) => {
+			request.onsuccess = () => resolve()
+			request.onerror = () => reject(request.error)
+		})
+		const db = request.result
+		const transaction = db.transaction('books', 'readwrite')
+		transaction.objectStore('books').put({
+			bookId: book.id,
+			name: book.name,
+			format: book.format,
+			size: book.size,
+			blob: new Blob(['offline']),
+			savedAt: Date.now(),
+		})
+		db.close()
+	}, saved)
+	await mockBooks(page, [saved, other])
+	await page.route('**/api/read-later', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				saves: isSaved ? [{ bookId: saved.id, savedAt: 1_900_000_000 }] : [],
+			}),
+		}),
+	)
+	await page.route(`**/api/read-later/${saved.id}`, (route) => {
+		if (route.request().method() === 'DELETE') isSaved = false
+		return route.fulfill({ status: 200, body: '{}' })
+	})
+	await page.goto('/')
+
+	const newBooks = page.getByRole('region', { name: '新しい本' })
+	const savedCard = newBooks.getByRole('link', {
+		name: `${saved.name}、EPUB`,
+	})
+	const otherCard = newBooks.getByRole('link', {
+		name: `${other.name}、EPUB`,
+	})
+	await expect(savedCard).toHaveAccessibleDescription('端末に保存済み')
+	await expect(savedCard.getByText('端末', { exact: true })).toBeVisible()
+	await expect(otherCard).not.toHaveAttribute('aria-describedby', /.+/u)
+	await expect(otherCard.getByText('端末', { exact: true })).toHaveCount(0)
+
+	const laterRead = page.getByRole('region', { name: '後で読む' })
+	const savedLater = laterRead.getByRole('button', {
+		name: `${saved.name}、EPUB`,
+	})
+	await expect(savedLater).toHaveAccessibleDescription('端末に保存済み')
+	await expect(savedLater.getByText('端末', { exact: true })).toBeVisible()
+	await laterRead
+		.getByRole('button', { name: `${saved.name}を後で読むから削除` })
+		.click()
+	// The card stays; only the badge and its description go away.
+	await expect(savedCard).toBeVisible()
+	await expect(savedCard.getByText('端末', { exact: true })).toHaveCount(0)
+	await expect(savedCard).not.toHaveAttribute('aria-describedby', /.+/u)
 })
 
 test('top removes a later-read book from the server and the device', async ({
