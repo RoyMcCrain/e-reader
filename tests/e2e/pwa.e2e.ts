@@ -165,6 +165,13 @@ test('session cover cache expires entries and clears on denial', async ({
 	page,
 	context,
 }) => {
+	// A denial from either home page request would clear the session cache mid-test.
+	await context.route('**/api/books', (route) =>
+		route.fulfill({ json: { books: [] } }),
+	)
+	await context.route('**/api/read-later', (route) =>
+		route.fulfill({ json: { saves: [] } }),
+	)
 	await controlled(page)
 	let hits = 0
 	await context.route(`**${coverUrl}`, async (route) => {
