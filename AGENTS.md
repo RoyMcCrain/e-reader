@@ -11,7 +11,7 @@
 ## Mutation testing
 
 - Mutation testing は対象を絞った任意の診断であり、変更ごとの必須作業や CI の必須条件ではない。
-- mutation は `@mizchi/mutator`（Vitest）で行い、対象は reader（`src/lib/reader/layout.ts`、`progress.ts`、`preferences.ts`、`zip-entries.ts`）と server（`src/server/access.ts`、`library.ts`）に絞る。例: `vp run test:mutator --include src/server/library.ts`。設定は `mutator.config.json` と `vitest.config.ts`。Playwright の E2E mutation（`@mizchi/mutator` 0.4.0 と `@mizchi/mutator-playwright`、`vp run test:mutator:e2e`）は実験的で遅い任意の診断であり、CI の必須条件ではない。対象は `src/lib/library/bookshelf.ts` に絞り、`Pending` と `NoCoverage` は検出とみなさない。設定は `mutator.playwright.config.json` と `playwright.mutation.config.ts`。
+- mutation は `@mizchi/mutator`（Vitest）で行い、対象は reader（`src/lib/reader/layout.ts`、`progress.ts`、`preferences.ts`、`zip-entries.ts`）と server（`src/server/access.ts`、`library.ts`）に絞る。例: `vp run test:mutator --include src/server/library.ts`。設定は `mutator.config.json` と `vitest.config.ts`。Playwright の E2E mutation（`@mizchi/mutator` 0.5.14 と `@mizchi/mutator-playwright`、`vp run test:mutator:e2e`）は実験的で遅い任意の診断であり、CI の必須条件ではない。対象は `src/lib/library/bookshelf.ts` に絞り、`Pending` と `NoCoverage` は検出とみなさない。設定は `mutator.playwright.config.json` と `playwright.mutation.config.ts`。
 - 対象範囲と実行方法の制約を考慮する。Mutation score はリポジトリ全体の品質や個々のテストのカバレッジを保証しない。
 - Mutation testing と別に、通常のユニットテスト、型チェック、lint を適切に実行する。詳細なコマンドと対象は README と `mutator.config.json` を参照する。
 - 同梱 skill はレポートの読み方と診断手順の参考にする。セットアップ・実行はこのファイルと README の手順を優先し、上流の `npx mutator`、依存の追加例、CI の設定例は使わない。依存が未導入なら `vp install --frozen-lockfile` を実行し、成功するまで診断しない。
