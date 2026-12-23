@@ -63,7 +63,6 @@ export const BookCover = ({
 				/>
 				<span className={styles.spine} />
 				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
-				<span className={styles.badge}>{book.format.toUpperCase()}</span>
 				{status && (
 					<span
 						className={styles.statusBadge}

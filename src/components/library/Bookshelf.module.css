@@ -317,17 +317,6 @@
 	max-height: 70%;
 	overflow: hidden;
 }
-.badge {
-	position: absolute;
-	bottom: 0.6rem;
-	right: 0.6rem;
-	padding: 0.08rem 0.35rem;
-	border-radius: 3px;
-	background: var(--overlay-dark);
-	font-size: 0.7rem;
-	font-weight: 600;
-	letter-spacing: 0.08em;
-}
 .cover[data-on-device]::after {
 	content: '';
 	position: absolute;
