@@ -580,12 +580,12 @@ test('zip reader reports finished only after a user reaches the last page', asyn
 		.getByRole('button', { name: '三ページ.zip、ZIP' })
 		.click()
 	await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()
-	await page.waitForTimeout(300)
 	expect(writes).toHaveLength(0)
 
 	await turnPage(page, true)
 	await expect(page.getByRole('img', { name: '画像 2 / 3' })).toBeVisible()
 	await expect.poll(() => writes.length).toBe(1)
+	expect(writes).toHaveLength(1)
 	expect(writes[0]?.method).toBe('POST')
 	expect(writes[0]?.bookId).toBe(book.id)
 	expect(writes[0]?.contentType).toBe('application/json')
@@ -596,6 +596,7 @@ test('zip reader reports finished only after a user reaches the last page', asyn
 	await turnPage(page, true)
 	await expect(page.getByRole('img', { name: '画像 3 / 3' })).toBeVisible()
 	await expect.poll(() => writes.length).toBe(2)
+	expect(writes).toHaveLength(2)
 	expect(writes[1]?.method).toBe('PUT')
 	expect(writes[1]?.bookId).toBe(book.id)
 	expect(writes[1]?.body).toMatchObject({ status: 'finished' })
@@ -603,6 +604,40 @@ test('zip reader reports finished only after a user reaches the last page', asyn
 	expect(typeof (writes[1]!.body as { reportedAt?: unknown }).reportedAt).toBe(
 		'number',
 	)
+})
+
+test('zip reader finishes on the first turn for a two-page book', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const archive = await makeZip(2)
+	const book = {
+		id: createHash('sha256').update(archive).digest('hex'),
+		name: '二ページ.zip',
+		format: 'zip',
+		size: archive.length,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	await mockLibrary(page, [book], archive)
+	const writes = await mockReadingStatuses(page, {})
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('region', { name: '最近アップロードされた本' })
+		.getByRole('button', { name: '二ページ.zip、ZIP' })
+		.click()
+	await expect(page.getByRole('img', { name: '画像 1 / 2' })).toBeVisible()
+	expect(writes).toHaveLength(0)
+
+	await turnPage(page, true)
+	await expect(page.getByRole('img', { name: '画像 2 / 2' })).toBeVisible()
+	await expect.poll(() => writes.length).toBe(1)
+	expect(writes).toHaveLength(1)
+	expect(writes[0]).toMatchObject({
+		method: 'PUT',
+		bookId: book.id,
+		body: { status: 'finished' },
+	})
+	expect(writes.some((write) => write.method === 'POST')).toBe(false)
 })
 
 test('keeps a long series in one scrollable carousel row at phone width', async ({

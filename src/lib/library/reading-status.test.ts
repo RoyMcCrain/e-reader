@@ -358,11 +358,18 @@ describe('pending status writes', () => {
 		expect(storedPending()[bookId('c')]).toMatchObject({ op: 'start' })
 	})
 
-	test('ignores malformed pending JSON without throwing', async () => {
-		storage.set(pendingKey(bookId('a')), 'not-json')
-		await expect(flushStatusWrites()).resolves.toBeUndefined()
-		expect(fetchMock).not.toHaveBeenCalled()
-		expect(storedPendingRaw()).toBe('not-json')
+	test('ignores malformed pending JSON without stopping other books', async () => {
+		const corrupt = bookId('a')
+		const valid = bookId('b')
+		storage.set(pendingKey(corrupt), 'not-json')
+		storage.set(
+			pendingKey(valid),
+			JSON.stringify({ op: 'finished', reportedAt: 7 }),
+		)
+		fetchMock.mockResolvedValue(response())
+		await flushStatusWrites()
+		expect(fetchMock).toHaveBeenCalledOnce()
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/reading-status/${valid}`)
 	})
 
 	test('flushes only valid stored entries with their saved timestamps', async () => {
@@ -496,6 +503,25 @@ describe('pending status writes', () => {
 		expect(storedPending()[other]).toEqual(replacement)
 	})
 
+	test('does not take a same-book entry written by another tab after a miss', () => {
+		const id = bookId('a')
+		const replacement = { op: 'finished', reportedAt: 20 }
+		storage.set(pendingKey(id), JSON.stringify({ op: 'start', reportedAt: 10 }))
+		const localStorage = globalThis.localStorage
+		const getItem = (key: string) => storage.get(key) ?? null
+		let firstRead = true
+		localStorage.getItem = (key: string) => {
+			if (key === pendingKey(id) && firstRead) {
+				firstRead = false
+				storage.set(key, JSON.stringify(replacement))
+				return null
+			}
+			return getItem(key)
+		}
+		expect(takePendingStatus(id)).toBeUndefined()
+		expect(storedPending()[id]).toEqual(replacement)
+	})
+
 	test('keeps different books pending when another tab writes during a failed send', async () => {
 		const bookA = bookId('a')
 		const bookB = bookId('b')
@@ -517,16 +543,34 @@ describe('pending status writes', () => {
 		storage.set(
 			legacyPendingKey,
 			JSON.stringify({
-				[id]: { op: 'start', reportedAt: 25 },
+				[id]: { op: 'finished', reportedAt: 25 },
 			}),
 		)
 		fetchMock.mockResolvedValue(response())
 		await flushStatusWrites()
 		expect(fetchMock).toHaveBeenCalledWith(
 			`/api/reading-status/${id}`,
-			expect.objectContaining({ method: 'POST' }),
+			expect.objectContaining({
+				method: 'PUT',
+				body: JSON.stringify({ status: 'finished', reportedAt: 25 }),
+			}),
 		)
 		expect(storage.has(legacyPendingKey)).toBe(false)
+		expect(storage.has(pendingKey(id))).toBe(false)
+	})
+
+	test('keeps legacy entries when storing a migrated v2 entry fails', async () => {
+		const id = bookId('a')
+		storage.set(
+			legacyPendingKey,
+			JSON.stringify({ [id]: { op: 'finished', reportedAt: 25 } }),
+		)
+		const localStorage = globalThis.localStorage
+		localStorage.setItem = () => {
+			throw new Error('quota exceeded')
+		}
+		await flushStatusWrites()
+		expect(storage.has(legacyPendingKey)).toBe(true)
 	})
 
 	test('takes, restores, and clears pending entries', async () => {

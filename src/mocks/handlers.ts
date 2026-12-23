@@ -229,7 +229,7 @@ const postReadingStatus = async (bookId: string, request: Request) => {
 	if (!validReportedAt(reportedAt))
 		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
 	const stored = readingStatuses.get(bookId)
-	if (!stored || (stored.status === 'unread' && stored.updatedAt <= reportedAt))
+	if (!stored || (stored.status === 'unread' && stored.updatedAt < reportedAt))
 		readingStatuses.set(bookId, { status: 'reading', updatedAt: reportedAt })
 	return readingStatusJson(bookId)
 }
@@ -255,7 +255,8 @@ const putReadingStatus = async (bookId: string, request: Request) => {
 	if (
 		write.reportedAt === undefined ||
 		!stored ||
-		stored.updatedAt <= write.reportedAt
+		stored.updatedAt < write.reportedAt ||
+		(stored.updatedAt === write.reportedAt && stored.status !== 'unread')
 	)
 		readingStatuses.set(bookId, {
 			status: write.status,

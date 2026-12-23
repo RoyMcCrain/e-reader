@@ -355,19 +355,19 @@ void test('PUT and DELETE mutate only the subject row and GET lists newest first
 	)
 })
 
-void test('unread marker rejects older automatic reports and accepts a newer start', async () => {
+void test('unread marker rejects older and same-second automatic reports', async () => {
 	const subject = 'unread-marker'
 	const target = 'a'.repeat(64)
 	await putStatus(target, { status: 'finished' }, { subject })
 	await item('DELETE', target, { subject })
-	const marker = await db
+	await db
 		.prepare(
-			'SELECT updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+			'UPDATE reading_statuses SET updated_at = ? WHERE user_id = ? AND book_id = ?',
 		)
-		.bind(subject, target)
-		.first<{ updatedAt: number }>()
-	assert.ok(marker)
-	const staleStart = await postStart(target, marker.updatedAt - 10, { subject })
+		.bind(1000, subject, target)
+		.run()
+	const marker = 1000
+	const staleStart = await postStart(target, marker, { subject })
 	assert.equal(
 		((await responseData(staleStart)) as { status: { status: string } }).status
 			.status,
@@ -375,7 +375,7 @@ void test('unread marker rejects older automatic reports and accepts a newer sta
 	)
 	const staleFinish = await putStatus(
 		target,
-		{ status: 'finished', reportedAt: marker.updatedAt - 10 },
+		{ status: 'finished', reportedAt: marker },
 		{ subject },
 	)
 	assert.equal(
@@ -384,14 +384,28 @@ void test('unread marker rejects older automatic reports and accepts a newer sta
 		'unread',
 	)
 	assert.deepEqual(await responseData(await list(subject)), { statuses: [] })
-	const newer = await postStart(target, marker.updatedAt, { subject })
+	const newer = await postStart(target, marker + 1, { subject })
 	assert.deepEqual(
 		((await responseData(newer)) as { status: unknown }).status,
-		{
-			bookId: target,
-			status: 'reading',
-			updatedAt: marker.updatedAt,
-		},
+		{ bookId: target, status: 'reading', updatedAt: marker + 1 },
+	)
+})
+
+void test('DELETE creates an unread marker before a delayed POST', async () => {
+	const subject = 'delete-before-post'
+	const target = 'd'.repeat(64)
+	await item('DELETE', target, { subject })
+	await db
+		.prepare(
+			'UPDATE reading_statuses SET updated_at = ? WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(1000, subject, target)
+		.run()
+	const delayed = await postStart(target, 1000, { subject })
+	assert.equal(
+		((await responseData(delayed)) as { status: { status: string } }).status
+			.status,
+		'unread',
 	)
 })
 

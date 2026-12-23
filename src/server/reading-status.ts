@@ -107,7 +107,7 @@ const postStatus = async (
 ) => {
 	await db
 		.prepare(
-			"INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, 'reading', ?) ON CONFLICT(user_id, book_id) DO UPDATE SET status = 'reading', updated_at = excluded.updated_at WHERE reading_statuses.status = 'unread' AND reading_statuses.updated_at <= excluded.updated_at",
+			"INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, 'reading', ?) ON CONFLICT(user_id, book_id) DO UPDATE SET status = 'reading', updated_at = excluded.updated_at WHERE reading_statuses.status = 'unread' AND reading_statuses.updated_at < excluded.updated_at",
 		)
 		.bind(userId, bookId, reportedAt)
 		.run()
@@ -125,7 +125,7 @@ const putStatus = async (
 	const query =
 		input.reportedAt === undefined
 			? base
-			: `${base} WHERE reading_statuses.updated_at <= excluded.updated_at`
+			: `${base} WHERE reading_statuses.updated_at < excluded.updated_at OR (reading_statuses.updated_at = excluded.updated_at AND reading_statuses.status != 'unread')`
 	const updatedAt = input.reportedAt ?? nowSeconds()
 	await db.prepare(query).bind(userId, bookId, input.status, updatedAt).run()
 	return statusReply(db, userId, bookId)
