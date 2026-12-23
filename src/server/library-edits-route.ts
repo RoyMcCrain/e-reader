@@ -21,21 +21,13 @@ import {
 	withPendingEdit,
 } from '#server/library-edits.ts'
 
-// Reads the streamed body with its own byte cap; Content-Length is never trusted.
-type BodyResult = { text: string } | { status: 400 | 413 }
-
-const readLimitedBody = async (request: Request): Promise<BodyResult> => {
-	const text = await readCappedBody(request, 100 * 1024)
-	if (text === null) return { status: 400 }
-	if (text === undefined) return { status: 413 }
-	return { text }
-}
-
 const parseEditBody = async (request: Request) => {
-	const body = await readLimitedBody(request)
-	if (!('text' in body)) return body
+	// Content-Length is never trusted; the stream itself is capped.
+	const text = await readCappedBody(request, 100 * 1024)
+	if (text === null) return { status: 400 as const }
+	if (text === undefined) return { status: 413 as const }
 	try {
-		const parsed = parseBookEditRequest(JSON.parse(body.text))
+		const parsed = parseBookEditRequest(JSON.parse(text))
 		return parsed ? { request: parsed } : { status: 400 as const }
 	} catch {
 		return { status: 400 as const }

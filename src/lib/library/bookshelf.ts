@@ -175,35 +175,29 @@ export const latestReadBook = (
 	return latest === undefined ? undefined : { book: latest, readAt }
 }
 
-const historyEntriesForGroup = (
-	group: ReturnType<typeof groupBooks>[number],
-	recency: Record<string, number>,
-): HistoryEntry[] => {
-	if (group.series === undefined)
-		return group.books.flatMap((book) => {
-			const readAt = readAtOf(book, recency)
-			return readAt === undefined ? [] : [{ kind: 'book', book, readAt }]
-		})
-	const latest = latestReadBook(group.books, recency)
-	if (latest === undefined) return []
-	return [
-		{
-			kind: 'series',
-			series: group.series,
-			books: group.books,
-			readAt: latest.readAt,
-			representative: latest.book,
-		},
-	]
-}
-
 export const selectHistoryEntries = (
 	books: CloudBook[],
 	recency: Record<string, number>,
 ): HistoryEntry[] => {
-	const entries = groupBooks(books).flatMap((group) =>
-		historyEntriesForGroup(group, recency),
-	)
+	const entries: HistoryEntry[] = []
+	for (const group of groupBooks(books)) {
+		if (group.series === undefined) {
+			for (const book of group.books) {
+				const readAt = readAtOf(book, recency)
+				if (readAt !== undefined) entries.push({ kind: 'book', book, readAt })
+			}
+			continue
+		}
+		const latest = latestReadBook(group.books, recency)
+		if (latest)
+			entries.push({
+				kind: 'series',
+				series: group.series,
+				books: group.books,
+				readAt: latest.readAt,
+				representative: latest.book,
+			})
+	}
 	return entries.sort(
 		(left, right) =>
 			right.readAt - left.readAt ||

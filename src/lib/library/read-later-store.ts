@@ -177,10 +177,12 @@ const applyPending = (
 	const sources = base ?? emptySources()
 	const { local, remoteBooks = [] } = applyPendingBooks(sources, books)
 	const remoteSeries = applyPendingSeries(sources, series)
-	// Undefined only when nothing is loaded remotely and no series save is pending;
-	// a pending series save creates the remote side before it has loaded.
-	if (remoteSeries === undefined) return { local, remote: undefined }
-	return { local, remote: { books: remoteBooks, series: remoteSeries } }
+	// A pending series save creates the remote side before it has loaded.
+	const needsRemote =
+		sources.remote !== undefined ||
+		[...series.values()].some((pending) => pending.intent === 'save')
+	const remote = { books: remoteBooks, series: remoteSeries ?? [] }
+	return { local, remote: needsRemote ? remote : undefined }
 }
 
 const loadRemoteState = async (signal: AbortSignal) => {

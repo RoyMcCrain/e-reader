@@ -28,6 +28,7 @@ export const isJsonRequest = (request: Request) =>
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value)
 
+// null: the request has no body. undefined: the body exceeded `limit` bytes.
 export const readCappedBody = async (
 	request: Request,
 	limit: number,
