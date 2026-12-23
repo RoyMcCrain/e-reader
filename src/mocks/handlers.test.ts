@@ -7,7 +7,14 @@ import {
 	ZipReader,
 } from '@zip.js/zip.js'
 import { setupServer } from 'msw/node'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from 'vite-plus/test'
 
 import {
 	handlers,
