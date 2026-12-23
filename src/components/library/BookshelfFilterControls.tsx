@@ -67,7 +67,7 @@ export const BookshelfFilterControls = ({
 				読書状態
 				<select
 					aria-label="読書状態"
-					value={statusDisabled ? 'all' : status}
+					value={status}
 					disabled={statusDisabled}
 					onChange={(event) =>
 						setStatus(parseStatusFilter(event.currentTarget.value) ?? 'all')

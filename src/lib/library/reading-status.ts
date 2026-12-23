@@ -2,6 +2,12 @@ export type StoredStatus = 'reading' | 'finished'
 export type BookStatus = 'unread' | StoredStatus
 export type ReadingStatuses = Readonly<Record<string, StoredStatus>>
 
+export const statusLabels: Record<BookStatus, string> = {
+	unread: '未読',
+	reading: '途中',
+	finished: '完了',
+}
+
 export const statusFilterOptions = [
 	{ value: 'all', label: 'すべて' },
 	{ value: 'unread', label: '未読' },
@@ -19,11 +25,6 @@ const validBookId = (value: unknown): value is string =>
 export const parseStatusFilter = (value: unknown): StatusFilter | undefined =>
 	statusFilterOptions.some((option) => option.value === value)
 		? (value as StatusFilter)
-		: undefined
-
-export const parseBookStatus = (value: unknown): BookStatus | undefined =>
-	value === 'unread' || value === 'reading' || value === 'finished'
-		? value
 		: undefined
 
 export const parseStatuses = (data: unknown): ReadingStatuses | undefined => {
@@ -78,9 +79,23 @@ export const fetchStatuses = async (signal?: AbortSignal) => {
 
 export type StatusWrite =
 	| { op: 'start'; reportedAt: number }
-	| { op: 'finished'; reportedAt: number }
-	| { op: 'reading' | 'finished'; reportedAt?: undefined }
+	| { op: StoredStatus; reportedAt?: number }
 	| { op: 'unread' }
+
+const statusRequest = (write: StatusWrite): RequestInit => {
+	if (write.op === 'unread') return { method: 'DELETE' }
+	if (write.op === 'start')
+		return {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ reportedAt: write.reportedAt }),
+		}
+	return {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ status: write.op, reportedAt: write.reportedAt }),
+	}
+}
 
 export const writeStatus = async (
 	bookId: string,
@@ -88,27 +103,10 @@ export const writeStatus = async (
 ): Promise<boolean> => {
 	try {
 		const path = `/api/reading-status/${bookId}`
-		const response =
-			write.op === 'start'
-				? await fetch(path, {
-						method: 'POST',
-						credentials: 'same-origin',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ reportedAt: write.reportedAt }),
-					})
-				: write.op === 'unread'
-					? await fetch(path, { method: 'DELETE', credentials: 'same-origin' })
-					: await fetch(path, {
-							method: 'PUT',
-							credentials: 'same-origin',
-							headers: { 'Content-Type': 'application/json' },
-							body: JSON.stringify({
-								status: write.op,
-								...(write.reportedAt === undefined
-									? {}
-									: { reportedAt: write.reportedAt }),
-							}),
-						})
+		const response = await fetch(path, {
+			credentials: 'same-origin',
+			...statusRequest(write),
+		})
 		if (!response.ok) {
 			await response.body?.cancel()
 			return false
@@ -129,6 +127,19 @@ type PendingStatuses = Record<string, PendingStatus>
 const pendingKey = 'shiori.reading-status.pending.v1'
 const inflight = new Set<Promise<void>>()
 
+const parsePending = (item: unknown): PendingStatus | undefined => {
+	if (!isRecord(item)) return undefined
+	const { op, reportedAt } = item
+	if (
+		(op !== 'start' && op !== 'finished') ||
+		typeof reportedAt !== 'number' ||
+		!Number.isSafeInteger(reportedAt) ||
+		reportedAt < 0
+	)
+		return undefined
+	return { op, reportedAt }
+}
+
 const readPending = (): PendingStatuses => {
 	try {
 		const raw = globalThis.localStorage?.getItem(pendingKey)
@@ -137,16 +148,9 @@ const readPending = (): PendingStatuses => {
 		if (!isRecord(data)) return {}
 		const values: PendingStatuses = {}
 		for (const [bookId, item] of Object.entries(data)) {
-			if (!validBookId(bookId) || !isRecord(item)) continue
-			const { op, reportedAt } = item
-			if (
-				(op !== 'start' && op !== 'finished') ||
-				typeof reportedAt !== 'number' ||
-				!Number.isSafeInteger(reportedAt) ||
-				reportedAt < 0
-			)
-				continue
-			values[bookId] = { op, reportedAt }
+			if (!validBookId(bookId)) continue
+			const entry = parsePending(item)
+			if (entry) values[bookId] = entry
 		}
 		return values
 	} catch {
@@ -174,9 +178,8 @@ const preferredPending = (
 	next: PendingStatus,
 ) => {
 	if (!current) return next
-	if (current.op === 'finished' && next.op === 'start') return current
-	if (current.reportedAt > next.reportedAt) return current
-	return next
+	if (current.op !== next.op) return current.op === 'finished' ? current : next
+	return current.reportedAt > next.reportedAt ? current : next
 }
 
 const storePending = (bookId: string, entry: PendingStatus) => {
@@ -192,11 +195,6 @@ const removePending = (bookId: string, entry?: PendingStatus) => {
 	writePending(values)
 }
 
-const writeForPending = (entry: PendingStatus): StatusWrite =>
-	entry.op === 'start'
-		? { op: 'start', reportedAt: entry.reportedAt }
-		: { op: 'finished', reportedAt: entry.reportedAt }
-
 export const sendStatusWrite = (
 	bookId: string,
 	op: 'start' | 'finished',
@@ -206,7 +204,7 @@ export const sendStatusWrite = (
 		reportedAt: Math.floor(Date.now() / 1000),
 	}
 	storePending(bookId, entry)
-	const promise = writeStatus(bookId, writeForPending(entry))
+	const promise = writeStatus(bookId, entry)
 		.then((written) => {
 			if (written) removePending(bookId, entry)
 		})
@@ -223,17 +221,13 @@ export const waitStatusWrites = async () => {
 export const flushStatusWrites = async (signal?: AbortSignal) => {
 	for (const [bookId, entry] of Object.entries(readPending())) {
 		if (signal?.aborted) return
-		if (await writeStatus(bookId, writeForPending(entry)))
-			removePending(bookId, entry)
+		if (await writeStatus(bookId, entry)) removePending(bookId, entry)
 	}
 }
 
 export const takePendingStatus = (bookId: string) => {
-	const values = readPending()
-	const entry = values[bookId]
-	if (!entry) return undefined
-	delete values[bookId]
-	writePending(values)
+	const entry = readPending()[bookId]
+	removePending(bookId)
 	return entry
 }
 
@@ -241,10 +235,7 @@ export const restorePendingStatus = (
 	bookId: string,
 	entry: PendingStatus | undefined,
 ) => {
-	if (!entry) return
-	const values = readPending()
-	values[bookId] = preferredPending(values[bookId], entry)
-	writePending(values)
+	if (entry) storePending(bookId, entry)
 }
 
 export const clearPendingStatuses = () => {

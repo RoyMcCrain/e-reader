@@ -68,44 +68,23 @@ const readBody = async (
 	return new TextDecoder().decode(bytes)
 }
 
-const parsePayload = async (request: Request) => {
+const readJson = async (request: Request) => {
 	const raw = await readBody(request)
-	if (raw === undefined) return { status: 413 as const }
-	if (!raw) return { status: 400 as const }
+	if (raw === undefined) return 413
 	try {
-		const body: unknown = JSON.parse(raw)
-		if (!isRecord(body)) return { status: 400 as const }
-		const { status, reportedAt } = body
-		if (status !== 'reading' && status !== 'finished')
-			return { status: 400 as const }
-		if (reportedAt !== undefined && !validReportedAt(reportedAt))
-			return { status: 400 as const }
-		const input: {
-			status: 'reading' | 'finished'
-			reportedAt?: number
-		} = {
-			status,
-			reportedAt,
-		}
-		return { input }
+		const body: unknown = JSON.parse(raw ?? '')
+		return isRecord(body) ? body : 400
 	} catch {
-		return { status: 400 as const }
+		return 400
 	}
 }
 
-const parseStartPayload = async (request: Request) => {
-	const raw = await readBody(request)
-	if (raw === undefined) return { status: 413 as const }
-	if (!raw) return { status: 400 as const }
-	try {
-		const body: unknown = JSON.parse(raw)
-		if (!isRecord(body)) return { status: 400 as const }
-		if (!validReportedAt(body.reportedAt)) return { status: 400 as const }
-		return { input: { reportedAt: body.reportedAt } }
-	} catch {
-		return { status: 400 as const }
-	}
-}
+const isJsonRequest = (request: Request) =>
+	request.headers
+		.get('Content-Type')
+		?.split(';', 1)[0]
+		?.trim()
+		.toLowerCase() === 'application/json'
 
 const selectStatus = (db: D1Database, userId: string, bookId: string) =>
 	db
@@ -139,22 +118,14 @@ const putStatus = async (
 	bookId: string,
 	input: { status: 'reading' | 'finished'; reportedAt?: number },
 ) => {
+	const base =
+		'INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at'
+	const query =
+		input.reportedAt === undefined
+			? base
+			: `${base} WHERE reading_statuses.updated_at <= excluded.updated_at`
 	const updatedAt = input.reportedAt ?? Math.floor(Date.now() / 1000)
-	if (input.reportedAt === undefined) {
-		await db
-			.prepare(
-				'INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at',
-			)
-			.bind(userId, bookId, input.status, updatedAt)
-			.run()
-	} else {
-		await db
-			.prepare(
-				'INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at WHERE reading_statuses.updated_at <= ?',
-			)
-			.bind(userId, bookId, input.status, updatedAt, input.reportedAt)
-			.run()
-	}
+	await db.prepare(query).bind(userId, bookId, input.status, updatedAt).run()
 	return statusReply(db, userId, bookId)
 }
 
@@ -189,6 +160,47 @@ export const handleReadingStatuses = async (
 	}
 }
 
+const writeStartStatus = (
+	db: D1Database,
+	userId: string,
+	bookId: string,
+	body: Record<string, unknown>,
+) => {
+	if (!validReportedAt(body.reportedAt))
+		return reply({ error: 'invalid payload' }, 400)
+	return postStatus(db, userId, bookId, body.reportedAt)
+}
+
+const writePutStatus = (
+	db: D1Database,
+	userId: string,
+	bookId: string,
+	body: Record<string, unknown>,
+) => {
+	const { status, reportedAt } = body
+	if (
+		(status !== 'reading' && status !== 'finished') ||
+		(reportedAt !== undefined && !validReportedAt(reportedAt))
+	)
+		return reply({ error: 'invalid payload' }, 400)
+	return putStatus(db, userId, bookId, { status, reportedAt })
+}
+
+const writeReadingStatus = async (
+	request: Request,
+	db: D1Database,
+	userId: string,
+	bookId: string,
+) => {
+	if (request.method === 'DELETE') return deleteStatus(db, userId, bookId)
+	if (!isJsonRequest(request)) return reply({ error: 'json required' }, 415)
+	const body = await readJson(request)
+	if (typeof body === 'number') return reply({ error: 'invalid payload' }, body)
+	if (request.method === 'POST')
+		return writeStartStatus(db, userId, bookId, body)
+	return writePutStatus(db, userId, bookId, body)
+}
+
 export const handleReadingStatus = async (
 	request: Request,
 	env: ReadingStatusEnv,
@@ -199,36 +211,13 @@ export const handleReadingStatus = async (
 	if (!validBookId(bookId)) return reply({ error: 'invalid book id' }, 400)
 	const db = env.DB
 	if (!db) return reply({ error: 'database unavailable' }, 503)
-	if (
-		request.method !== 'POST' &&
-		request.method !== 'PUT' &&
-		request.method !== 'DELETE'
-	)
+	if (!['POST', 'PUT', 'DELETE'].includes(request.method))
 		return reply({ error: 'method not allowed' }, 405, {
 			Allow: 'POST, PUT, DELETE',
 		})
 	if (!originAllowed(request)) return reply({ error: 'invalid origin' }, 403)
 	try {
-		if (request.method === 'DELETE')
-			return await deleteStatus(db, auth.subject, bookId)
-
-		const contentType = request.headers
-			.get('Content-Type')
-			?.split(';', 1)[0]
-			?.trim()
-			.toLowerCase()
-		if (contentType !== 'application/json')
-			return reply({ error: 'json required' }, 415)
-		if (request.method === 'POST') {
-			const parsed = await parseStartPayload(request)
-			if ('status' in parsed)
-				return reply({ error: 'invalid payload' }, parsed.status)
-			return await postStatus(db, auth.subject, bookId, parsed.input.reportedAt)
-		}
-		const parsed = await parsePayload(request)
-		if ('status' in parsed)
-			return reply({ error: 'invalid payload' }, parsed.status)
-		return await putStatus(db, auth.subject, bookId, parsed.input)
+		return await writeReadingStatus(request, db, auth.subject, bookId)
 	} catch {
 		return reply({ error: 'database unavailable' }, 503)
 	}

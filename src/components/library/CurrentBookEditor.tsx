@@ -1,6 +1,7 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useCallback, useRef, useState } from 'react'
 
+import { statusIcons } from '#components/library/BookCard'
 import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import { Icon } from '#components/reader/Icon'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
@@ -12,7 +13,7 @@ import {
 } from '#lib/library/book-edit-form'
 import type { CurrentBookValues } from '#lib/library/book-edit-form'
 import { readCatalog } from '#lib/library/catalog'
-import { statusOf } from '#lib/library/reading-status'
+import { statusLabels, statusOf } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 import { hashBook } from '#lib/reader/positions'
 
@@ -64,12 +65,6 @@ const FormStatus = ({
 	return null
 }
 
-const statusChoices = [
-	{ value: 'unread', label: '未読', icon: 'circle' },
-	{ value: 'reading', label: '途中', icon: 'clock' },
-	{ value: 'finished', label: '完了', icon: 'check' },
-] as const
-
 const ReadingStatusControl = ({ bookId }: { bookId: string }) => {
 	const reading = useReadingStatuses()
 	const current =
@@ -81,27 +76,26 @@ const ReadingStatusControl = ({ bookId }: { bookId: string }) => {
 		<div className={styles.field}>
 			<span id={labelId}>読書状態</span>
 			<fieldset className={styles.statusChoices} aria-labelledby={labelId}>
-				{statusChoices.map((choice) => (
+				{(['unread', 'reading', 'finished'] as const).map((choice) => (
 					<button
-						key={choice.value}
+						key={choice}
 						type="button"
 						className={
-							current === choice.value
+							current === choice
 								? `${styles.statusChoice} ${styles.statusChoiceActive}`
 								: styles.statusChoice
 						}
-						aria-label={`読書状態を${choice.label}にする`}
-						aria-pressed={current === choice.value}
-						title={choice.label}
+						aria-label={`読書状態を${statusLabels[choice]}にする`}
+						aria-pressed={current === choice}
+						title={statusLabels[choice]}
 						disabled={
 							reading.statuses === undefined || reading.savingIds.has(bookId)
 						}
 						onClick={() => {
-							if (current !== choice.value)
-								void reading.setStatus(bookId, choice.value)
+							if (current !== choice) void reading.setStatus(bookId, choice)
 						}}
 					>
-						<Icon name={choice.icon} />
+						<Icon name={statusIcons[choice]} />
 					</button>
 				))}
 			</fieldset>

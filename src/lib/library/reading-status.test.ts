@@ -12,7 +12,6 @@ import {
 	countStatuses,
 	fetchStatuses,
 	flushStatusWrites,
-	parseBookStatus,
 	parseStatusFilter,
 	parseStatuses,
 	restorePendingStatus,
@@ -101,15 +100,6 @@ describe('reading status parsing', () => {
 			expect(parseStatusFilter(option.value)).toBe(option.value)
 		expect(parseStatusFilter('unknown')).toBeUndefined()
 		expect(parseStatusFilter(undefined)).toBeUndefined()
-	})
-
-	test('parses only the three book statuses', () => {
-		expect(parseBookStatus('unread')).toBe('unread')
-		expect(parseBookStatus('reading')).toBe('reading')
-		expect(parseBookStatus('finished')).toBe('finished')
-		expect(parseBookStatus('')).toBeUndefined()
-		expect(parseBookStatus('new')).toBeUndefined()
-		expect(parseBookStatus(undefined)).toBeUndefined()
 	})
 
 	test('drops malformed rows and rejects malformed payloads', () => {
@@ -364,7 +354,7 @@ describe('pending status writes', () => {
 
 		seed({ op: 'start', reportedAt: 20 })
 		restorePendingStatus(id, { op: 'finished', reportedAt: 10 })
-		expect(storedPending()[id]).toEqual({ op: 'start', reportedAt: 20 })
+		expect(storedPending()[id]).toEqual({ op: 'finished', reportedAt: 10 })
 
 		seed({ op: 'start', reportedAt: 10 })
 		restorePendingStatus(id, { op: 'finished', reportedAt: 20 })

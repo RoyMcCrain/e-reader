@@ -17,6 +17,7 @@ import {
 	type BookStatus,
 	type ReadingStatuses,
 	type StatusWrite,
+	type StoredStatus,
 } from '#lib/library/reading-status'
 
 export interface StatusView {
@@ -24,31 +25,13 @@ export interface StatusView {
 	failed: boolean
 }
 
-export interface ReadingStatusDeps {
-	waitWrites: () => Promise<void>
-	flushWrites: (signal?: AbortSignal) => Promise<void>
-	fetchAll: typeof fetchStatuses
-	write: typeof writeStatus
-	takePending: typeof takePendingStatus
-	restorePending: typeof restorePendingStatus
-}
-
-const defaultDeps: ReadingStatusDeps = {
-	waitWrites: waitStatusWrites,
-	flushWrites: flushStatusWrites,
-	fetchAll: fetchStatuses,
-	write: writeStatus,
-	takePending: takePendingStatus,
-	restorePending: restorePendingStatus,
-}
-
-export const createReadingStatusStore = (deps = defaultDeps) =>
+export const createReadingStatusStore = () =>
 	createLoadStore<StatusView>({
 		initial: { failed: false },
 		load: async (signal, previous) => {
-			await deps.waitWrites()
-			await deps.flushWrites(signal)
-			const result = await deps.fetchAll(signal)
+			await waitStatusWrites()
+			await flushStatusWrites(signal)
+			const result = await fetchStatuses(signal)
 			if (result.ok) return { statuses: result.statuses, failed: false }
 			if (result.denied) return { failed: true }
 			return { statuses: previous.statuses, failed: true }
@@ -57,13 +40,10 @@ export const createReadingStatusStore = (deps = defaultDeps) =>
 			subscribeCatalogDenied(() => announce({ failed: true })),
 	})
 
-export interface StatusMutationControls {
-	view: () => StatusView
+export interface StatusUi {
 	savingIds: ReadonlySet<string>
-	markSaving: (bookId: string) => void
-	unmarkSaving: (bookId: string) => void
+	setSaving: (bookId: string, saving: boolean) => void
 	setError: (error: string) => void
-	store: LoadStore<StatusView>
 }
 
 const statusWrite = (status: BookStatus): StatusWrite =>
@@ -73,41 +53,41 @@ const withStatus = (
 	statuses: ReadingStatuses | undefined,
 	bookId: string,
 	status: BookStatus,
-): ReadingStatuses => {
-	const next: Record<string, Exclude<BookStatus, 'unread'>> = {
-		...(statuses ?? {}),
-	}
+): ReadingStatuses | undefined => {
+	if (!statuses) return undefined
+	const next: Record<string, StoredStatus> = { ...statuses }
 	if (status === 'unread') delete next[bookId]
 	else next[bookId] = status
 	return next
 }
 
 export const updateReadingStatus = async (
-	controls: StatusMutationControls,
+	store: LoadStore<StatusView>,
+	ui: StatusUi,
 	bookId: string,
 	status: BookStatus,
-	deps = defaultDeps,
 ) => {
-	const initial = controls.view()
-	if (!initial.statuses || controls.savingIds.has(bookId)) return
-	controls.setError('')
-	controls.markSaving(bookId)
+	const initial = store.getSnapshot().value
+	if (!initial.statuses || ui.savingIds.has(bookId)) return
+	ui.setError('')
+	ui.setSaving(bookId, true)
 	const previous = initial.statuses[bookId]
-	controls.store.update((current) => ({
+	store.update((current) => ({
 		...current,
 		statuses: withStatus(current.statuses, bookId, status),
 	}))
-	const pending = deps.takePending(bookId)
+	const pending = takePendingStatus(bookId)
 	try {
-		if (await deps.write(bookId, statusWrite(status)).catch(() => false)) return
-		controls.store.update((current) => ({
+		if (await writeStatus(bookId, statusWrite(status)).catch(() => false))
+			return
+		store.update((current) => ({
 			...current,
 			statuses: withStatus(current.statuses, bookId, previous ?? 'unread'),
 		}))
-		deps.restorePending(bookId, pending)
-		controls.setError('読書状態を保存できませんでした。')
+		restorePendingStatus(bookId, pending)
+		ui.setError('読書状態を保存できませんでした。')
 	} finally {
-		controls.unmarkSaving(bookId)
+		ui.setSaving(bookId, false)
 	}
 }
 
@@ -118,30 +98,22 @@ export const useReadingStatuses = () => {
 	const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set())
 	const savingRef = useRef<ReadonlySet<string>>(new Set())
 	const [error, setError] = useState('')
+	const setSaving = useCallback((bookId: string, saving: boolean) => {
+		const next = new Set(savingRef.current)
+		if (saving) next.add(bookId)
+		else next.delete(bookId)
+		savingRef.current = next
+		setSavingIds(next)
+	}, [])
 	const setStatus = useCallback(
 		(bookId: string, status: BookStatus) =>
 			updateReadingStatus(
-				{
-					view: () => store.getSnapshot().value,
-					savingIds: savingRef.current,
-					markSaving: (id) => {
-						const next = new Set(savingRef.current).add(id)
-						savingRef.current = next
-						setSavingIds(next)
-					},
-					unmarkSaving: (id) => {
-						const next = new Set(savingRef.current)
-						next.delete(id)
-						savingRef.current = next
-						setSavingIds(next)
-					},
-					setError,
-					store,
-				},
+				store,
+				{ savingIds: savingRef.current, setSaving, setError },
 				bookId,
 				status,
 			),
-		[store],
+		[store, setSaving],
 	)
 	return {
 		statuses: value.statuses,

@@ -295,6 +295,23 @@ void test('PUT and DELETE mutate only the subject row and GET lists newest first
 			deleted: true,
 		},
 	)
+	assert.ok(
+		await db
+			.prepare(
+				'SELECT 1 FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+			)
+			.bind('someone-else', target)
+			.first(),
+	)
+	assert.equal(
+		await db
+			.prepare(
+				'SELECT 1 FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+			)
+			.bind(subject, target)
+			.first(),
+		null,
+	)
 	assert.deepEqual(
 		await responseData(await item('DELETE', target, { subject })),
 		{

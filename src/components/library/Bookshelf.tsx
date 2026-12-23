@@ -200,7 +200,7 @@ export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 			setQuery={setQuery}
 			genre={genre}
 			setGenre={setGenre}
-			status={statusFilter}
+			status={status}
 			setStatus={setStatusFilter}
 			statusDisabled={statuses === undefined}
 			statuses={statuses}

@@ -1,16 +1,19 @@
-import { expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import { notifyCatalogDenied } from '#lib/library/catalog-access'
-import type { ReadingStatuses } from '#lib/library/reading-status'
+import {
+	clearPendingStatuses,
+	waitStatusWrites,
+	type ReadingStatuses,
+} from '#lib/library/reading-status'
 
 import {
 	createReadingStatusStore,
 	updateReadingStatus,
-	type ReadingStatusDeps,
-	type StatusMutationControls,
 } from './use-reading-statuses'
 
 const bookId = (letter: string) => letter.repeat(64)
+const pendingKey = 'shiori.reading-status.pending.v1'
 const settle = () => new Promise<void>((done) => setTimeout(done, 0))
 
 const deferred = <T>() => {
@@ -21,16 +24,48 @@ const deferred = <T>() => {
 	return { promise, resolve }
 }
 
-const deps = (
-	overrides: Partial<ReadingStatusDeps> = {},
-): ReadingStatusDeps => ({
-	waitWrites: vi.fn().mockResolvedValue(undefined),
-	flushWrites: vi.fn().mockResolvedValue(undefined),
-	fetchAll: vi.fn().mockResolvedValue({ ok: true, statuses: {} }),
-	write: vi.fn().mockResolvedValue(true),
-	takePending: vi.fn().mockReturnValue(undefined),
-	restorePending: vi.fn(),
-	...overrides,
+const response = ({
+	status = 200,
+	body = {},
+}: {
+	status?: number
+	body?: unknown
+} = {}) =>
+	({
+		ok: status >= 200 && status < 300,
+		status,
+		body: { cancel: vi.fn().mockResolvedValue(undefined) },
+		json: vi.fn().mockResolvedValue(body),
+	}) as unknown as Response
+
+let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
+let storage: Map<string, string>
+let originalFetch: typeof fetch
+let originalStorage: PropertyDescriptor | undefined
+
+beforeEach(() => {
+	originalFetch = globalThis.fetch
+	originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+	fetchMock = vi.fn()
+	globalThis.fetch = fetchMock as unknown as typeof fetch
+	storage = new Map()
+	Object.defineProperty(globalThis, 'localStorage', {
+		configurable: true,
+		value: {
+			getItem: (key: string) => storage.get(key) ?? null,
+			setItem: (key: string, value: string) => void storage.set(key, value),
+			removeItem: (key: string) => void storage.delete(key),
+		},
+	})
+})
+
+afterEach(async () => {
+	await waitStatusWrites()
+	clearPendingStatuses()
+	globalThis.fetch = originalFetch
+	if (originalStorage)
+		Object.defineProperty(globalThis, 'localStorage', originalStorage)
+	else Reflect.deleteProperty(globalThis, 'localStorage')
 })
 
 const loadStore = async (
@@ -41,144 +76,166 @@ const loadStore = async (
 	return stop
 }
 
-test('load waits and flushes writes before fetching statuses', async () => {
-	const events: string[] = []
-	const testDeps = deps({
-		waitWrites: vi.fn(async () => {
-			events.push('wait')
-		}),
-		flushWrites: vi.fn(async () => {
-			events.push('flush')
-		}),
-		fetchAll: vi.fn(async () => {
-			events.push('fetch')
-			return { ok: true as const, statuses: {} }
-		}),
-	})
-	const store = createReadingStatusStore(testDeps)
+const mutationUi = () => {
+	let savingIds = new Set<string>()
+	let error = ''
+	const ui = {
+		get savingIds() {
+			return savingIds
+		},
+		setSaving: (id: string, saving: boolean) => {
+			const next = new Set(savingIds)
+			if (saving) next.add(id)
+			else next.delete(id)
+			savingIds = next
+		},
+		setError: (value: string) => {
+			error = value
+		},
+	}
+	return { ui, error: () => error, savingIds: () => savingIds }
+}
+
+const requestSummary = (call: [RequestInfo | URL, RequestInit?]) => {
+	const [input, init] = call
+	const url =
+		input instanceof Request
+			? input.url
+			: input instanceof URL
+				? input.href
+				: input
+	return {
+		url,
+		method: init?.method ?? 'GET',
+		body: init?.body ? (JSON.parse(init.body as string) as unknown) : undefined,
+	}
+}
+
+test('load sends pending writes before GET and removes the pending entry', async () => {
+	const id = bookId('a')
+	storage.set(
+		pendingKey,
+		JSON.stringify({ [id]: { op: 'start', reportedAt: 10 } }),
+	)
+	fetchMock.mockImplementation(
+		async (input: RequestInfo | URL, init?: RequestInit) =>
+			init?.method === 'POST'
+				? response()
+				: response({ body: { statuses: [{ bookId: id, status: 'reading' }] } }),
+	)
+	const store = createReadingStatusStore()
 	const stop = await loadStore(store)
-	expect(events).toEqual(['wait', 'flush', 'fetch'])
-	expect(store.getSnapshot().value).toEqual({ statuses: {}, failed: false })
+	expect(fetchMock.mock.calls.map((call) => requestSummary(call))).toEqual([
+		{
+			url: `/api/reading-status/${id}`,
+			method: 'POST',
+			body: { reportedAt: 10 },
+		},
+		{ url: '/api/reading-status', method: 'GET', body: undefined },
+	])
+	expect(storage.has(pendingKey)).toBe(false)
+	expect(store.getSnapshot().value).toEqual({
+		statuses: { [id]: 'reading' },
+		failed: false,
+	})
 	stop()
 })
 
-test('a denied fetch drops statuses while other failures keep them', async () => {
+test('403 drops statuses and 500 keeps previous statuses', async () => {
 	const statuses: ReadingStatuses = { [bookId('a')]: 'finished' }
-	let result: Awaited<ReturnType<ReadingStatusDeps['fetchAll']>> = {
-		ok: true,
-		statuses,
-	}
-	const testDeps = deps({ fetchAll: vi.fn(async () => result) })
-	const store = createReadingStatusStore(testDeps)
+	fetchMock.mockResolvedValueOnce(
+		response({
+			body: { statuses: [{ bookId: bookId('a'), status: 'finished' }] },
+		}),
+	)
+	const store = createReadingStatusStore()
 	const stop = await loadStore(store)
-	expect(store.getSnapshot().value.statuses).toEqual(statuses)
-
-	result = { ok: false, denied: false }
-	await store.reload()
-	expect(store.getSnapshot().value).toEqual({ statuses, failed: true })
-
-	result = { ok: false, denied: true }
+	fetchMock.mockResolvedValueOnce(response({ status: 403 }))
 	await store.reload()
 	expect(store.getSnapshot().value).toEqual({ failed: true })
+	fetchMock.mockResolvedValueOnce(
+		response({
+			body: { statuses: [{ bookId: bookId('a'), status: 'finished' }] },
+		}),
+	)
+	await store.reload()
+	fetchMock.mockResolvedValueOnce(response({ status: 500 }))
+	await store.reload()
+	expect(store.getSnapshot().value).toEqual({ statuses, failed: true })
 	stop()
 })
 
 test('catalog denial drops statuses immediately', async () => {
-	const statuses: ReadingStatuses = { [bookId('a')]: 'reading' }
-	const store = createReadingStatusStore(
-		deps({
-			fetchAll: vi.fn().mockResolvedValue({ ok: true, statuses }),
-		}),
+	const id = bookId('a')
+	fetchMock.mockResolvedValue(
+		response({ body: { statuses: [{ bookId: id, status: 'reading' }] } }),
 	)
+	const store = createReadingStatusStore()
 	const stop = await loadStore(store)
-	expect(store.getSnapshot().value.statuses).toEqual(statuses)
 	notifyCatalogDenied()
 	expect(store.getSnapshot().value).toEqual({ failed: true })
 	stop()
 })
 
-const mutationControls = (
-	store: ReturnType<typeof createReadingStatusStore>,
-) => {
-	let savingIds = new Set<string>()
-	let error = ''
-	const controls: StatusMutationControls = {
-		view: () => store.getSnapshot().value,
-		get savingIds() {
-			return savingIds
-		},
-		markSaving: (id) => {
-			savingIds = new Set(savingIds).add(id)
-		},
-		unmarkSaving: (id) => {
-			const next = new Set(savingIds)
-			next.delete(id)
-			savingIds = next
-		},
-		setError: (value) => {
-			error = value
-		},
-		store,
-	}
-	return { controls, error: () => error, savingIds: () => savingIds }
-}
-
-test('setStatus keeps the new value after a successful write', async () => {
-	const testDeps = deps()
-	const store = createReadingStatusStore(testDeps)
-	const statuses: ReadingStatuses = { [bookId('a')]: 'reading' }
-	store.update((current) => ({ ...current, statuses }))
-	const { controls, error } = mutationControls(store)
-
-	await updateReadingStatus(controls, bookId('a'), 'finished', testDeps)
-
-	expect(testDeps.write).toHaveBeenCalledWith(bookId('a'), { op: 'finished' })
-	expect(store.getSnapshot().value.statuses).toEqual({
-		[bookId('a')]: 'finished',
+test('successful setStatus keeps the new value and clears saving', async () => {
+	const id = bookId('a')
+	const store = createReadingStatusStore()
+	store.update((current) => ({ ...current, statuses: { [id]: 'reading' } }))
+	const { ui, error, savingIds } = mutationUi()
+	fetchMock.mockResolvedValue(response())
+	await updateReadingStatus(store, ui, id, 'finished')
+	expect(requestSummary(fetchMock.mock.calls[0]!)).toEqual({
+		url: `/api/reading-status/${id}`,
+		method: 'PUT',
+		body: { status: 'finished' },
 	})
+	expect(store.getSnapshot().value.statuses).toEqual({ [id]: 'finished' })
 	expect(error()).toBe('')
-	expect(controls.savingIds.has(bookId('a'))).toBe(false)
+	expect(savingIds().has(id)).toBe(false)
 })
 
-test('setStatus rolls back the book and pending write after a failure', async () => {
-	const pending = { op: 'finished' as const, reportedAt: 10 }
-	const testDeps = deps({
-		write: vi.fn().mockResolvedValue(false),
-		takePending: vi.fn().mockReturnValue(pending),
-	})
-	const store = createReadingStatusStore(testDeps)
-	store.update((current) => ({
-		...current,
-		statuses: { [bookId('a')]: 'reading' },
-	}))
-	const { controls, error } = mutationControls(store)
-
-	await updateReadingStatus(controls, bookId('a'), 'unread', testDeps)
-
-	expect(store.getSnapshot().value.statuses).toEqual({
-		[bookId('a')]: 'reading',
-	})
-	expect(testDeps.restorePending).toHaveBeenCalledWith(bookId('a'), pending)
+test('failed setStatus rolls back and restores the pending entry', async () => {
+	const id = bookId('a')
+	const pending = { op: 'finished', reportedAt: 10 }
+	storage.set(pendingKey, JSON.stringify({ [id]: pending }))
+	const store = createReadingStatusStore()
+	store.update((current) => ({ ...current, statuses: { [id]: 'reading' } }))
+	const { ui, error } = mutationUi()
+	fetchMock.mockResolvedValue(response({ status: 500 }))
+	await updateReadingStatus(store, ui, id, 'unread')
+	expect(store.getSnapshot().value.statuses).toEqual({ [id]: 'reading' })
+	expect(JSON.parse(storage.get(pendingKey)!)).toEqual({ [id]: pending })
 	expect(error()).toBe('読書状態を保存できませんでした。')
 })
 
 test('a second setStatus for a saving book does nothing', async () => {
-	const pendingWrite = deferred<boolean>()
-	const testDeps = deps({ write: vi.fn(() => pendingWrite.promise) })
-	const store = createReadingStatusStore(testDeps)
-	store.update((current) => ({
-		...current,
-		statuses: { [bookId('a')]: 'reading' },
-	}))
-	const { controls } = mutationControls(store)
-
-	const first = updateReadingStatus(controls, bookId('a'), 'finished', testDeps)
-	await updateReadingStatus(controls, bookId('a'), 'unread', testDeps)
-
-	expect(testDeps.write).toHaveBeenCalledTimes(1)
-	expect(store.getSnapshot().value.statuses).toEqual({
-		[bookId('a')]: 'finished',
-	})
-	pendingWrite.resolve(true)
+	const id = bookId('a')
+	const pending = deferred<Response>()
+	fetchMock.mockReturnValue(pending.promise)
+	const store = createReadingStatusStore()
+	store.update((current) => ({ ...current, statuses: { [id]: 'reading' } }))
+	const { ui } = mutationUi()
+	const first = updateReadingStatus(store, ui, id, 'finished')
+	await updateReadingStatus(store, ui, id, 'unread')
+	expect(fetchMock).toHaveBeenCalledTimes(1)
+	pending.resolve(response())
 	await first
+})
+
+test('catalog denial during a failed save does not recreate statuses', async () => {
+	const id = bookId('a')
+	const deferredResponse = deferred<Response>()
+	fetchMock.mockResolvedValueOnce(
+		response({ body: { statuses: [{ bookId: id, status: 'reading' }] } }),
+	)
+	const store = createReadingStatusStore()
+	const stop = await loadStore(store)
+	fetchMock.mockReturnValue(deferredResponse.promise)
+	const { ui } = mutationUi()
+	const saving = updateReadingStatus(store, ui, id, 'finished')
+	notifyCatalogDenied()
+	deferredResponse.resolve(response({ status: 500 }))
+	await saving
+	expect(store.getSnapshot().value).toEqual({ failed: true })
+	stop()
 })

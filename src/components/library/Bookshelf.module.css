@@ -328,7 +328,7 @@
 	font-weight: 600;
 	letter-spacing: 0.08em;
 }
-.coverOnDevice::after {
+.cover[data-on-device]::after {
 	content: '';
 	position: absolute;
 	right: 0;

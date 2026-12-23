@@ -6,7 +6,7 @@ import { useOnDevice } from '#components/library/device-books'
 import { Icon } from '#components/reader/Icon'
 import { fileBaseName } from '#lib/library/file-name'
 import type { SavedSeries } from '#lib/library/read-later'
-import { statusOf } from '#lib/library/reading-status'
+import { statusLabels, statusOf } from '#lib/library/reading-status'
 import type { BookStatus, ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
@@ -20,17 +20,11 @@ export const coverPalette = [
 	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
 ]
 
-const statusIcons = {
+export const statusIcons = {
 	unread: 'circle',
 	reading: 'clock',
 	finished: 'check',
 } as const
-
-const statusLabels: Record<BookStatus, string> = {
-	unread: '、未読',
-	reading: '、途中',
-	finished: '、完了',
-}
 
 export interface BookActions {
 	busyId: string
@@ -52,7 +46,7 @@ export const BookCover = ({
 	return (
 		<>
 			<span
-				className={`${styles.cover}${onDevice ? ` ${styles.coverOnDevice}` : ''}`}
+				className={styles.cover}
 				data-on-device={onDevice || undefined}
 				style={{
 					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
@@ -95,11 +89,10 @@ export const BookshelfBook = ({
 	const descriptionId = useId()
 	const status =
 		statuses === undefined ? undefined : statusOf(statuses, book.id)
-	const statusLabel = status ? statusLabels[status] : ''
 	return (
 		<button
 			className={styles.book}
-			aria-label={`${book.name}、${book.format.toUpperCase()}${statusLabel}`}
+			aria-label={`${book.name}、${book.format.toUpperCase()}${status ? `、${statusLabels[status]}` : ''}`}
 			aria-describedby={onDevice ? descriptionId : undefined}
 			disabled={Boolean(busyId)}
 			onClick={() => openBook(book)}
