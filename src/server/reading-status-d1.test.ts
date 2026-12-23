@@ -226,6 +226,22 @@ void test('automatic writes keep report times so a delayed start cannot block a 
 		).status,
 		{ status: 'finished', updatedAt: 101, bookId },
 	)
+
+	const reverseBook = '8'.repeat(64)
+	await putStatus(
+		reverseBook,
+		{ status: 'finished', reportedAt: 201 },
+		{ subject },
+	)
+	const lateStart = await postStart(reverseBook, 200, { subject })
+	assert.deepEqual(
+		(
+			(await responseData(lateStart)) as {
+				status: { status: string; updatedAt: number }
+			}
+		).status,
+		{ status: 'finished', updatedAt: 201, bookId: reverseBook },
+	)
 })
 
 void test('PUT and DELETE mutate only the subject row and GET lists newest first', async () => {
