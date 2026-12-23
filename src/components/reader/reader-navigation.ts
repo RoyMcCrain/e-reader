@@ -73,6 +73,7 @@ export const updateZip = async (
 	setters.setUrls(urls)
 	setters.setProgress(progress)
 	setters.setAtEnd(atEnd)
+	return { atEnd: finished }
 }
 export const scheduleZipUpdate = (refs: ReaderRefs, setters: ReaderSetters) => {
 	const id = refs.generation.current
@@ -112,7 +113,8 @@ export const scheduleSeek = (
 			if (lead === refs.lead.current) return
 			refs.animation.current?.cancel()
 			refs.animation.current = null
-			await updateZip(current.archive, lead, id, refs, setters)
+			const result = await updateZip(current.archive, lead, id, refs, setters)
+			if (result) refs.statusReporter.current?.report(result.atEnd)
 		})
 		.catch((cause) => {
 			if (refs.generation.current === id) setters.setError(messageFor(cause))
@@ -154,7 +156,15 @@ export const scheduleTurn = (
 			if (lead === refs.lead.current) return
 			refs.animation.current?.cancel()
 			refs.animation.current = null
-			await updateZip(current.archive, lead, id, refs, setters, swipeDirection)
+			const result = await updateZip(
+				current.archive,
+				lead,
+				id,
+				refs,
+				setters,
+				swipeDirection,
+			)
+			if (result) refs.statusReporter.current?.report(result.atEnd)
 		})
 		.catch((cause) => {
 			if (refs.generation.current === id) setters.setError(messageFor(cause))

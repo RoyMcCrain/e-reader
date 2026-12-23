@@ -1,6 +1,9 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useCallback, useRef, useState } from 'react'
 
+import { statusIcons } from '#components/library/BookCard'
+import { useReadingStatuses } from '#components/library/use-reading-statuses'
+import { Icon } from '#components/reader/Icon'
 import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
 	buildCurrentBookChange,
@@ -10,6 +13,7 @@ import {
 } from '#lib/library/book-edit-form'
 import type { CurrentBookValues } from '#lib/library/book-edit-form'
 import { readCatalog } from '#lib/library/catalog'
+import { statusLabels, statusOf } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 import { hashBook } from '#lib/reader/positions'
 
@@ -59,6 +63,49 @@ const FormStatus = ({
 	if (saved)
 		return <output className={styles.status}>書籍情報を保存しました。</output>
 	return null
+}
+
+const ReadingStatusControl = ({ bookId }: { bookId: string }) => {
+	const reading = useReadingStatuses()
+	const current =
+		reading.statuses === undefined
+			? undefined
+			: statusOf(reading.statuses, bookId)
+	const labelId = `reading-status-${bookId}`
+	return (
+		<div className={styles.field}>
+			<span id={labelId}>読書状態</span>
+			<fieldset className={styles.statusChoices} aria-labelledby={labelId}>
+				{(['unread', 'reading', 'finished'] as const).map((choice) => (
+					<button
+						key={choice}
+						type="button"
+						className={
+							current === choice
+								? `${styles.statusChoice} ${styles.statusChoiceActive}`
+								: styles.statusChoice
+						}
+						aria-label={`読書状態を${statusLabels[choice]}にする`}
+						aria-pressed={current === choice}
+						title={statusLabels[choice]}
+						disabled={
+							reading.statuses === undefined || reading.savingIds.has(bookId)
+						}
+						onClick={() => {
+							if (current !== choice) void reading.setStatus(bookId, choice)
+						}}
+					>
+						<Icon name={statusIcons[choice]} />
+					</button>
+				))}
+			</fieldset>
+			{reading.error && (
+				<p role="alert" className={styles.error}>
+					{reading.error}
+				</p>
+			)}
+		</div>
+	)
 }
 
 // Only one book is ever edited here; the form is remounted for each committed book.
@@ -184,6 +231,7 @@ const CurrentBookForm = ({
 					</label>
 				)}
 			</form.Field>
+			<ReadingStatusControl bookId={book.id} />
 			<FormStatus
 				error={error}
 				invalid={!unchanged && !request}
@@ -210,6 +258,7 @@ const CurrentBookSkeleton = ({ settled }: { settled: boolean }) => (
 			'著者（1行に1名）',
 			'ジャンル（空欄で未分類）',
 			'シリーズ（空欄で未設定）',
+			'読書状態',
 		].map((label) => (
 			<div key={label} className={styles.field}>
 				{label}

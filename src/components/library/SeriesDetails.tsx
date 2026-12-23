@@ -11,6 +11,7 @@ import type { SeriesFrom } from '#components/library/library-types'
 import { LibraryState } from '#components/library/LibraryState'
 import { RelatedSeriesCarousel } from '#components/library/RelatedSeriesCarousel'
 import { SeriesRename } from '#components/library/SeriesRename'
+import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import {
 	latestReadBook,
 	selectRelatedSeries,
@@ -20,6 +21,7 @@ import {
 import { fileBaseName } from '#lib/library/file-name'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import type { SavedSeries } from '#lib/library/read-later'
+import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Library.module.css'
@@ -44,7 +46,11 @@ const SeriesBookList = ({
 	latest,
 	savedIds,
 	toggleBookSave,
-}: SeriesDetailsProps & { latest?: ReturnType<typeof latestReadBook> }) => {
+	statuses,
+}: SeriesDetailsProps & {
+	latest?: ReturnType<typeof latestReadBook>
+	statuses?: ReadingStatuses
+}) => {
 	const title = seriesName ?? 'シリーズ未設定'
 	if (loading || listError) return null
 	if (!books.length) return <p>このシリーズの本は見つかりません。</p>
@@ -57,7 +63,12 @@ const SeriesBookList = ({
 					aria-current={book.id === latest?.book.id ? 'true' : undefined}
 				>
 					<div className={styles.seriesBook}>
-						<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
+						<BookshelfBook
+							book={book}
+							busyId={busyId}
+							openBook={openBook}
+							statuses={statuses}
+						/>
 						<SaveButton
 							book={book}
 							saved={savedIds.has(book.id)}
@@ -194,6 +205,7 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 	const authors = authorNames.join('、')
 	const ready = !loading && !listError
 	const latest = useLatestRead(selected, ready)
+	const { statuses } = useReadingStatuses()
 	return (
 		<main className={`${styles.library} ${styles.series}`}>
 			<header className={styles.seriesBar}>
@@ -222,7 +234,12 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 				books={books}
 				retry={retry}
 			/>
-			<SeriesBookList {...props} books={selected} latest={latest} />
+			<SeriesBookList
+				{...props}
+				books={selected}
+				latest={latest}
+				statuses={statuses}
+			/>
 			<RelatedSeries
 				ready={ready}
 				books={books}

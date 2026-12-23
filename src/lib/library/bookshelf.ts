@@ -1,6 +1,8 @@
 import { parseBookGenre } from './genres'
 import type { GenreFilter } from './genres'
 import { parseAuthorList, parseAuthorName } from './metadata'
+import { statusOf } from './reading-status'
+import type { ReadingStatuses, StatusFilter } from './reading-status'
 import type { CloudBook } from './types'
 
 export type BookSort = 'series' | 'newest' | 'title'
@@ -8,6 +10,8 @@ export interface BookFilters {
 	query: string
 	format: 'all' | 'epub' | 'zip'
 	genre?: GenreFilter
+	status?: StatusFilter
+	statuses?: ReadingStatuses
 }
 
 const titleCollator = new Intl.Collator('ja', {
@@ -77,6 +81,13 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 	return books.filter((book) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
 		if (!matchesGenre(book, filters.genre)) return false
+		if (
+			filters.status !== undefined &&
+			filters.status !== 'all' &&
+			filters.statuses !== undefined &&
+			statusOf(filters.statuses, book.id) !== filters.status
+		)
+			return false
 		if (terms.length === 0) return true
 		const fields = [
 			book.name,

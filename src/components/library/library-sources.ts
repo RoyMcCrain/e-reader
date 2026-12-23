@@ -16,6 +16,7 @@ import {
 	writeCachedRecency,
 } from '#lib/library/device-cache'
 import { readLaterStore } from '#lib/library/read-later-store'
+import { clearPendingStatuses } from '#lib/library/reading-status'
 import { fetchRecency } from '#lib/library/recency'
 import type { CloudBook } from '#lib/library/types'
 
@@ -82,6 +83,7 @@ export const useCatalogScreen = ({
 // Read-later sources are shared across screens; mutations update them optimistically.
 // Session covers must not outlive the denial that ended their session.
 subscribeCatalogDenied(() => void clearSessionCovers().catch(() => undefined))
+subscribeCatalogDenied(clearPendingStatuses)
 
 export const useReadLaterSources = () => {
 	const snapshot = useSyncExternalStore(
@@ -124,7 +126,7 @@ const createRecencyStore = (keepPrevious: boolean) =>
 	})
 
 // Counts reader closes during render (derived from props, no I/O), so a close can reload.
-const useReaderCloses = () => {
+export const useReaderCloses = () => {
 	const { file } = useReaderApp()
 	const [seen, setSeen] = useState({ file, closes: 0 })
 	if (seen.file === file) return seen.closes

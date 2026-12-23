@@ -1,5 +1,9 @@
 import type { BookshelfFilterControlsProps } from '#components/library/bookshelf-types'
 import { genreFilterOptions, parseGenreFilter } from '#lib/library/genres'
+import {
+	parseStatusFilter,
+	statusFilterOptions,
+} from '#lib/library/reading-status'
 
 import styles from '#components/library/Bookshelf.module.css'
 
@@ -8,12 +12,16 @@ export const BookshelfFilterControls = ({
 	setQuery,
 	genre,
 	setGenre,
+	status,
+	setStatus,
+	statusDisabled,
 	sort,
 	setSort,
 }: BookshelfFilterControlsProps) => {
 	const clear = () => {
 		setQuery('')
 		setGenre('all')
+		setStatus('all')
 	}
 	return (
 		<div className={styles.filters}>
@@ -55,7 +63,24 @@ export const BookshelfFilterControls = ({
 					))}
 				</select>
 			</label>
-			{(query || genre !== 'all') && (
+			<label>
+				読書状態
+				<select
+					aria-label="読書状態"
+					value={status}
+					disabled={statusDisabled}
+					onChange={(event) =>
+						setStatus(parseStatusFilter(event.currentTarget.value) ?? 'all')
+					}
+				>
+					{statusFilterOptions.map((option) => (
+						<option key={option.value} value={option.value}>
+							{option.label}
+						</option>
+					))}
+				</select>
+			</label>
+			{(query || genre !== 'all' || status !== 'all') && (
 				<button className={styles.clearButton} onClick={clear}>
 					条件をクリア
 				</button>

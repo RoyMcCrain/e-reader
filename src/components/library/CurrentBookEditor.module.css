@@ -52,13 +52,52 @@
 	flex: 0 0 auto;
 	color: var(--muted);
 }
+.statusChoices {
+	display: flex;
+	gap: 6px;
+	min-height: 40px;
+	align-items: center;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.statusChoice {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 1px solid var(--config-border);
+	border-radius: 50%;
+	background: var(--white);
+	color: var(--muted);
+	cursor: pointer;
+}
+.statusChoice svg {
+	width: 20px;
+	height: 20px;
+}
+.statusChoiceActive {
+	border-color: var(--brand);
+	background: var(--brand);
+	color: var(--white);
+}
+.statusChoice:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.statusChoice:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
 .field input:disabled,
 .field select:disabled,
 .field textarea:disabled {
 	background: var(--surface-muted);
 	color: var(--muted);
 }
-.form button {
+.form > button {
 	justify-self: start;
 	min-height: 44px;
 	padding: 0 18px;
@@ -69,11 +108,11 @@
 	font: inherit;
 	cursor: pointer;
 }
-.form button:disabled {
+.form > button:disabled {
 	opacity: 0.55;
 	cursor: not-allowed;
 }
-.form button:focus-visible,
+.form > button:focus-visible,
 .field input:focus-visible,
 .field select:focus-visible,
 .field textarea:focus-visible {

@@ -23,6 +23,7 @@ export const RecentBooks = ({
 	books,
 	busyId,
 	openBook,
+	statuses,
 	...save
 }: BookActions & SaveProps & { books: CloudBook[] }) => {
 	const recent = sortBooks(
@@ -44,7 +45,12 @@ export const RecentBooks = ({
 				>
 					{recent.map((book) => (
 						<ShelfItem key={book.id} book={book} {...save}>
-							<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
+							<BookshelfBook
+								book={book}
+								busyId={busyId}
+								openBook={openBook}
+								statuses={statuses}
+							/>
 						</ShelfItem>
 					))}
 				</Carousel>
@@ -70,6 +76,7 @@ const SeriesCarousel = ({
 	books,
 	busyId,
 	openBook,
+	statuses,
 	...save
 }: SaveProps &
 	BookActions & {
@@ -84,7 +91,12 @@ const SeriesCarousel = ({
 	>
 		{books.map((book) => (
 			<ShelfItem key={book.id} book={book} {...save}>
-				<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
+				<BookshelfBook
+					book={book}
+					busyId={busyId}
+					openBook={openBook}
+					statuses={statuses}
+				/>
 			</ShelfItem>
 		))}
 	</Carousel>
@@ -96,6 +108,7 @@ const AllBooksContent = ({
 	sort,
 	busyId,
 	openBook,
+	statuses,
 	...save
 }: AllBooksProps) => {
 	if (books.length === 0) return <p>本はありません。</p>
@@ -123,6 +136,7 @@ const AllBooksContent = ({
 									book={book}
 									busyId={busyId}
 									openBook={openBook}
+									statuses={statuses}
 								/>
 							</ShelfItem>
 						))}
@@ -138,7 +152,12 @@ const AllBooksContent = ({
 			<ul className={styles.grid} aria-label="すべての本の一覧">
 				{sorted.map((book) => (
 					<ShelfItem key={book.id} book={book} {...save}>
-						<BookshelfBook book={book} busyId={busyId} openBook={openBook} />
+						<BookshelfBook
+							book={book}
+							busyId={busyId}
+							openBook={openBook}
+							statuses={statuses}
+						/>
 					</ShelfItem>
 				))}
 			</ul>
@@ -182,6 +201,7 @@ const AllBooksContent = ({
 					books={group.books}
 					busyId={busyId}
 					openBook={openBook}
+					statuses={statuses}
 					{...save}
 				/>
 			</section>

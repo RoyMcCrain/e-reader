@@ -24,6 +24,7 @@ import {
 } from '#lib/reader/positions'
 import type { RemotePosition } from '#lib/reader/positions'
 import type { ReaderSettings } from '#lib/reader/preferences'
+import { createStatusReporter } from '#lib/reader/status-reporter'
 import { syncStatusText } from '#lib/reader/sync-presentation'
 import { loadZipLead } from '#lib/reader/zip-position'
 
@@ -102,6 +103,7 @@ const openEpubFile = async ({
 		setPositionStatus,
 	})
 	if (signal.aborted) return
+	if (bookId) refs.statusReporter.current = createStatusReporter(bookId)
 	let latestAtEnd = false
 	let latestProgress: number | undefined
 	const rememberResume = () => {
@@ -118,6 +120,7 @@ const openEpubFile = async ({
 		initialCFI,
 		onConfirmedPosition: (cfi, atEnd) => {
 			if (!bookId || signal.aborted || refs.generation.current !== id) return
+			refs.statusReporter.current?.report(atEnd)
 			setPositionStatus(syncStatusText.saving)
 			// Synchronous writes go first so a tab kill during IndexedDB still keeps the CFI.
 			saveEpubCfiBackup(bookId, cfi)
@@ -199,6 +202,8 @@ export const openReaderFile = async (options: OpenReaderFileOptions) => {
 		}
 		refs.bookId.current = resume.bookId
 		refs.fileName.current = file.name
+		if (resume.bookId)
+			refs.statusReporter.current = createStatusReporter(resume.bookId)
 		// Publish the restored lead before setArchive triggers effects: a scheduled update reads refs.lead.current, so leaving 0 would repaint and re-save page one over the resume position.
 		refs.lead.current = resume.lead
 		refs.session.current = { kind: 'zip', archive }

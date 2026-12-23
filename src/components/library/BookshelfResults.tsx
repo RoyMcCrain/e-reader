@@ -27,6 +27,8 @@ export const BookshelfResults = (props: BookshelfContentProps) => {
 		onRemoveSeries,
 		query,
 		genre,
+		status,
+		statuses,
 	} = props
 	const save = {
 		savedIds: props.savedIds,
@@ -52,6 +54,8 @@ export const BookshelfResults = (props: BookshelfContentProps) => {
 					onRemoveSeries={onRemoveSeries}
 					query={query}
 					genre={genre}
+					status={status}
+					statuses={statuses}
 				/>
 			)}
 			{!loading && !listError && (
@@ -63,12 +67,14 @@ export const BookshelfResults = (props: BookshelfContentProps) => {
 							sort={sort}
 							busyId={busyId}
 							openBook={openBook}
+							statuses={statuses}
 							{...save}
 						/>
 						<RecentBooks
 							books={filtered}
 							busyId={busyId}
 							openBook={openBook}
+							statuses={statuses}
 							{...save}
 						/>
 					</div>

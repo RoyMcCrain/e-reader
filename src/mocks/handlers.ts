@@ -10,6 +10,11 @@ interface StoredPosition {
 	updatedAt: number
 }
 
+interface StoredReadingStatus {
+	status: 'reading' | 'finished'
+	updatedAt: number
+}
+
 interface Mutation {
 	cfi: string
 	baseRevision: number
@@ -30,6 +35,7 @@ const seedCfi = 'epubcfi(/6/2!/4/2/1:0)'
 const seedMutationId = '00000000-0000-4000-8000-000000000001'
 
 const positions = new Map<string, StoredPosition>()
+const readingStatuses = new Map<string, StoredReadingStatus>()
 const readLater = new Map<string, number>()
 const readLaterSeries = new Map<string, number>()
 
@@ -54,6 +60,15 @@ const seed = async () => {
 	)
 	positions.clear()
 	for (const [bookId, position] of entries) positions.set(bookId, position)
+	readingStatuses.clear()
+	readingStatuses.set(books[0]!.id, {
+		status: 'finished',
+		updatedAt: Math.floor(now / 1000) - 2 * 24 * 60 * 60,
+	})
+	readingStatuses.set(books[1]!.id, {
+		status: 'reading',
+		updatedAt: Math.floor(now / 1000) - 24 * 60 * 60,
+	})
 }
 
 export const resetMockPositions = () => {
@@ -181,6 +196,76 @@ const putReadLaterSeries = (name: string | undefined) => {
 	return HttpResponse.json({ saved: { series: name, savedAt } })
 }
 
+const readingStatusJson = (bookId: string) =>
+	HttpResponse.json({
+		status: readingStatuses.has(bookId)
+			? { bookId, ...readingStatuses.get(bookId)! }
+			: null,
+	})
+
+const listReadingStatuses = async () => {
+	await seeded
+	return HttpResponse.json({
+		statuses: [...readingStatuses.entries()]
+			.map(([bookId, stored]) => ({ bookId, ...stored }))
+			.sort(
+				(left, right) =>
+					right.updatedAt - left.updatedAt ||
+					left.bookId.localeCompare(right.bookId),
+			),
+	})
+}
+
+const postReadingStatus = async (bookId: string, request: Request) => {
+	await seeded
+	const body: unknown = await request.json().catch(() => undefined)
+	if (typeof body !== 'object' || body === null)
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
+	const { reportedAt } = body as Record<string, unknown>
+	if (
+		typeof reportedAt !== 'number' ||
+		!Number.isSafeInteger(reportedAt) ||
+		reportedAt < 0
+	)
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
+	if (!readingStatuses.has(bookId))
+		readingStatuses.set(bookId, {
+			status: 'reading',
+			updatedAt: reportedAt,
+		})
+	return readingStatusJson(bookId)
+}
+
+const putReadingStatus = async (bookId: string, request: Request) => {
+	await seeded
+	const body: unknown = await request.json().catch(() => undefined)
+	if (typeof body !== 'object' || body === null)
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
+	const { status, reportedAt } = body as Record<string, unknown>
+	if (status !== 'reading' && status !== 'finished')
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
+	if (
+		reportedAt !== undefined &&
+		(typeof reportedAt !== 'number' ||
+			!Number.isSafeInteger(reportedAt) ||
+			reportedAt < 0)
+	)
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
+	const stored = readingStatuses.get(bookId)
+	if (reportedAt === undefined || !stored || stored.updatedAt <= reportedAt)
+		readingStatuses.set(bookId, {
+			status,
+			updatedAt: reportedAt ?? Math.floor(Date.now() / 1000),
+		})
+	return readingStatusJson(bookId)
+}
+
+const deleteReadingStatus = async (bookId: string) => {
+	await seeded
+	readingStatuses.delete(bookId)
+	return HttpResponse.json({ deleted: true })
+}
+
 const catalogHeaders = {
 	'X-Library-Session': 'mock-session',
 	'Cache-Control': 'private, no-store',
@@ -213,6 +298,16 @@ export const handlers = [
 	),
 	http.put('*/api/reading-positions/:id', ({ params, request }) =>
 		putPosition(idOf(params), request),
+	),
+	http.get('*/api/reading-status', listReadingStatuses),
+	http.post('*/api/reading-status/:id', ({ params, request }) =>
+		postReadingStatus(idOf(params), request),
+	),
+	http.put('*/api/reading-status/:id', ({ params, request }) =>
+		putReadingStatus(idOf(params), request),
+	),
+	http.delete('*/api/reading-status/:id', ({ params }) =>
+		deleteReadingStatus(idOf(params)),
 	),
 	http.get('*/api/read-later', listReadLater),
 	http.put('*/api/read-later/:id', ({ params }) => putReadLater(idOf(params))),

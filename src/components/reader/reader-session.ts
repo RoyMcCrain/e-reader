@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { openImageArchive } from '#lib/reader/archive'
 import type { EpubSession } from '#lib/reader/epub-types'
 import type { SwipeDirection } from '#lib/reader/motion'
+import type { createStatusReporter } from '#lib/reader/status-reporter'
 
 export type ReaderArchive = Awaited<ReturnType<typeof openImageArchive>>
 export type ReaderSession =
@@ -27,6 +28,9 @@ export interface ReaderRefs {
 	firstPageSingle: MutableRefObject<boolean>
 	bookId: MutableRefObject<string | undefined>
 	fileName: MutableRefObject<string>
+	statusReporter: MutableRefObject<
+		ReturnType<typeof createStatusReporter> | undefined
+	>
 }
 
 export interface ReaderSetters {

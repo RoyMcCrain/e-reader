@@ -104,8 +104,15 @@ const mockCatalog = async (
 	page: import('@playwright/test').Page,
 	catalog: object[],
 	listGate: () => Promise<void> | undefined = () => undefined,
+	initialStatuses: Record<string, 'reading' | 'finished'> = {},
 ) => {
 	const patches: unknown[] = []
+	const statusWrites: {
+		method: string
+		bookId: string
+		body?: unknown
+	}[] = []
+	const statuses = new Map(Object.entries(initialStatuses))
 	let committed = catalog
 	await page.route('**/api/reading-positions', (route) =>
 		route.fulfill({
@@ -114,6 +121,41 @@ const mockCatalog = async (
 			body: JSON.stringify({ positions: [] }),
 		}),
 	)
+	await page.route('**/api/reading-status', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				statuses: [...statuses].map(([bookId, status]) => ({ bookId, status })),
+			}),
+		}),
+	)
+	await page.route('**/api/reading-status/*', (route) => {
+		const bookId =
+			new URL(route.request().url()).pathname.split('/').pop() ?? ''
+		const method = route.request().method()
+		if (method === 'PUT') {
+			const body = route.request().postDataJSON() as { status?: string }
+			statusWrites.push({ method, bookId, body })
+			if (body.status === 'reading' || body.status === 'finished')
+				statuses.set(bookId, body.status)
+		} else if (method === 'DELETE') {
+			statusWrites.push({ method, bookId })
+			statuses.delete(bookId)
+		} else if (method === 'POST') {
+			statusWrites.push({
+				method,
+				bookId,
+				body: route.request().postDataJSON(),
+			})
+			if (!statuses.has(bookId)) statuses.set(bookId, 'reading')
+		}
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: '{}',
+		})
+	})
 	let listed = 0
 	await page.route('**/api/books', async (route) => {
 		if (route.request().method() === 'GET') {
@@ -144,7 +186,7 @@ const mockCatalog = async (
 	await page.route('**/api/books/**', (route) =>
 		route.fulfill({ status: 500, body: 'unexpected book request' }),
 	)
-	return { patches, listed: () => listed }
+	return { patches, statusWrites, listed: () => listed }
 }
 
 const openLocalBookInSettings = async (
@@ -187,7 +229,12 @@ test('config edits only the open local book that is in the catalog', async ({
 		size: archive.byteLength,
 		series: '旧シリーズ',
 	}
-	const { patches } = await mockCatalog(page, [current, other])
+	const { patches, statusWrites } = await mockCatalog(
+		page,
+		[current, other],
+		() => undefined,
+		{ [currentId]: 'reading' },
+	)
 	await openLocalBookInSettings(page, 'current.zip', archive)
 	const section = page.getByRole('region', { name: '書籍情報' })
 	await expect(
@@ -210,6 +257,21 @@ test('config edits only the open local book that is in the catalog', async ({
 	await expect(
 		section.getByRole('textbox', { name: 'ファイル名' }),
 	).toHaveValue('新しい名前')
+	const readingStatus = section.getByRole('button', {
+		name: '読書状態を途中にする',
+	})
+	await expect(readingStatus).toHaveAttribute('aria-pressed', 'true')
+	await expect(readingStatus.locator('svg')).toHaveCount(1)
+	await section.getByRole('button', { name: '読書状態を完了にする' }).click()
+	await expect.poll(() => statusWrites).toHaveLength(1)
+	expect(statusWrites[0]).toMatchObject({
+		method: 'PUT',
+		bookId: currentId,
+	})
+	expect(statusWrites[0]?.body).toEqual({ status: 'finished' })
+	await expect(
+		section.getByRole('button', { name: '読書状態を完了にする' }),
+	).toHaveAttribute('aria-pressed', 'true')
 	await page.setViewportSize({ width: 320, height: 700 })
 	const dimensions = await page.evaluate(() => ({
 		client: document.documentElement.clientWidth,

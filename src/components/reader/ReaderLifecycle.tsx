@@ -238,6 +238,7 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 		refs.generation.current++
 		refs.bookId.current = undefined
 		refs.fileName.current = ''
+		refs.statusReporter.current = undefined
 		refs.animation.current?.cancel()
 		refs.animation.current = null
 		refs.swipe.current = null
