@@ -1,5 +1,5 @@
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { vi } from 'vitest'
+import { vi } from 'vite-plus/test'
 
 import type { AccessEnv } from '#server/access.ts'
 
