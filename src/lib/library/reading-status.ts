@@ -227,7 +227,7 @@ export const flushStatusWrites = async (signal?: AbortSignal) => {
 
 export const takePendingStatus = (bookId: string) => {
 	const entry = readPending()[bookId]
-	removePending(bookId)
+	if (entry) removePending(bookId, entry)
 	return entry
 }
 

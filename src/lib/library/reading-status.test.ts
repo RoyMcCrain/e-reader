@@ -429,6 +429,30 @@ describe('pending status writes', () => {
 		expect(() => clearPendingStatuses()).not.toThrow()
 	})
 
+	test('keeps a pending entry written by another tab while taking an absent one', () => {
+		const id = bookId('a')
+		const replacement = { op: 'finished', reportedAt: 20 }
+		let reads = 0
+		Object.defineProperty(globalThis, 'localStorage', {
+			configurable: true,
+			value: {
+				getItem: (key: string) => {
+					const current = storage.get(key) ?? null
+					if (key === pendingKey && reads === 0) {
+						reads += 1
+						storage.set(pendingKey, JSON.stringify({ [id]: replacement }))
+					}
+					return current
+				},
+				setItem: (key: string, value: string) => void storage.set(key, value),
+				removeItem: (key: string) => void storage.delete(key),
+			},
+		})
+
+		expect(takePendingStatus(id)).toBeUndefined()
+		expect(storedPending()[id]).toEqual(replacement)
+	})
+
 	test('takes, restores, and clears pending entries', async () => {
 		fetchMock.mockResolvedValue(response({ status: 500 }))
 		sendStatusWrite(bookId('a'), 'finished')
