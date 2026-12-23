@@ -555,35 +555,31 @@ void test('rejects unauthenticated and forbidden requests before other checks', 
 	assert.equal(denied.status, 403)
 })
 
+// Each input would change the row if authorization were skipped.
 void test('forbidden write emails cannot change a stored status', async () => {
 	const subject = 'forbidden-writes'
-	const target = 'c'.repeat(64)
-	await putStatus(target, { status: 'finished' }, { subject })
-	const before = await db
-		.prepare(
-			'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
-		)
-		.bind(subject, target)
-		.first()
-	for (const method of ['POST', 'PUT', 'DELETE']) {
-		const response = await item(method, target, {
-			subject,
-			email: 'someone@example.com',
-			body:
-				method === 'POST'
-					? '{"reportedAt":1}'
-					: '{"status":"reading","reportedAt":1}',
-			contentType: 'application/json',
-		})
-		assert.equal(response.status, 403)
+	const stored = 'c'.repeat(64)
+	const absent = 'd'.repeat(64)
+	await putStatus(stored, { status: 'finished' }, { subject })
+	const rowOf = (bookId: string) =>
+		db
+			.prepare(
+				'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+			)
+			.bind(subject, bookId)
+			.first()
+	const before = await rowOf(stored)
+	const forbidden = { subject, email: 'someone@example.com' }
+	const writes = [
+		() => postStart(absent, 1, forbidden),
+		() => putStatus(stored, { status: 'reading' }, forbidden),
+		() => item('DELETE', stored, forbidden),
+	]
+	for (const write of writes) {
+		assert.equal((await write()).status, 403)
+		assert.deepEqual(await rowOf(stored), before)
+		assert.equal(await rowOf(absent), null)
 	}
-	const after = await db
-		.prepare(
-			'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
-		)
-		.bind(subject, target)
-		.first()
-	assert.deepEqual(after, before)
 })
 
 void test('returns 503 when the database is missing or throws', async () => {
