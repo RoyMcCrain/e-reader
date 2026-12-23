@@ -23,6 +23,17 @@ export const readLater = sqliteTable(
 	(table) => [primaryKey({ columns: [table.userId, table.bookId] })],
 )
 
+export const readingStatuses = sqliteTable(
+	'reading_statuses',
+	{
+		userId: text('user_id').notNull(),
+		bookId: text('book_id').notNull(),
+		status: text('status').notNull(),
+		updatedAt: integer('updated_at').notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.bookId] })],
+)
+
 export const libraryBookEdits = sqliteTable('library_book_edits', {
 	bookId: text('book_id').primaryKey(),
 	changes: text('changes').notNull(),

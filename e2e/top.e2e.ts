@@ -520,7 +520,7 @@ test('top opens a saved book offline from the later-read section', async ({
 	}
 })
 
-test('covers of books saved on the device carry a device badge', async ({
+test('covers of books saved on the device carry a device underline', async ({
 	page,
 }) => {
 	const saved = {
@@ -583,23 +583,32 @@ test('covers of books saved on the device carry a device badge', async ({
 	const otherCard = newBooks.getByRole('link', {
 		name: `${other.name}、EPUB`,
 	})
+	const underlineStyle = (card: typeof savedCard) =>
+		card.locator('[data-on-device="true"]').evaluate((element) => {
+			const style = getComputedStyle(element, '::after')
+			return { background: style.backgroundColor, height: style.height }
+		})
 	await expect(savedCard).toHaveAccessibleDescription('端末に保存済み')
-	await expect(savedCard.getByText('端末', { exact: true })).toBeVisible()
+	await expect(savedCard.locator('[data-on-device="true"]')).toHaveCount(1)
+	expect(await underlineStyle(savedCard)).toEqual({
+		background: 'rgb(181, 101, 42)',
+		height: '4px',
+	})
 	await expect(otherCard).not.toHaveAttribute('aria-describedby', /.+/u)
-	await expect(otherCard.getByText('端末', { exact: true })).toHaveCount(0)
+	await expect(otherCard.locator('[data-on-device="true"]')).toHaveCount(0)
 
 	const laterRead = page.getByRole('region', { name: '後で読む' })
 	const savedLater = laterRead.getByRole('button', {
 		name: `${saved.name}、EPUB`,
 	})
 	await expect(savedLater).toHaveAccessibleDescription('端末に保存済み')
-	await expect(savedLater.getByText('端末', { exact: true })).toBeVisible()
+	await expect(savedLater.locator('[data-on-device="true"]')).toHaveCount(1)
 	await laterRead
 		.getByRole('button', { name: `${saved.name}を後で読むから削除` })
 		.click()
-	// The card stays; only the badge and its description go away.
+	// The card stays; only the underline and its description go away.
 	await expect(savedCard).toBeVisible()
-	await expect(savedCard.getByText('端末', { exact: true })).toHaveCount(0)
+	await expect(savedCard.locator('[data-on-device="true"]')).toHaveCount(0)
 	await expect(savedCard).not.toHaveAttribute('aria-describedby', /.+/u)
 })
 

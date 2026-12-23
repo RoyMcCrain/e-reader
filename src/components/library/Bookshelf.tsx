@@ -10,10 +10,13 @@ import { BookshelfFilterControls } from '#components/library/BookshelfFilterCont
 import { BookshelfResults } from '#components/library/BookshelfResults'
 import { LibraryEditor } from '#components/library/LibraryEditor'
 import { LibraryHeader } from '#components/library/LibraryHeader'
+import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import { Icon } from '#components/reader/Icon'
 import { filterBooks } from '#lib/library/bookshelf'
 import type { BookSort } from '#lib/library/bookshelf'
 import type { GenreFilter } from '#lib/library/genres'
+import { countStatuses } from '#lib/library/reading-status'
+import type { StatusFilter } from '#lib/library/reading-status'
 import {
 	DEFAULT_SHELF_VIEW,
 	readShelfView,
@@ -49,7 +52,9 @@ const readShelfFooterCollapsed = () => {
 }
 
 const BookshelfContent = (props: BookshelfContentProps) => {
-	const { books, filtered, seriesTarget } = props
+	const { books, filtered, seriesTarget, statuses, statusFailed } = props
+	const statusCounts =
+		statuses === undefined ? undefined : countStatuses(books, statuses)
 	const ready = !props.loading && !props.listError
 	const scroller = useRef<HTMLElement>(null)
 	const [showBackToTop, setShowBackToTop] = useState(false)
@@ -108,6 +113,13 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 					<p>
 						{books.length} 冊の本 · 条件に合う本 {filtered.length} 冊
 					</p>
+					{statusCounts && (
+						<p>
+							未読 {statusCounts.unread} 冊 · 途中 {statusCounts.reading} 冊 ·
+							完了 {statusCounts.finished} 冊
+						</p>
+					)}
+					{!statuses && statusFailed && <p>読書状態を取得できません。</p>}
 				</div>
 				<BookshelfResults {...props} />
 			</main>
@@ -135,6 +147,9 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 						setQuery={props.setQuery}
 						genre={props.genre}
 						setGenre={props.setGenre}
+						status={props.status}
+						setStatus={props.setStatus}
+						statusDisabled={props.statusDisabled}
 						sort={props.sort}
 						setSort={props.setSort}
 					/>
@@ -157,6 +172,8 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 	const { books } = props
 	const [query, setQuery] = useState('')
+	const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+	const { statuses, failed: statusFailed } = useReadingStatuses()
 	const [shelfView, setShelfView] = useState(readShelfView)
 	// Defaults until hydration so the server HTML and the first client render agree.
 	const { genre, sort } = useHydrated() ? shelfView : DEFAULT_SHELF_VIEW
@@ -170,9 +187,10 @@ export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 		setShelfView(next)
 		writeShelfView(next)
 	}
+	const status = statuses === undefined ? 'all' : statusFilter
 	const filtered = useMemo(
-		() => filterBooks(books, { query, format: 'all', genre }),
-		[books, query, genre],
+		() => filterBooks(books, { query, format: 'all', genre, status, statuses }),
+		[books, query, genre, status, statuses],
 	)
 	return (
 		<BookshelfContent
@@ -182,6 +200,11 @@ export const Bookshelf = (props: BookshelfProps & BookshelfSaveProps) => {
 			setQuery={setQuery}
 			genre={genre}
 			setGenre={setGenre}
+			status={statusFilter}
+			setStatus={setStatusFilter}
+			statusDisabled={statuses === undefined}
+			statuses={statuses}
+			statusFailed={statusFailed}
 			sort={sort}
 			setSort={setSort}
 		/>

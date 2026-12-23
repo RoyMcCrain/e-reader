@@ -328,10 +328,40 @@
 	font-weight: 600;
 	letter-spacing: 0.08em;
 }
-.deviceBadge {
-	left: 0.85rem;
-	right: auto;
-	letter-spacing: 0;
+.coverOnDevice::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 0.25rem;
+	background: var(--focus);
+}
+.statusBadge {
+	position: absolute;
+	bottom: 0.6rem;
+	left: 0.6rem;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	padding: 0.08rem 0.4rem;
+	border-radius: 999px;
+	font-size: 0.7rem;
+	font-weight: 600;
+	line-height: 1.4;
+}
+.statusBadge svg {
+	width: 0.8rem;
+	height: 0.8rem;
+}
+.statusBadge[data-status='finished'] {
+	background: var(--accent);
+	color: var(--white);
+}
+.statusBadge[data-status='reading'] {
+	border: 1px solid var(--accent);
+	background: var(--paper-glass);
+	color: var(--accent);
 }
 .srOnly {
 	position: absolute;

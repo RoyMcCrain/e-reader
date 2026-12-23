@@ -622,4 +622,23 @@ describe('same-author series', () => {
 			spy.mockRestore()
 		}
 	})
+
+	test('filters reading statuses only when statuses are available', () => {
+		const statuses = { a: 'finished' as const, b: 'reading' as const }
+		const ids = (
+			status: 'unread' | 'reading' | 'finished',
+			withStatuses = true,
+		) =>
+			filterBooks(books, {
+				query: '',
+				format: 'all',
+				status,
+				...(withStatuses ? { statuses } : {}),
+			}).map(({ id }) => id)
+
+		expect(ids('unread')).toEqual(['c', 'd', 'e'])
+		expect(ids('finished')).toEqual(['a'])
+		expect(ids('reading')).toEqual(['b'])
+		expect(ids('finished', false)).toEqual(['a', 'b', 'c', 'd', 'e'])
+	})
 })

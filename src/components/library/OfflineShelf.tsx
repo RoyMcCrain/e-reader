@@ -4,6 +4,7 @@ import { BookCover } from '#components/library/BookCard'
 import { filterBooks } from '#lib/library/bookshelf'
 import type { GenreFilter } from '#lib/library/genres'
 import type { SavedBook, SavedSeries } from '#lib/library/read-later'
+import type { ReadingStatuses, StatusFilter } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
@@ -17,6 +18,8 @@ interface OfflineShelfProps {
 	onRemoveSeries: (series: string) => void
 	query: string
 	genre: GenreFilter
+	status: StatusFilter
+	statuses?: ReadingStatuses
 }
 
 const toCloudBook = (save: SavedBook): CloudBook => ({
@@ -39,8 +42,10 @@ export const OfflineShelf = ({
 	onRemoveSeries,
 	query,
 	genre,
+	status,
+	statuses,
 }: OfflineShelfProps) => {
-	const filters = { query, format: 'all', genre } as const
+	const filters = { query, format: 'all', genre, status, statuses } as const
 	const matchedIds = new Set(
 		filterBooks(savedBooks.map(toCloudBook), filters).map((book) => book.id),
 	)

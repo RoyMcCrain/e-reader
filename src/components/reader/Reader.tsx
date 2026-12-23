@@ -57,6 +57,8 @@ export const Reader = ({
 	const firstPageSingleRef = useRef(settings.firstPageSingle)
 	const zipBookId = useRef<string | undefined>(undefined)
 	const zipFileName = useRef('')
+	const statusReporter =
+		useRef<ReaderRefs['statusReporter']['current']>(undefined)
 	const [columns, setColumns] = useState<1 | 2>(1)
 	const [archive, setArchive] = useState<ReaderArchive | null>(null)
 	const [urls, setUrls] = useState<string[]>([])
@@ -108,6 +110,7 @@ export const Reader = ({
 			firstPageSingle: firstPageSingleRef,
 			bookId: zipBookId,
 			fileName: zipFileName,
+			statusReporter,
 		}),
 		[],
 	)
