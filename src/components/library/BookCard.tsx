@@ -20,6 +20,18 @@ export const coverPalette = [
 	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
 ]
 
+const statusIcons = {
+	unread: 'circle',
+	reading: 'clock',
+	finished: 'check',
+} as const
+
+const statusLabels: Record<BookStatus, string> = {
+	unread: '、未読',
+	reading: '、途中',
+	finished: '、完了',
+}
+
 export interface BookActions {
 	busyId: string
 	openBook: (book: CloudBook) => void
@@ -58,14 +70,13 @@ export const BookCover = ({
 				<span className={styles.spine} />
 				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
 				<span className={styles.badge}>{book.format.toUpperCase()}</span>
-				{(status === 'reading' || status === 'finished') && (
+				{status && (
 					<span
 						className={styles.statusBadge}
 						data-status={status}
 						aria-hidden="true"
 					>
-						{status === 'finished' && <Icon name="check" />}
-						{status === 'finished' ? '完了' : '途中'}
+						<Icon name={statusIcons[status]} />
 					</span>
 				)}
 			</span>
@@ -84,8 +95,7 @@ export const BookshelfBook = ({
 	const descriptionId = useId()
 	const status =
 		statuses === undefined ? undefined : statusOf(statuses, book.id)
-	const statusLabel =
-		status === 'reading' ? '、途中' : status === 'finished' ? '、完了' : ''
+	const statusLabel = status ? statusLabels[status] : ''
 	return (
 		<button
 			className={styles.book}

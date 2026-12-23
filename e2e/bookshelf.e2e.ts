@@ -90,7 +90,7 @@ const numberedSeries = (length: number) =>
 
 // Shelf covers in every sort mode are buttons that open the book directly.
 const coverButtons = (region: Locator) =>
-	region.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+	region.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ })
 
 const mockLibrary = async (
 	page: Page,
@@ -334,7 +334,9 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		'/bookshelf/series?name=%E6%98%9F%E3%81%AE%E6%97%85&from=%2Fbookshelf',
 	)
 	const row = all.getByRole('list', { name: '星の旅の本' })
-	const volumes = row.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+	const volumes = row.getByRole('button', {
+		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+	})
 	await expect(volumes).toHaveCount(2)
 	await expect(volumes.nth(0)).toHaveAccessibleName(/巻2/)
 	await expect(volumes.nth(1)).toHaveAccessibleName(/巻10/)
@@ -348,7 +350,9 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	])
 
 	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
-	const recentBooks = recent.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+	const recentBooks = recent.getByRole('button', {
+		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+	})
 	await expect(recentBooks).toHaveCount(3)
 	await expect(page.getByLabel('シリーズ', { exact: true })).toHaveCount(0)
 	await expect(recentBooks.nth(0)).toHaveAccessibleName(/別作品/)
@@ -446,7 +450,9 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	await page.getByLabel('表示順').selectOption('newest')
 	await page.setViewportSize({ width: 720, height: 748 })
 	await expect(
-		recent.getByRole('button', { name: /、(EPUB|ZIP)$/ }),
+		recent.getByRole('button', {
+			name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+		}),
 	).toHaveCount(2)
 	// 収まりきる場合も前へ／次へは常時表示され、無効状態になる。
 	for (const name of [
@@ -482,7 +488,9 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	const footerBox = await footer.boundingBox()
 	const mainBox = await page.getByRole('main').boundingBox()
 	const lastBookBox = await all
-		.getByRole('button', { name: /未分類.*、(EPUB|ZIP)$/ })
+		.getByRole('button', {
+			name: /未分類.*、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+		})
 		.boundingBox()
 	expect(footerBox).not.toBeNull()
 	expect(mainBox).not.toBeNull()
@@ -494,12 +502,10 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	expect(mainBox!.y + mainBox!.height).toBeLessThanOrEqual(footerBox!.y + 1)
 })
 
-test('bookshelf shows, filters, and manually changes reading statuses', async ({
-	page,
-}) => {
+test('bookshelf shows and filters reading status icons', async ({ page }) => {
 	const shelf = books.slice(0, 3)
 	await mockLibrary(page, shelf)
-	const writes = await mockReadingStatuses(page, {
+	await mockReadingStatuses(page, {
 		[books[0]!.id]: 'finished',
 		[books[1]!.id]: 'reading',
 	})
@@ -512,34 +518,31 @@ test('bookshelf shows, filters, and manually changes reading statuses', async ({
 	const finished = all.getByRole('button', {
 		name: '巻10.epub、EPUB、完了',
 	})
-	await expect(finished.locator('[data-status="finished"]')).toHaveText('完了')
+	await expect(finished.locator('[data-status="finished"]')).toHaveText('')
+	await expect(finished.locator('[data-status="finished"] svg')).toHaveCount(1)
 	const reading = all.getByRole('button', { name: '巻2.epub、EPUB、途中' })
-	await expect(reading.locator('[data-status="reading"]')).toHaveText('途中')
+	await expect(reading.locator('[data-status="reading"]')).toHaveText('')
+	await expect(reading.locator('[data-status="reading"] svg')).toHaveCount(1)
 	const unread = all.getByRole('button', {
-		name: '別作品.zip、ZIP',
+		name: '別作品.zip、ZIP、未読',
 		exact: true,
 	})
-	await expect(unread.locator('[data-status]')).toHaveCount(0)
+	await expect(unread.locator('[data-status="unread"]')).toHaveText('')
+	await expect(unread.locator('[data-status="unread"] svg')).toHaveCount(1)
 
 	await page.getByLabel('読書状態').selectOption('unread')
 	const visibleBooks = all.getByRole('button', { name: /、(EPUB|ZIP)/ })
 	await expect(visibleBooks).toHaveCount(1)
-	await expect(visibleBooks.first()).toHaveAccessibleName('別作品.zip、ZIP')
+	await expect(visibleBooks.first()).toHaveAccessibleName(
+		'別作品.zip、ZIP、未読',
+	)
 	await page.getByRole('button', { name: '条件をクリア' }).click()
 	await expect(visibleBooks).toHaveCount(3)
 
 	await openSeries(page, '星の旅')
-	const control = page.getByLabel('巻2.epubの読書状態')
-	await expect(control).toHaveValue('reading')
-	await control.selectOption('finished')
-	await expect
-		.poll(() => writes.filter((write) => write.method === 'PUT'))
-		.toHaveLength(1)
-	expect(writes[0]).toMatchObject({
-		method: 'PUT',
-		bookId: books[1]!.id,
-	})
-	expect(writes[0]?.body).toEqual({ status: 'finished' })
+	await expect(page.getByRole('combobox', { name: /の読書状態/ })).toHaveCount(
+		0,
+	)
 })
 
 test('zip reader reports finished only after a user reaches the last page', async ({
@@ -588,15 +591,15 @@ test('keeps a long series in one scrollable carousel row at phone width', async 
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.goto('/bookshelf')
 	const row = page.getByRole('list', { name: `${seriesName}の本` })
-	await expect(row.getByRole('button', { name: /、(EPUB|ZIP)$/ })).toHaveCount(
-		8,
-	)
+	await expect(
+		row.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ }),
+	).toHaveCount(8)
 	const first = await row
-		.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+		.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ })
 		.first()
 		.boundingBox()
 	const last = await row
-		.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+		.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ })
 		.last()
 		.boundingBox()
 	expect(first).not.toBeNull()
@@ -672,7 +675,9 @@ test('series detail keeps exact names, volumes and reader return through direct 
 	await expect(page.getByText('著者: 星野 文', { exact: true })).toBeVisible()
 	await expect(page.getByText('別の著者')).toHaveCount(0)
 	const list = page.getByRole('list', { name: `${seriesName}の収録本` })
-	const openVolumes = list.getByRole('button', { name: /、(EPUB|ZIP)$/ })
+	const openVolumes = list.getByRole('button', {
+		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+	})
 	await expect(list.getByRole('button')).toHaveCount(4)
 	await expect(openVolumes).toHaveCount(2)
 	await expect(openVolumes.nth(0)).toHaveAccessibleName(/巻2/)
@@ -898,7 +903,7 @@ test('bookshelf omits the recently-read shelf and links to the history page', as
 	await expect(
 		all
 			.getByRole('list', { name: 'シリーズ未設定の本' })
-			.getByRole('button', { name: /、(EPUB|ZIP)$/ }),
+			.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ }),
 	).toHaveCount(10)
 })
 
@@ -2200,8 +2205,7 @@ test('losing catalog access during an edit keeps the saved volumes and asks to l
 	await mockLibrary(page, books)
 	await page.goto('/bookshelf/series?name=星の旅')
 	const volume = page.getByRole('button', {
-		name: '巻2.epub、EPUB',
-		exact: true,
+		name: /^巻2\.epub、EPUB(、(?:未読|途中|完了))?$/,
 	})
 	await expect(volume).toBeVisible()
 	await page.route('**/api/books', (route) =>
@@ -2302,6 +2306,6 @@ test('renaming a series moves the page to the new name and keeps the return orig
 	expect(url.searchParams.get('from')).toBe('/bookshelf')
 	// The moved volume must still be listed under the new name, not a stale page list.
 	await expect(
-		page.getByRole('button', { name: '改名1.zip、ZIP', exact: true }),
+		page.getByRole('button', { name: '改名1.zip、ZIP、未読', exact: true }),
 	).toBeVisible()
 })

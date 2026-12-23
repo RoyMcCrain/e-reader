@@ -341,18 +341,16 @@
 	position: absolute;
 	bottom: 0.6rem;
 	left: 0.6rem;
-	display: inline-flex;
-	align-items: center;
-	gap: 0.2rem;
-	padding: 0.08rem 0.4rem;
-	border-radius: 999px;
-	font-size: 0.7rem;
-	font-weight: 600;
-	line-height: 1.4;
+	display: grid;
+	place-items: center;
+	width: 1.35rem;
+	height: 1.35rem;
+	padding: 0;
+	border-radius: 50%;
 }
 .statusBadge svg {
-	width: 0.8rem;
-	height: 0.8rem;
+	width: 0.85rem;
+	height: 0.85rem;
 }
 .statusBadge[data-status='finished'] {
 	background: var(--accent);
@@ -362,6 +360,11 @@
 	border: 1px solid var(--accent);
 	background: var(--paper-glass);
 	color: var(--accent);
+}
+.statusBadge[data-status='unread'] {
+	border: 1px solid var(--control-border);
+	background: var(--paper-glass);
+	color: var(--muted);
 }
 .srOnly {
 	position: absolute;

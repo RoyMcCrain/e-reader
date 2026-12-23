@@ -21,8 +21,7 @@ import {
 import { fileBaseName } from '#lib/library/file-name'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import type { SavedSeries } from '#lib/library/read-later'
-import { parseBookStatus, statusOf } from '#lib/library/reading-status'
-import type { BookStatus, ReadingStatuses } from '#lib/library/reading-status'
+import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Library.module.css'
@@ -48,64 +47,37 @@ const SeriesBookList = ({
 	savedIds,
 	toggleBookSave,
 	statuses,
-	setStatus,
-	savingIds,
-	error,
 }: SeriesDetailsProps & {
 	latest?: ReturnType<typeof latestReadBook>
 	statuses?: ReadingStatuses
-	setStatus: (bookId: string, status: BookStatus) => Promise<void>
-	savingIds: ReadonlySet<string>
-	error: string
 }) => {
 	const title = seriesName ?? 'シリーズ未設定'
 	if (loading || listError) return null
 	if (!books.length) return <p>このシリーズの本は見つかりません。</p>
 	return (
-		<>
-			<ul className={styles.books} aria-label={`${title}の収録本`}>
-				{sortBooks(books, 'title').map((book) => (
-					<li
-						key={book.id}
-						className={book.id === latest?.book.id ? styles.latest : undefined}
-						aria-current={book.id === latest?.book.id ? 'true' : undefined}
-					>
-						<div className={styles.seriesBook}>
-							<BookshelfBook
-								book={book}
-								busyId={busyId}
-								openBook={openBook}
-								statuses={statuses}
-							/>
-							<SaveButton
-								book={book}
-								saved={savedIds.has(book.id)}
-								onToggle={toggleBookSave}
-							/>
-						</div>
-						<select
-							className={styles.statusSelect}
-							aria-label={`${book.name}の読書状態`}
-							value={statusOf(statuses, book.id)}
-							disabled={statuses === undefined || savingIds.has(book.id)}
-							onChange={(event) => {
-								const next = parseBookStatus(event.currentTarget.value)
-								if (next) void setStatus(book.id, next)
-							}}
-						>
-							<option value="unread">未読</option>
-							<option value="reading">途中</option>
-							<option value="finished">完了</option>
-						</select>
-					</li>
-				))}
-			</ul>
-			{error && (
-				<p role="alert" className={styles.error}>
-					{error}
-				</p>
-			)}
-		</>
+		<ul className={styles.books} aria-label={`${title}の収録本`}>
+			{sortBooks(books, 'title').map((book) => (
+				<li
+					key={book.id}
+					className={book.id === latest?.book.id ? styles.latest : undefined}
+					aria-current={book.id === latest?.book.id ? 'true' : undefined}
+				>
+					<div className={styles.seriesBook}>
+						<BookshelfBook
+							book={book}
+							busyId={busyId}
+							openBook={openBook}
+							statuses={statuses}
+						/>
+						<SaveButton
+							book={book}
+							saved={savedIds.has(book.id)}
+							onToggle={toggleBookSave}
+						/>
+					</div>
+				</li>
+			))}
+		</ul>
 	)
 }
 
@@ -233,7 +205,7 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 	const authors = authorNames.join('、')
 	const ready = !loading && !listError
 	const latest = useLatestRead(selected, ready)
-	const { statuses, setStatus, savingIds, error } = useReadingStatuses()
+	const { statuses } = useReadingStatuses()
 	return (
 		<main className={`${styles.library} ${styles.series}`}>
 			<header className={styles.seriesBar}>
@@ -267,9 +239,6 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 				books={selected}
 				latest={latest}
 				statuses={statuses}
-				setStatus={setStatus}
-				savingIds={savingIds}
-				error={error}
 			/>
 			<RelatedSeries
 				ready={ready}

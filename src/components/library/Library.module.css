@@ -81,14 +81,6 @@
 .seriesBook {
 	position: relative;
 }
-.statusSelect {
-	width: 100%;
-	margin-top: 6px;
-}
-.statusSelect:focus-visible {
-	outline: 3px solid var(--focus);
-}
-
 .book {
 	display: flex;
 	width: 100%;

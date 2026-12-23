@@ -41,7 +41,7 @@
 | 未読       | 読書画面でページを進めた（6.2）         | 途中       | `POST`（開始）                               |
 | 未読・途中 | 読書画面で最後のページに到達した（6.2） | 完了       | `PUT finished`（5.4 の古い報告は無視される） |
 | 完了       | 読書画面でページを進めた                | 完了のまま | なし（`POST` はサーバーで無視される）        |
-| 任意       | シリーズ詳細で利用者が選んだ（7.4）     | 選んだ状態 | `PUT` または `DELETE`                        |
+| 任意       | 書籍情報で利用者が選んだ（7.4）         | 選んだ状態 | `PUT` または `DELETE`                        |
 
 完了の本を読み直しても、自動で途中には戻さない。戻すのは利用者の手動操作だけにする。
 
@@ -89,7 +89,7 @@ export const readingStatuses = sqliteTable(
 - 境界と同じ時刻の行は完了になる（`<=`）。
 - `updated_at = 0` の古い行は完了になる。
 - デプロイまでに増えた読書位置は、境界より新しいので途中になる。
-- 移行後は、利用者がシリーズ詳細（7.4）から1冊ずつ直せる。
+- 移行後は、利用者が開いている本の書籍情報（7.4）から1冊ずつ直せる。
 
 ### 4.2 移行 SQL
 
@@ -258,7 +258,7 @@ export type StatusFilter = (typeof statusFilterOptions)[number]['value']
 
 - ZIP の `atEnd` は、`updateZip` の中の `finished`（`isFinishedSpread` の結果）を使う。`updateZip` の戻り値を `{ atEnd: finished }` に変え、`updateZip` が途中で return した場合（世代が変わった等）は `undefined` を返す。`undefined` のときは報告しない。
 - `scheduleZipUpdate`（再描画）と `open-reader-file.ts` の初回表示の `updateZip` では報告しない。
-- 1ページだけの ZIP は、開いた時点で最後のページなので自動では完了にならない。利用者がシリーズ詳細（7.4）で完了にする。
+- 1ページだけの ZIP は、開いた時点で最後のページなので自動では完了にならない。利用者が書籍情報（7.4）で完了にする。
 - 1回開いている間に、開始と完了はそれぞれ最大1回だけ送る。完了を送ったら開始は送らない。
 - ローカルファイルも、既存の読書位置と同じく SHA-256 の `bookId` で送る。
 
@@ -360,21 +360,28 @@ interface StatusView {
 
 色はすべて `src/routes/styles.css` の既存変数を使う（`DESIGN.md`）。新しい色変数は作らない。
 
-### 7.1 表紙の状態ラベル（REQ-4）
+### 7.1 表紙の状態アイコン（REQ-4）
 
 `BookCard.tsx` を変更する。
 
 - `BookActions` に `statuses?: ReadingStatuses` を追加する。`BookshelfBook` は `statusOf(statuses, book.id)` を計算し、`BookCover` に `status` として渡す。`statuses` がなければ状態を出さない。
-- `BookCover` に `status?: BookStatus` を追加する。`reading` と `finished` のときだけ、`.cover` の中に次を描画する。
+- `BookCover` に `status?: BookStatus` を追加する。`status` があるとき、`.cover` の中に次を描画する。未読は `circle`、途中は `clock`、完了は `check` のアイコンにする。
 
 ```tsx
 <span className={styles.statusBadge} data-status={status} aria-hidden="true">
-	{status === 'finished' && <Icon name="check" />}
-	{status === 'finished' ? '完了' : '途中'}
+	<Icon
+		name={
+			status === 'finished'
+				? 'check'
+				: status === 'reading'
+					? 'clock'
+					: 'circle'
+		}
+	/>
 </span>
 ```
 
-- `BookshelfBook` の `aria-label` は、状態が途中・完了のときだけ末尾に `、途中` / `、完了` を付ける（例: `巻1.epub、EPUB、完了`）。未読のときは変えない（既存 E2E の名前を保つため）。
+- `BookshelfBook` の `aria-label` は、状態があるとき末尾に `、未読` / `、途中` / `、完了` を付ける（例: `巻1.epub、EPUB、完了`）。
 
 `Bookshelf.module.css` に追加する。
 
@@ -383,18 +390,16 @@ interface StatusView {
 	position: absolute;
 	bottom: 0.6rem;
 	left: 0.6rem;
-	display: inline-flex;
-	align-items: center;
-	gap: 0.2rem;
-	padding: 0.08rem 0.4rem;
-	border-radius: 999px;
-	font-size: 0.7rem;
-	font-weight: 600;
-	line-height: 1.4;
+	display: grid;
+	place-items: center;
+	width: 1.35rem;
+	height: 1.35rem;
+	padding: 0;
+	border-radius: 50%;
 }
 .statusBadge svg {
-	width: 0.8rem;
-	height: 0.8rem;
+	width: 0.85rem;
+	height: 0.85rem;
 }
 .statusBadge[data-status='finished'] {
 	background: var(--accent);
@@ -404,6 +409,11 @@ interface StatusView {
 	border: 1px solid var(--accent);
 	background: var(--paper-glass);
 	color: var(--accent);
+}
+.statusBadge[data-status='unread'] {
+	border: 1px solid var(--control-border);
+	background: var(--paper-glass);
+	color: var(--muted);
 }
 ```
 
@@ -459,35 +469,16 @@ interface StatusView {
 - `OfflineShelf` にも `status` と `statuses` を渡し、`filters` に含める（保存済みの本も同じ条件で絞る）。
 - `AllBooks`、`RecentBooks`、`SeriesCarousel` は `BookActions` 経由で `statuses` を受け取り、`BookshelfBook` に渡す。
 
-### 7.4 シリーズ詳細での手動変更（REQ-1）
+### 7.4 書籍情報での手動変更（REQ-1）
 
-`SeriesDetails.tsx` の `SeriesBookList` を変更する。
+手動変更は、開いている1冊だけを対象にする。シリーズ詳細には状態アイコンを表示するが、変更用の選択肢は置かない。
 
-- `SeriesDetails` で `useReadingStatuses()` を呼び、`statuses`、`setStatus`、`savingIds`、`error` を `SeriesBookList` に渡す。
-- `BookshelfBook` に `statuses` を渡す（表紙に状態ラベルが出る）。
-- 各 `<li>` の `.seriesBook` の直後に次を置く。
-
-```tsx
-<select
-	className={styles.statusSelect}
-	aria-label={`${book.name}の読書状態`}
-	value={statusOf(statuses, book.id)}
-	disabled={statuses === undefined || savingIds.has(book.id)}
-	onChange={(event) => {
-		const next = parseBookStatus(event.currentTarget.value)
-		if (next) void setStatus(book.id, next)
-	}}
->
-	<option value="unread">未読</option>
-	<option value="reading">途中</option>
-	<option value="finished">完了</option>
-</select>
-```
-
-- 送信中の本の select は無効にする（同じ本への連続変更で、応答順により画面と D1 がずれるのを防ぐ）。
-- `statuses` が `undefined` のとき、`statusOf` は `'unread'` を返すが `disabled` なので変更できない。
-- `error` があれば、収録本リストの直後に `<p role="alert" className={styles.error}>{error}</p>` を出す。
-- `Library.module.css` に `.statusSelect { width: 100%; margin-top: 6px; }` と `:focus-visible` の outline（`3px solid var(--focus)`）を追加する。
+- `SeriesDetails` では `useReadingStatuses()` の `statuses` だけを `SeriesBookList` に渡し、`BookshelfBook` に渡す（表紙に状態アイコンが出る）。
+- `CurrentBookEditor.tsx` で `useReadingStatuses()` を呼び、書庫にある開いている本の書籍情報フォームへ読書状態の操作を追加する。
+- 操作は文字の select ではなく、次のアイコンボタンにする: 未読は `circle`、途中は `clock`、完了は `check`。各ボタンは `aria-label="読書状態を未読にする"` などを持ち、現在の状態だけ `aria-pressed="true"` と強調表示にする。
+- `statuses` が `undefined` の間、またはその本が `savingIds` にある間は無効にする。現在と同じ状態を押しても送らない。違う状態を押したときだけ `setStatus(book.id, status)` を呼ぶ。
+- `error` があれば、アイコンボタンの下に `<p role="alert" className={styles.error}>{error}</p>` を出す。
+- 書籍情報の skeleton には読書状態の行も含め、読み込み完了時に下の設定が動かないようにする。
 
 ## 8. 変更するファイル
 
@@ -506,7 +497,7 @@ interface StatusView {
 | `src/lib/library/bookshelf.ts`                                                                                                                                                                 | 7.3                                                                                                               |
 | `src/components/library/BookCard.tsx`、`Bookshelf.module.css`                                                                                                                                  | 7.1                                                                                                               |
 | `src/components/library/Bookshelf.tsx`、`BookshelfFilterControls.tsx`、`bookshelf-types.ts`、`BookshelfResults.tsx`、`BookshelfBookSections.tsx`、`OfflineShelf.tsx`                           | 7.2、7.3                                                                                                          |
-| `src/components/library/SeriesDetails.tsx`、`Library.module.css`                                                                                                                               | 7.4                                                                                                               |
+| `src/components/library/SeriesDetails.tsx`、`CurrentBookEditor.tsx`、`CurrentBookEditor.module.css`                                                                                            | 7.4                                                                                                               |
 | `vitest.config.ts`                                                                                                                                                                             | `exclude` に `src/server/reading-status-d1.test.ts` を追加                                                        |
 | `README.md`                                                                                                                                                                                    | 本棚の説明に読書状態・絞り込み・手動変更を追記                                                                    |
 | `docs/r2-manual.md`                                                                                                                                                                            | 本を作り直して ID が変わる場合、`reading_positions` に加えて `reading_statuses` の `book_id` も移し替える旨を追記 |
@@ -567,11 +558,11 @@ interface StatusView {
 - GET と PUT で D1 が例外を投げると 503（`env.DB` の `prepare` が例外を投げる最小のスタブを渡す）
 - データ移行: 新規マイグレーションを適用する前に `reading_positions` に `updated_at` が `0`・`1796440664`・`1796440665` の行を入れ、適用後に 4.1 の条件どおり振り分けられる（順に完了・完了・途中）
 
-### 9.3 E2E（`e2e/bookshelf.e2e.ts` に2件まで）
+### 9.3 E2E
 
 既存テストと同じく `page.route` で API を差し替える。
 
-1. 本棚: 完了・途中・未読の本が1冊ずつある。完了の表紙に「完了」、途中の表紙に「途中」が見え、未読には出ない。冊数表示が `未読 1 冊 · 途中 1 冊 · 完了 1 冊`。「読書状態」で「未読」を選ぶと未読の本だけ、「条件をクリア」で全冊に戻る。シリーズ詳細で `<書名>の読書状態` を「完了」にすると `PUT /api/reading-status/<id>` が `{"status":"finished"}` で送られる。
+1. 本棚: 完了・途中・未読の本が1冊ずつある。3冊とも表紙に文字のない状態アイコンが見える。冊数表示が `未読 1 冊 · 途中 1 冊 · 完了 1 冊`。「読書状態」で「未読」を選ぶと未読の本だけ、「条件をクリア」で全冊に戻る。シリーズ詳細には手動変更用の選択肢がない。書籍情報では `読書状態を完了にする` を押すと `PUT /api/reading-status/<id>` が `{"status":"finished"}` で送られる。
 2. 読書画面: 2ページの ZIP（`makeZip(2)`）を開いた時点では `/api/reading-status/<id>` へのリクエストが0件。`turnPage` で最後のページに進むと、`PUT` が1件だけ送られ、本文の `status` が `finished`、`reportedAt` が数値である。既存の「shows a close card at the end when there is no next volume」と同じ準備を使う。
 
 `/api/reading-status` を差し替えていない既存 E2E では、状態の取得は失敗扱いになり、表示は変わらない（7.2 の「読書状態を取得できません。」だけが増える）。既存 E2E がこの文言で壊れる場合は、壊れたテストに `/api/reading-status` の route を追加して直す。テストを skip にしない。
@@ -590,8 +581,8 @@ interface StatusView {
 4. `CI=true vp run test:e2e --workers 1` が通る
 5. `vp lint` で `useEffect` 禁止ルールに違反しない
 6. `rg -o 'var\(--[a-z0-9-]+\)' src` で未定義の色変数を参照していない
-7. `http://localhost:5173/?mock=1` の本棚で、状態ラベル・冊数・絞り込み・シリーズ詳細の変更が動く。スマートフォン幅（390px）で表紙のラベルとフッターがはみ出さない（`scrollWidth <= clientWidth`）
-8. PR 本文に、見た目の変更点（左下の状態ラベル）と 9.4 の結果を書く
+7. `http://localhost:5173/?mock=1` の本棚で、状態アイコン・冊数・絞り込みが動き、開いた本の書籍情報で状態を変更できる。スマートフォン幅（390px）で表紙のアイコンとフッターがはみ出さない（`scrollWidth <= clientWidth`）
+8. PR 本文に、見た目の変更点（左下の状態アイコン）と 9.4 の結果を書く
 9. 本番 D1 と Cloudflare R2 に書き込んでいない
 
 ## 11. 実装順
