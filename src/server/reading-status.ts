@@ -31,6 +31,8 @@ const reply = (
 		},
 	})
 
+const nowSeconds = () => Math.floor(Date.now() / 1000)
+
 const validBookId = (value: string) => /^[a-f0-9]{64}$/u.test(value)
 
 const originAllowed = (request: Request) =>
@@ -124,7 +126,7 @@ const putStatus = async (
 		input.reportedAt === undefined
 			? base
 			: `${base} WHERE reading_statuses.updated_at <= excluded.updated_at`
-	const updatedAt = input.reportedAt ?? Math.floor(Date.now() / 1000)
+	const updatedAt = input.reportedAt ?? nowSeconds()
 	await db.prepare(query).bind(userId, bookId, input.status, updatedAt).run()
 	return statusReply(db, userId, bookId)
 }
@@ -168,7 +170,7 @@ const writeStartStatus = (
 ) => {
 	if (!validReportedAt(body.reportedAt))
 		return reply({ error: 'invalid payload' }, 400)
-	return postStatus(db, userId, bookId, body.reportedAt)
+	return postStatus(db, userId, bookId, Math.min(body.reportedAt, nowSeconds()))
 }
 
 const writePutStatus = (
@@ -183,7 +185,11 @@ const writePutStatus = (
 		(reportedAt !== undefined && !validReportedAt(reportedAt))
 	)
 		return reply({ error: 'invalid payload' }, 400)
-	return putStatus(db, userId, bookId, { status, reportedAt })
+	return putStatus(db, userId, bookId, {
+		status,
+		reportedAt:
+			reportedAt === undefined ? undefined : Math.min(reportedAt, nowSeconds()),
+	})
 }
 
 const writeReadingStatus = async (
