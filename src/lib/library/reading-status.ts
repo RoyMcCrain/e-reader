@@ -124,7 +124,9 @@ interface PendingStatus {
 
 type PendingStatuses = Record<string, PendingStatus>
 
-const pendingKey = 'shiori.reading-status.pending.v1'
+const pendingPrefix = 'shiori.reading-status.pending.v2.'
+const legacyPendingKey = 'shiori.reading-status.pending.v1'
+const pendingKeyFor = (bookId: string) => `${pendingPrefix}${bookId}`
 const inflight = new Set<Promise<void>>()
 
 const parsePending = (item: unknown): PendingStatus | undefined => {
@@ -140,32 +142,40 @@ const parsePending = (item: unknown): PendingStatus | undefined => {
 	return { op, reportedAt }
 }
 
-const readPending = (): PendingStatuses => {
+const readPendingEntry = (bookId: string) => {
 	try {
-		const raw = globalThis.localStorage?.getItem(pendingKey)
-		if (!raw) return {}
-		const data: unknown = JSON.parse(raw)
-		if (!isRecord(data)) return {}
-		const values: PendingStatuses = {}
-		for (const [bookId, item] of Object.entries(data)) {
-			if (!validBookId(bookId)) continue
-			const entry = parsePending(item)
-			if (entry) values[bookId] = entry
-		}
-		return values
+		const raw = globalThis.localStorage?.getItem(pendingKeyFor(bookId))
+		return raw ? parsePending(JSON.parse(raw) as unknown) : undefined
 	} catch {
-		return {}
+		return undefined
 	}
 }
 
-const writePending = (values: PendingStatuses) => {
+const pendingFromKey = (storage: Storage, key: string) => {
+	if (!key.startsWith(pendingPrefix)) return undefined
+	const bookId = key.slice(pendingPrefix.length)
+	if (!validBookId(bookId)) return undefined
+	const raw = storage.getItem(key)
+	if (!raw) return undefined
+	const entry = parsePending(JSON.parse(raw) as unknown)
+	return entry ? ([bookId, entry] as const) : undefined
+}
+
+const readPending = (): PendingStatuses => {
+	const values: PendingStatuses = {}
 	try {
-		if (Object.keys(values).length === 0)
-			globalThis.localStorage?.removeItem(pendingKey)
-		else globalThis.localStorage?.setItem(pendingKey, JSON.stringify(values))
+		const storage = globalThis.localStorage
+		if (!storage) return values
+		for (let index = 0; index < storage.length; index += 1) {
+			const key = storage.key(index)
+			if (!key) continue
+			const pending = pendingFromKey(storage, key)
+			if (pending) values[pending[0]] = pending[1]
+		}
 	} catch {
-		// Pending writes are best-effort when storage is unavailable.
+		return values
 	}
+	return values
 }
 
 const samePending = (
@@ -183,16 +193,46 @@ const preferredPending = (
 }
 
 const storePending = (bookId: string, entry: PendingStatus) => {
-	const values = readPending()
-	values[bookId] = preferredPending(values[bookId], entry)
-	writePending(values)
+	try {
+		const current = readPendingEntry(bookId)
+		globalThis.localStorage?.setItem(
+			pendingKeyFor(bookId),
+			JSON.stringify(preferredPending(current, entry)),
+		)
+	} catch {
+		// Pending writes are best-effort when storage is unavailable.
+	}
 }
 
 const removePending = (bookId: string, entry?: PendingStatus) => {
-	const values = readPending()
-	if (entry && !samePending(values[bookId], entry)) return
-	delete values[bookId]
-	writePending(values)
+	try {
+		const current = readPendingEntry(bookId)
+		if (entry && !samePending(current, entry)) return
+		globalThis.localStorage?.removeItem(pendingKeyFor(bookId))
+	} catch {
+		// Pending writes are best-effort when storage is unavailable.
+	}
+}
+
+const migrateLegacyEntries = (data: unknown) => {
+	if (!isRecord(data)) return
+	for (const [bookId, item] of Object.entries(data)) {
+		if (!validBookId(bookId)) continue
+		const entry = parsePending(item)
+		if (entry) storePending(bookId, entry)
+	}
+}
+
+const migrateLegacyPending = () => {
+	try {
+		const storage = globalThis.localStorage
+		const raw = storage?.getItem(legacyPendingKey)
+		if (!storage || !raw) return
+		migrateLegacyEntries(JSON.parse(raw) as unknown)
+		storage.removeItem(legacyPendingKey)
+	} catch {
+		// Leave legacy data in place if storage is unavailable or malformed.
+	}
 }
 
 export const sendStatusWrite = (
@@ -219,6 +259,7 @@ export const waitStatusWrites = async () => {
 }
 
 const flush = async (signal?: AbortSignal) => {
+	migrateLegacyPending()
 	for (const [bookId, entry] of Object.entries(readPending())) {
 		if (signal?.aborted) return
 		if (!samePending(readPending()[bookId], entry)) continue
@@ -249,7 +290,13 @@ export const restorePendingStatus = (
 
 export const clearPendingStatuses = () => {
 	try {
-		globalThis.localStorage?.removeItem(pendingKey)
+		const storage = globalThis.localStorage
+		if (!storage) return
+		for (let index = storage.length - 1; index >= 0; index -= 1) {
+			const key = storage.key(index)
+			if (key?.startsWith(pendingPrefix)) storage.removeItem(key)
+		}
+		storage.removeItem(legacyPendingKey)
 	} catch {
 		// Storage cleanup is best-effort.
 	}

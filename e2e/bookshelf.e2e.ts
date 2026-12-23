@@ -204,7 +204,12 @@ const mockReadingStatuses = async (
 			{ status, updatedAt: 100 + index },
 		]),
 	)
-	const writes: { method: string; bookId: string; body: unknown }[] = []
+	const writes: {
+		method: string
+		bookId: string
+		body: unknown
+		contentType?: string
+	}[] = []
 	await page.route('**/api/reading-status', (route) =>
 		route.fulfill({
 			status: 200,
@@ -222,7 +227,12 @@ const mockReadingStatuses = async (
 		const bookId = new URL(request.url()).pathname.split('/').at(-1)!
 		if (request.method() === 'PUT') {
 			const body = request.postDataJSON() as unknown
-			writes.push({ method: 'PUT', bookId, body })
+			writes.push({
+				method: 'PUT',
+				bookId,
+				body,
+				contentType: request.headers()['content-type'],
+			})
 			const status = (body as { status?: 'reading' | 'finished' }).status
 			if (status) statuses.set(bookId, { status, updatedAt: 1000 })
 			await route.fulfill({
@@ -235,7 +245,12 @@ const mockReadingStatuses = async (
 			return
 		}
 		if (request.method() === 'POST') {
-			writes.push({ method: 'POST', bookId, body: request.postDataJSON() })
+			writes.push({
+				method: 'POST',
+				bookId,
+				body: request.postDataJSON(),
+				contentType: request.headers()['content-type'],
+			})
 			if (!statuses.has(bookId))
 				statuses.set(bookId, { status: 'reading', updatedAt: 1000 })
 		}
@@ -549,10 +564,10 @@ test('zip reader reports finished only after a user reaches the last page', asyn
 	page,
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 })
-	const archive = await makeZip(2)
+	const archive = await makeZip(3)
 	const book = {
 		id: createHash('sha256').update(archive).digest('hex'),
-		name: '二ページ.zip',
+		name: '三ページ.zip',
 		format: 'zip',
 		size: archive.length,
 		uploadedAt: '2024-01-01T00:00:00Z',
@@ -562,18 +577,32 @@ test('zip reader reports finished only after a user reaches the last page', asyn
 	await page.goto('/bookshelf')
 	await page
 		.getByRole('region', { name: '最近アップロードされた本' })
-		.getByRole('button', { name: '二ページ.zip、ZIP' })
+		.getByRole('button', { name: '三ページ.zip、ZIP' })
 		.click()
-	await expect(page.getByRole('img', { name: '画像 1 / 2' })).toBeVisible()
+	await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()
+	await page.waitForTimeout(300)
 	expect(writes).toHaveLength(0)
 
 	await turnPage(page, true)
-	await expect.poll(() => writes).toHaveLength(1)
-	expect(writes[0]?.method).toBe('PUT')
+	await expect(page.getByRole('img', { name: '画像 2 / 3' })).toBeVisible()
+	await expect.poll(() => writes.length).toBe(1)
+	expect(writes[0]?.method).toBe('POST')
 	expect(writes[0]?.bookId).toBe(book.id)
-	expect(writes[0]?.body).toMatchObject({ status: 'finished' })
-	const firstBody = writes[0]?.body as { reportedAt?: unknown } | undefined
-	expect(typeof firstBody?.reportedAt).toBe('number')
+	expect(writes[0]?.contentType).toBe('application/json')
+	expect(typeof (writes[0]!.body as { reportedAt?: unknown }).reportedAt).toBe(
+		'number',
+	)
+
+	await turnPage(page, true)
+	await expect(page.getByRole('img', { name: '画像 3 / 3' })).toBeVisible()
+	await expect.poll(() => writes.length).toBe(2)
+	expect(writes[1]?.method).toBe('PUT')
+	expect(writes[1]?.bookId).toBe(book.id)
+	expect(writes[1]?.body).toMatchObject({ status: 'finished' })
+	expect(writes[1]?.contentType).toBe('application/json')
+	expect(typeof (writes[1]!.body as { reportedAt?: unknown }).reportedAt).toBe(
+		'number',
+	)
 })
 
 test('keeps a long series in one scrollable carousel row at phone width', async ({
