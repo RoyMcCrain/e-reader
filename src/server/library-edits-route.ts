@@ -5,6 +5,12 @@ import type { BookChanges, BookEditRequest } from '#lib/library/book-edits.ts'
 import { fileNameMatchesFormat } from '#lib/library/file-name.ts'
 import type { LibraryResponse } from '#lib/library/types.ts'
 import {
+	isJsonRequest,
+	reply,
+	readCappedBody,
+	sameOrigin,
+} from '#server/http.ts'
+import {
 	applyBookEdit,
 	applySeriesRename,
 	editPatch,
@@ -15,64 +21,13 @@ import {
 	withPendingEdit,
 } from '#server/library-edits.ts'
 
-const headers = {
-	'Cache-Control': 'private, no-store',
-	'X-Content-Type-Options': 'nosniff',
-}
-
-const reply = (body: unknown, status = 200) =>
-	new Response(JSON.stringify(body), {
-		status,
-		headers: {
-			...headers,
-			'Content-Type': 'application/json; charset=utf-8',
-		},
-	})
-
-const bodyLimit = 100 * 1024
-
-// Reads the streamed body with its own byte cap; Content-Length is never trusted.
-type BodyResult = { text: string } | { status: 400 | 413 }
-
-const readLimitedBody = async (request: Request): Promise<BodyResult> => {
-	const reader = request.body?.getReader()
-	if (!reader) return { status: 400 }
-	const chunks: Uint8Array[] = []
-	let size = 0
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		size += value.byteLength
-		if (size > bodyLimit) {
-			await reader.cancel()
-			return { status: 413 }
-		}
-		chunks.push(value)
-	}
-	const bytes = new Uint8Array(size)
-	let offset = 0
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset)
-		offset += chunk.byteLength
-	}
-	return { text: new TextDecoder().decode(bytes) }
-}
-
-const isJsonContentType = (request: Request) =>
-	request.headers
-		.get('Content-Type')
-		?.split(';', 1)[0]
-		?.trim()
-		.toLowerCase() === 'application/json'
-
-const isSameOrigin = (request: Request) =>
-	request.headers.get('Origin') === new URL(request.url).origin
-
 const parseEditBody = async (request: Request) => {
-	const body = await readLimitedBody(request)
-	if (!('text' in body)) return body
+	// Content-Length is never trusted; the stream itself is capped.
+	const text = await readCappedBody(request, 100 * 1024)
+	if (text === null) return { status: 400 as const }
+	if (text === undefined) return { status: 413 as const }
 	try {
-		const parsed = parseBookEditRequest(JSON.parse(body.text))
+		const parsed = parseBookEditRequest(JSON.parse(text))
 		return parsed ? { request: parsed } : { status: 400 as const }
 	} catch {
 		return { status: 400 as const }
@@ -170,8 +125,8 @@ export const handleBookEdit = async (
 	db: D1Database | undefined,
 	loadLibrary: () => Promise<LibraryResponse | null>,
 ) => {
-	if (!isSameOrigin(request)) return reply({ error: 'invalid origin' }, 403)
-	if (!isJsonContentType(request)) return reply({ error: 'json required' }, 415)
+	if (!sameOrigin(request)) return reply({ error: 'invalid origin' }, 403)
+	if (!isJsonRequest(request)) return reply({ error: 'json required' }, 415)
 	const parsed = await parseEditBody(request)
 	if ('status' in parsed)
 		return reply({ error: 'invalid payload' }, parsed.status)

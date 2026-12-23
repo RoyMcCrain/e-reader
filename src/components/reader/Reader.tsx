@@ -1,5 +1,5 @@
 import type { TocItem } from 'foliate-js/epub.js'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import {
 	scheduleSeek,
@@ -21,7 +21,7 @@ import { usePositionSync } from '#components/reader/use-position-sync'
 import { useReaderChrome } from '#components/reader/useReaderChrome'
 import { downloadBookFile } from '#lib/library/book-file'
 import type { CloudBook } from '#lib/library/types'
-import { animatePage, type SwipeDirection } from '#lib/reader/motion'
+import type { SwipeDirection } from '#lib/reader/motion'
 import type { ReaderSettings } from '#lib/reader/preferences'
 
 import styles from '#components/reader/Reader.module.css'
@@ -134,30 +134,6 @@ export const Reader = ({
 		[refs, setters],
 	)
 
-	useLayoutEffect(() => {
-		activeRef.current = active
-		firstPageSingleRef.current = settings.firstPageSingle
-	}, [active, settings.firstPageSingle])
-
-	useLayoutEffect(() => {
-		const element = tocDialog.current
-		if (!element) return
-		const shouldShowToc = active && showToc
-		if (shouldShowToc && !element.open) element.showModal()
-		if (!shouldShowToc && element.open) element.close()
-	}, [active, showToc])
-
-	useLayoutEffect(() => {
-		const direction = swipe.current
-		swipe.current = null
-		if (direction && activeRef.current)
-			animatePage(
-				host.current?.querySelector(`.${styles.imagePair}`) ?? null,
-				direction,
-				animation,
-			)
-	}, [urls])
-
 	const goTo = (href: string) => {
 		setShowToc(false)
 		const current = session.current
@@ -199,6 +175,9 @@ export const Reader = ({
 				file={file}
 				settings={settings}
 				active={active}
+				showToc={showToc}
+				urls={urls}
+				tocDialog={tocDialog}
 				columns={columns}
 				loading={loading}
 				archive={archive}
