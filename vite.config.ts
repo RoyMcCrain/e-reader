@@ -60,13 +60,17 @@ export default defineConfig({
 							paths: [
 								{
 									name: 'react',
-									importNames: ['useEffect'],
+									importNames: ['useEffect', 'useLayoutEffect'],
 									allowTypeImports: true,
 								},
 							],
 						},
 					],
-					'no-restricted-properties': ['error', { property: 'useEffect' }],
+					'no-restricted-properties': [
+						'error',
+						{ property: 'useEffect' },
+						{ property: 'useLayoutEffect' },
+					],
 				},
 			},
 		],

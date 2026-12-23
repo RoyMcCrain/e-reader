@@ -1,6 +1,14 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
+import {
+	isJsonRequest,
+	isRecord,
+	reply,
+	readCappedBody,
+	sameOrigin,
+	validBookId,
+} from '#server/http.ts'
 
 interface ReadingStatusEnv extends AccessEnv {
 	DB?: D1Database
@@ -12,66 +20,13 @@ interface StoredStatus {
 	updatedAt: number
 }
 
-const headers = {
-	'Cache-Control': 'private, no-store',
-	'X-Content-Type-Options': 'nosniff',
-}
-
-const reply = (
-	body: unknown,
-	status = 200,
-	extraHeaders: Record<string, string> = {},
-) =>
-	new Response(JSON.stringify(body), {
-		status,
-		headers: {
-			...headers,
-			'Content-Type': 'application/json; charset=utf-8',
-			...extraHeaders,
-		},
-	})
-
 const nowSeconds = () => Math.floor(Date.now() / 1000)
-
-const validBookId = (value: string) => /^[a-f0-9]{64}$/u.test(value)
-
-const originAllowed = (request: Request) =>
-	request.headers.get('Origin') === new URL(request.url).origin
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const validReportedAt = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
-const readBody = async (
-	request: Request,
-): Promise<string | null | undefined> => {
-	const reader = request.body?.getReader()
-	if (!reader) return null
-	const chunks: Uint8Array[] = []
-	let size = 0
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		size += value.byteLength
-		if (size > 1024) {
-			await reader.cancel()
-			return undefined
-		}
-		chunks.push(value)
-	}
-	const bytes = new Uint8Array(size)
-	let offset = 0
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset)
-		offset += chunk.byteLength
-	}
-	return new TextDecoder().decode(bytes)
-}
-
 const readJson = async (request: Request) => {
-	const raw = await readBody(request)
+	const raw = await readCappedBody(request, 1024)
 	if (raw === undefined) return 413
 	try {
 		const body: unknown = JSON.parse(raw ?? '')
@@ -80,13 +35,6 @@ const readJson = async (request: Request) => {
 		return 400
 	}
 }
-
-const isJsonRequest = (request: Request) =>
-	request.headers
-		.get('Content-Type')
-		?.split(';', 1)[0]
-		?.trim()
-		.toLowerCase() === 'application/json'
 
 const selectStatus = (db: D1Database, userId: string, bookId: string) =>
 	db
@@ -223,7 +171,7 @@ export const handleReadingStatus = async (
 		return reply({ error: 'method not allowed' }, 405, {
 			Allow: 'POST, PUT, DELETE',
 		})
-	if (!originAllowed(request)) return reply({ error: 'invalid origin' }, 403)
+	if (!sameOrigin(request)) return reply({ error: 'invalid origin' }, 403)
 	try {
 		return await writeReadingStatus(request, db, auth.subject, bookId)
 	} catch {

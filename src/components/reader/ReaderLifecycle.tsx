@@ -24,8 +24,10 @@ import { findNextBook } from '#lib/library/next-book'
 import type { CloudBook } from '#lib/library/types'
 import { bindHostInput } from '#lib/reader/input'
 import { columnsForWidth } from '#lib/reader/layout'
-import type { SwipeDirection } from '#lib/reader/motion'
+import { animatePage, type SwipeDirection } from '#lib/reader/motion'
 import type { ReaderSettings } from '#lib/reader/preferences'
+
+import styles from '#components/reader/Reader.module.css'
 
 export const useBindHost = (
 	hostRef: MutableRefObject<HTMLDivElement | null>,
@@ -64,6 +66,9 @@ interface ReaderLifecycleProps {
 	file: File
 	settings: ReaderSettings
 	active: boolean
+	showToc: boolean
+	urls: string[]
+	tocDialog: RefObject<HTMLDialogElement | null>
 	columns: 1 | 2
 	loading: boolean
 	archive: ReaderArchive | null
@@ -94,6 +99,8 @@ interface ReaderLifecycleProps {
 
 const configKeys = ['settings', 'columns', 'loading', 'archive'] as const
 const activeKeys = ['active', 'loading', 'turn'] as const
+const refKeys = ['active', 'settings'] as const
+const tocKeys = ['active', 'showToc'] as const
 
 // Owns the imperative reader session for one mounted reader. Mount opens the
 // file, update pushes settings/columns/active/loading into it without reopening,
@@ -107,6 +114,8 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 		window.addEventListener('online', this.retry)
 		document.addEventListener('visibilitychange', this.retry)
 		this.openFile()
+		this.syncRefs()
+		this.syncToc()
 	}
 
 	componentDidUpdate(previous: ReaderLifecycleProps) {
@@ -114,6 +123,10 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 		else if (this.props.atEnd !== previous.atEnd) this.syncNext()
 		if (this.changed(previous, configKeys)) this.configure()
 		if (this.changed(previous, activeKeys)) this.activate()
+		// Same order the reader's layout effects used to run in: refs, TOC, then swipe.
+		if (this.changed(previous, refKeys)) this.syncRefs()
+		if (this.changed(previous, tocKeys)) this.syncToc()
+		if (this.props.urls !== previous.urls) this.animateSwipe()
 	}
 
 	componentWillUnmount() {
@@ -127,6 +140,32 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 
 	render() {
 		return this.props.children
+	}
+
+	private syncRefs() {
+		const { active, settings, refs } = this.props
+		refs.active.current = active
+		refs.firstPageSingle.current = settings.firstPageSingle
+	}
+
+	private syncToc() {
+		const element = this.props.tocDialog.current
+		if (!element) return
+		const shouldShowToc = this.props.active && this.props.showToc
+		if (shouldShowToc && !element.open) element.showModal()
+		if (!shouldShowToc && element.open) element.close()
+	}
+
+	private animateSwipe() {
+		const { refs, host } = this.props
+		const direction = refs.swipe.current
+		refs.swipe.current = null
+		if (direction && refs.active.current)
+			animatePage(
+				host.current?.querySelector(`.${styles.imagePair}`) ?? null,
+				direction,
+				refs.animation,
+			)
 	}
 
 	private changed(

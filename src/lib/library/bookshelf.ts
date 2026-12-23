@@ -188,23 +188,14 @@ export const selectHistoryEntries = (
 			}
 			continue
 		}
-		let latest: CloudBook | undefined
-		let readAt = 0
-		for (const book of group.books) {
-			const at = readAtOf(book, recency)
-			if (at === undefined) continue
-			if (at > readAt || (at === readAt && book.id < latest!.id)) {
-				readAt = at
-				latest = book
-			}
-		}
-		if (latest !== undefined)
+		const latest = latestReadBook(group.books, recency)
+		if (latest)
 			entries.push({
 				kind: 'series',
 				series: group.series,
 				books: group.books,
-				readAt,
-				representative: latest,
+				readAt: latest.readAt,
+				representative: latest.book,
 			})
 	}
 	return entries.sort(

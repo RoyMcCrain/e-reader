@@ -1,4 +1,12 @@
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
+import {
+	isJsonRequest,
+	isRecord,
+	reply,
+	readCappedBody,
+	sameOrigin,
+	validBookId,
+} from '#server/http.ts'
 
 interface PositionEnv extends AccessEnv {
 	DB?: import('@cloudflare/workers-types').D1Database
@@ -17,40 +25,16 @@ interface Mutation {
 	mutationId: string
 }
 
-const headers = {
-	'Cache-Control': 'private, no-store',
-	'X-Content-Type-Options': 'nosniff',
-}
-
-const reply = (
-	body: unknown,
-	status = 200,
-	extraHeaders: Record<string, string> = {},
-) =>
-	new Response(JSON.stringify(body), {
-		status,
-		headers: {
-			...headers,
-			'Content-Type': 'application/json; charset=utf-8',
-			...extraHeaders,
-		},
-	})
-
 const validCfi = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	value.length <= 4096 &&
 	/^epubcfi\(.+\)$/u.test(value)
-
-const validBookId = (value: string) => /^[a-f0-9]{64}$/u.test(value)
 
 const validMutationId = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
 		value,
 	)
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const validateMutation = (value: unknown): Mutation | null => {
 	if (!isRecord(value)) return null
@@ -67,34 +51,8 @@ const validateMutation = (value: unknown): Mutation | null => {
 	return { cfi, baseRevision, mutationId }
 }
 
-const readBody = async (
-	request: Request,
-): Promise<string | null | undefined> => {
-	const reader = request.body?.getReader()
-	if (!reader) return null
-	const chunks: Uint8Array[] = []
-	let size = 0
-	while (true) {
-		const { done, value } = await reader.read()
-		if (done) break
-		size += value.byteLength
-		if (size > 32 * 1024) {
-			await reader.cancel()
-			return undefined
-		}
-		chunks.push(value)
-	}
-	const bytes = new Uint8Array(size)
-	let offset = 0
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset)
-		offset += chunk.byteLength
-	}
-	return new TextDecoder().decode(bytes)
-}
-
 const parseMutation = async (request: Request) => {
-	const raw = await readBody(request)
+	const raw = await readCappedBody(request, 32 * 1024)
 	if (raw === undefined) return { status: 413 as const }
 	if (!raw) return { status: 400 as const }
 	try {
@@ -192,15 +150,8 @@ const putPosition = async (
 	userId: string,
 	bookId: string,
 ) => {
-	if (request.headers.get('Origin') !== new URL(request.url).origin)
-		return reply({ error: 'invalid origin' }, 403)
-	const contentType = request.headers
-		.get('Content-Type')
-		?.split(';', 1)[0]
-		?.trim()
-		.toLowerCase()
-	if (contentType !== 'application/json')
-		return reply({ error: 'json required' }, 415)
+	if (!sameOrigin(request)) return reply({ error: 'invalid origin' }, 403)
+	if (!isJsonRequest(request)) return reply({ error: 'json required' }, 415)
 	const parsed = await parseMutation(request)
 	if ('status' in parsed)
 		return reply({ error: 'invalid payload' }, parsed.status)
