@@ -388,31 +388,31 @@ interface StatusView {
 ```css
 .statusBadge {
 	position: absolute;
-	bottom: 0.6rem;
-	left: 0.6rem;
+	bottom: 0.55rem;
+	left: 0.55rem;
 	display: grid;
 	place-items: center;
-	width: 1.35rem;
-	height: 1.35rem;
+	width: 1.6rem;
+	height: 1.6rem;
 	padding: 0;
 	border-radius: 50%;
+	background: var(--paper-glass);
+	box-shadow: 0 1px 4px var(--cover-shadow-soft);
 }
 .statusBadge svg {
-	width: 0.85rem;
-	height: 0.85rem;
+	width: 1rem;
+	height: 1rem;
 }
 .statusBadge[data-status='finished'] {
-	background: var(--accent);
-	color: var(--white);
+	border: 1px solid var(--accent-deep);
+	color: var(--accent-deep);
 }
 .statusBadge[data-status='reading'] {
-	border: 1px solid var(--accent);
-	background: var(--paper-glass);
-	color: var(--accent);
+	border: 1px solid var(--focus);
+	color: var(--focus);
 }
 .statusBadge[data-status='unread'] {
 	border: 1px solid var(--control-border);
-	background: var(--paper-glass);
 	color: var(--muted);
 }
 ```
