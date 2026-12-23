@@ -1,0 +1,56 @@
+export const reply = (
+	body: unknown,
+	status = 200,
+	extraHeaders: Record<string, string> = {},
+) =>
+	new Response(JSON.stringify(body), {
+		status,
+		headers: {
+			'Cache-Control': 'private, no-store',
+			'X-Content-Type-Options': 'nosniff',
+			'Content-Type': 'application/json; charset=utf-8',
+			...extraHeaders,
+		},
+	})
+
+export const validBookId = (value: string) => /^[a-f0-9]{64}$/u.test(value)
+
+export const sameOrigin = (request: Request) =>
+	request.headers.get('Origin') === new URL(request.url).origin
+
+export const isJsonRequest = (request: Request) =>
+	request.headers
+		.get('Content-Type')
+		?.split(';', 1)[0]
+		?.trim()
+		.toLowerCase() === 'application/json'
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export const readCappedBody = async (
+	request: Request,
+	limit: number,
+): Promise<string | null | undefined> => {
+	const reader = request.body?.getReader()
+	if (!reader) return null
+	const chunks: Uint8Array[] = []
+	let size = 0
+	while (true) {
+		const { done, value } = await reader.read()
+		if (done) break
+		size += value.byteLength
+		if (size > limit) {
+			await reader.cancel()
+			return undefined
+		}
+		chunks.push(value)
+	}
+	const bytes = new Uint8Array(size)
+	let offset = 0
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset)
+		offset += chunk.byteLength
+	}
+	return new TextDecoder().decode(bytes)
+}

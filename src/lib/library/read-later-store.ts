@@ -135,6 +135,39 @@ const localEntryOf = (book: BookForSave, savedAt: number): LocalEntry => ({
 	...(book.authors === undefined ? {} : { authors: book.authors }),
 })
 
+const applyPendingBooks = (
+	sources: ReadLaterSources,
+	books: ReadonlyMap<string, PendingBook>,
+) => {
+	let local = sources.local
+	let remoteBooks = sources.remote?.books
+	for (const pending of books.values()) {
+		local = local.filter((save) => save.bookId !== pending.bookId)
+		remoteBooks = remoteBooks?.filter((save) => save.bookId !== pending.bookId)
+		if (pending.intent === 'save' && pending.book)
+			local = [localEntryOf(pending.book, pending.savedAt), ...local]
+	}
+	return { local, remoteBooks }
+}
+
+const applyPendingSeries = (
+	sources: ReadLaterSources,
+	series: ReadonlyMap<string, PendingSeries>,
+) => {
+	let remoteSeries = sources.remote?.series
+	for (const pending of series.values()) {
+		remoteSeries = remoteSeries?.filter(
+			(save) => save.series !== pending.series,
+		)
+		if (pending.intent === 'save')
+			remoteSeries = [
+				{ series: pending.series, savedAt: pending.savedAt },
+				...(remoteSeries ?? []),
+			]
+	}
+	return remoteSeries
+}
+
 const applyPending = (
 	base: ReadLaterSources | undefined,
 	books: ReadonlyMap<string, PendingBook>,
@@ -142,36 +175,12 @@ const applyPending = (
 ): ReadLaterSources | undefined => {
 	if (!base && books.size === 0 && series.size === 0) return undefined
 	const sources = base ?? emptySources()
-	let local = sources.local
-	let remoteBooks = sources.remote?.books
-	let remoteSeries = sources.remote?.series
-	let needsRemote = sources.remote !== undefined
-	for (const pending of books.values()) {
-		local = local.filter((save) => save.bookId !== pending.bookId)
-		if (remoteBooks)
-			remoteBooks = remoteBooks.filter((save) => save.bookId !== pending.bookId)
-		if (pending.intent === 'save' && pending.book)
-			local = [localEntryOf(pending.book, pending.savedAt), ...local]
-	}
-	for (const pending of series.values()) {
-		if (remoteSeries)
-			remoteSeries = remoteSeries.filter(
-				(save) => save.series !== pending.series,
-			)
-		if (pending.intent === 'save') {
-			needsRemote = true
-			remoteSeries = [
-				{ series: pending.series, savedAt: pending.savedAt },
-				...(remoteSeries ?? []),
-			]
-		}
-	}
-	return {
-		local,
-		remote: needsRemote
-			? { books: remoteBooks ?? [], series: remoteSeries ?? [] }
-			: undefined,
-	}
+	const { local, remoteBooks = [] } = applyPendingBooks(sources, books)
+	const remoteSeries = applyPendingSeries(sources, series)
+	// Undefined only when nothing is loaded remotely and no series save is pending;
+	// a pending series save creates the remote side before it has loaded.
+	if (remoteSeries === undefined) return { local, remote: undefined }
+	return { local, remote: { books: remoteBooks, series: remoteSeries } }
 }
 
 const loadRemoteState = async (signal: AbortSignal) => {

@@ -2,36 +2,13 @@ import type { D1Database } from '@cloudflare/workers-types'
 
 import { parseReadLaterSeriesName } from '#lib/library/metadata.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
+import { reply, sameOrigin, validBookId } from '#server/http.ts'
 
 interface ReadLaterEnv extends AccessEnv {
 	DB?: D1Database
 }
 
 type WriteAction = (db: D1Database, userId: string) => Promise<Response>
-
-const headers = {
-	'Cache-Control': 'private, no-store',
-	'X-Content-Type-Options': 'nosniff',
-}
-
-const reply = (
-	body: unknown,
-	status = 200,
-	extraHeaders: Record<string, string> = {},
-) =>
-	new Response(JSON.stringify(body), {
-		status,
-		headers: {
-			...headers,
-			'Content-Type': 'application/json; charset=utf-8',
-			...extraHeaders,
-		},
-	})
-
-const validBookId = (value: string) => /^[a-f0-9]{64}$/u.test(value)
-
-const originAllowed = (request: Request) =>
-	request.headers.get('Origin') === new URL(request.url).origin
 
 const listBookSaves = (db: D1Database, userId: string) =>
 	db
@@ -104,7 +81,7 @@ const deleteSeriesSave = async (
 const writeRejection = (request: Request) => {
 	if (request.method !== 'PUT' && request.method !== 'DELETE')
 		return reply({ error: 'method not allowed' }, 405, { Allow: 'PUT, DELETE' })
-	if (!originAllowed(request)) return reply({ error: 'invalid origin' }, 403)
+	if (!sameOrigin(request)) return reply({ error: 'invalid origin' }, 403)
 	return undefined
 }
 

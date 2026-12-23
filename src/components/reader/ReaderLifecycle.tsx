@@ -25,7 +25,10 @@ import type { CloudBook } from '#lib/library/types'
 import { bindHostInput } from '#lib/reader/input'
 import { columnsForWidth } from '#lib/reader/layout'
 import type { SwipeDirection } from '#lib/reader/motion'
+import { animatePage } from '#lib/reader/motion'
 import type { ReaderSettings } from '#lib/reader/preferences'
+
+import styles from '#components/reader/Reader.module.css'
 
 export const useBindHost = (
 	hostRef: MutableRefObject<HTMLDivElement | null>,
@@ -64,6 +67,9 @@ interface ReaderLifecycleProps {
 	file: File
 	settings: ReaderSettings
 	active: boolean
+	showToc: boolean
+	urls: string[]
+	tocDialog: RefObject<HTMLDialogElement | null>
 	columns: 1 | 2
 	loading: boolean
 	archive: ReaderArchive | null
@@ -106,14 +112,15 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 	componentDidMount() {
 		window.addEventListener('online', this.retry)
 		document.addEventListener('visibilitychange', this.retry)
+		this.syncRefs()
+		this.syncToc()
+		this.animateSwipe()
 		this.openFile()
 	}
 
 	componentDidUpdate(previous: ReaderLifecycleProps) {
-		if (this.props.file !== previous.file) this.replaceFile()
-		else if (this.props.atEnd !== previous.atEnd) this.syncNext()
-		if (this.changed(previous, configKeys)) this.configure()
-		if (this.changed(previous, activeKeys)) this.activate()
+		this.syncPresentation(previous)
+		this.syncSession(previous)
 	}
 
 	componentWillUnmount() {
@@ -127,6 +134,53 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 
 	render() {
 		return this.props.children
+	}
+
+	private syncPresentation(previous: ReaderLifecycleProps) {
+		if (
+			this.props.active !== previous.active ||
+			this.props.settings !== previous.settings
+		)
+			this.syncRefs()
+		if (
+			this.props.active !== previous.active ||
+			this.props.showToc !== previous.showToc
+		)
+			this.syncToc()
+		if (this.props.urls !== previous.urls) this.animateSwipe()
+	}
+
+	private syncSession(previous: ReaderLifecycleProps) {
+		if (this.props.file !== previous.file) this.replaceFile()
+		else if (this.props.atEnd !== previous.atEnd) this.syncNext()
+		if (this.changed(previous, configKeys)) this.configure()
+		if (this.changed(previous, activeKeys)) this.activate()
+	}
+
+	private syncRefs() {
+		const { active, settings, refs } = this.props
+		refs.active.current = active
+		refs.firstPageSingle.current = settings.firstPageSingle
+	}
+
+	private syncToc() {
+		const element = this.props.tocDialog.current
+		if (!element) return
+		const shouldShowToc = this.props.active && this.props.showToc
+		if (shouldShowToc && !element.open) element.showModal()
+		if (!shouldShowToc && element.open) element.close()
+	}
+
+	private animateSwipe() {
+		const { refs, host } = this.props
+		const direction = refs.swipe.current
+		refs.swipe.current = null
+		if (direction && refs.active.current)
+			animatePage(
+				host.current?.querySelector(`.${styles.imagePair}`) ?? null,
+				direction,
+				refs.animation,
+			)
 	}
 
 	private changed(

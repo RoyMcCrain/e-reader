@@ -117,7 +117,7 @@ cf d1 query <e-reader-db の UUID> --sql "SELECT status, count(*) AS n FROM read
 
 ## 5. サーバー API
 
-新規ファイル `src/server/reading-status.ts` に実装する。`src/server/read-later.ts` の構成（`reply`、`validBookId`、`originAllowed`、`verifiedSubject`）を参照テンプレートにする。共通化のために既存ファイルを書き換えない。
+新規ファイル `src/server/reading-status.ts` に実装する。`src/server/read-later.ts` の構成（`reply`、`validBookId`、`originAllowed`、`verifiedSubject`）を参照テンプレートにする。共通の HTTP ヘルパーは `src/server/http.ts` に置く。
 
 ### 5.1 ルート
 
