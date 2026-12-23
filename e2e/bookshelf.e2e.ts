@@ -235,7 +235,7 @@ const mockReadingStatuses = async (
 			return
 		}
 		if (request.method() === 'POST') {
-			writes.push({ method: 'POST', bookId, body: null })
+			writes.push({ method: 'POST', bookId, body: request.postDataJSON() })
 			if (!statuses.has(bookId))
 				statuses.set(bookId, { status: 'reading', updatedAt: 1000 })
 		}

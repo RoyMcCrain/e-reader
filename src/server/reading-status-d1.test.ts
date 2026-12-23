@@ -161,17 +161,28 @@ const putStatus = async (
 		contentType: 'application/json',
 	})
 
+const postStart = async (
+	bookId: string,
+	reportedAt: number,
+	options: Parameters<typeof requestFor>[1] = {},
+) =>
+	item('POST', bookId, {
+		...options,
+		body: JSON.stringify({ reportedAt }),
+		contentType: 'application/json',
+	})
+
 void test('POST creates reading once and never moves a finished row back', async () => {
 	const subject = 'post-flow'
 	const bookId = '1'.repeat(64)
-	const first = await item('POST', bookId, { subject })
+	const first = await postStart(bookId, 100, { subject })
 	assert.equal(first.status, 200)
 	assert.deepEqual(
 		((await responseData(first)) as { status: { status: string } }).status
 			.status,
 		'reading',
 	)
-	const duplicate = await item('POST', bookId, { subject })
+	const duplicate = await postStart(bookId, 101, { subject })
 	assert.equal(
 		((await responseData(duplicate)) as { status: { status: string } }).status
 			.status,
@@ -179,7 +190,7 @@ void test('POST creates reading once and never moves a finished row back', async
 	)
 	const finished = await putStatus(bookId, { status: 'finished' }, { subject })
 	assert.equal(finished.status, 200)
-	const ignored = await item('POST', bookId, { subject })
+	const ignored = await postStart(bookId, 102, { subject })
 	assert.equal(
 		((await responseData(ignored)) as { status: { status: string } }).status
 			.status,
@@ -188,6 +199,33 @@ void test('POST creates reading once and never moves a finished row back', async
 	assert.deepEqual(await responseData(await list('post-flow-other')), {
 		statuses: [],
 	})
+})
+
+void test('automatic writes keep report times so a delayed start cannot block a finish', async () => {
+	const subject = 'automatic-order'
+	const bookId = '7'.repeat(64)
+	const started = await postStart(bookId, 100, { subject })
+	assert.deepEqual(
+		(
+			(await responseData(started)) as {
+				status: { status: string; updatedAt: number }
+			}
+		).status,
+		{ status: 'reading', updatedAt: 100, bookId },
+	)
+	const finished = await putStatus(
+		bookId,
+		{ status: 'finished', reportedAt: 101 },
+		{ subject },
+	)
+	assert.deepEqual(
+		(
+			(await responseData(finished)) as {
+				status: { status: string; updatedAt: number }
+			}
+		).status,
+		{ status: 'finished', updatedAt: 101, bookId },
+	)
 })
 
 void test('PUT and DELETE mutate only the subject row and GET lists newest first', async () => {
@@ -331,6 +369,11 @@ void test('rejects invalid input in the documented order', async () => {
 		})
 		assert.equal(invalid.status, 400, payload)
 	}
+	const invalidStart = await item('POST', book, {
+		body: '{}',
+		contentType: 'application/json',
+	})
+	assert.equal(invalidStart.status, 400)
 	const tooLarge = await item('PUT', book, {
 		body: JSON.stringify({ status: 'finished', pad: 'x'.repeat(1024) }),
 		contentType: 'application/json',

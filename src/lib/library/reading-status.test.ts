@@ -190,7 +190,9 @@ describe('writeStatus', () => {
 	test('uses the documented method and body for each operation', async () => {
 		fetchMock.mockResolvedValue(response())
 		const id = bookId('a')
-		await expect(writeStatus(id, { op: 'start' })).resolves.toBe(true)
+		await expect(writeStatus(id, { op: 'start', reportedAt: 7 })).resolves.toBe(
+			true,
+		)
 		await expect(writeStatus(id, { op: 'unread' })).resolves.toBe(true)
 		await expect(writeStatus(id, { op: 'reading' })).resolves.toBe(true)
 		await expect(
@@ -200,7 +202,12 @@ describe('writeStatus', () => {
 		const calls = fetchMock.mock.calls as [string, RequestInit][]
 		expect(calls[0]).toEqual([
 			`/api/reading-status/${id}`,
-			{ method: 'POST', credentials: 'same-origin' },
+			{
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ reportedAt: 7 }),
+			},
 		])
 		expect(calls[1]).toEqual([
 			`/api/reading-status/${id}`,
@@ -223,9 +230,13 @@ describe('writeStatus', () => {
 
 	test('returns false for HTTP failures and exceptions', async () => {
 		fetchMock.mockResolvedValueOnce(response({ status: 500 }))
-		await expect(writeStatus(bookId('a'), { op: 'start' })).resolves.toBe(false)
+		await expect(
+			writeStatus(bookId('a'), { op: 'start', reportedAt: 7 }),
+		).resolves.toBe(false)
 		fetchMock.mockRejectedValueOnce(new Error('offline'))
-		await expect(writeStatus(bookId('a'), { op: 'start' })).resolves.toBe(false)
+		await expect(
+			writeStatus(bookId('a'), { op: 'start', reportedAt: 7 }),
+		).resolves.toBe(false)
 	})
 })
 
@@ -391,18 +402,25 @@ describe('pending status writes', () => {
 		},
 	)
 
-	test('stores reportedAt in Unix seconds for automatic finished writes', async () => {
+	test('stores and sends reportedAt in Unix seconds for automatic writes', async () => {
 		const now = vi.spyOn(Date, 'now').mockReturnValue(1_234_567_899)
 		try {
 			fetchMock.mockResolvedValue(response({ status: 500 }))
-			sendStatusWrite(bookId('a'), 'finished')
+			sendStatusWrite(bookId('a'), 'start')
+			sendStatusWrite(bookId('b'), 'finished')
 			expect(storedPending()[bookId('a')]).toEqual({
+				op: 'start',
+				reportedAt: 1_234_567,
+			})
+			expect(storedPending()[bookId('b')]).toEqual({
 				op: 'finished',
 				reportedAt: 1_234_567,
 			})
 			await waitStatusWrites()
-			const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-			expect(requestBody(init)).toEqual({
+			const [, startInit] = fetchMock.mock.calls[0] as [string, RequestInit]
+			const [, finishedInit] = fetchMock.mock.calls[1] as [string, RequestInit]
+			expect(requestBody(startInit)).toEqual({ reportedAt: 1_234_567 })
+			expect(requestBody(finishedInit)).toEqual({
 				status: 'finished',
 				reportedAt: 1_234_567,
 			})

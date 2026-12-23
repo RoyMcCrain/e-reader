@@ -143,7 +143,11 @@ const mockCatalog = async (
 			statusWrites.push({ method, bookId })
 			statuses.delete(bookId)
 		} else if (method === 'POST') {
-			statusWrites.push({ method, bookId })
+			statusWrites.push({
+				method,
+				bookId,
+				body: route.request().postDataJSON(),
+			})
 			if (!statuses.has(bookId)) statuses.set(bookId, 'reading')
 		}
 		return route.fulfill({

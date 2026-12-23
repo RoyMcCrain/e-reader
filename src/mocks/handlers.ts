@@ -216,12 +216,22 @@ const listReadingStatuses = async () => {
 	})
 }
 
-const postReadingStatus = async (bookId: string) => {
+const postReadingStatus = async (bookId: string, request: Request) => {
 	await seeded
+	const body: unknown = await request.json().catch(() => undefined)
+	if (typeof body !== 'object' || body === null)
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
+	const { reportedAt } = body as Record<string, unknown>
+	if (
+		typeof reportedAt !== 'number' ||
+		!Number.isSafeInteger(reportedAt) ||
+		reportedAt < 0
+	)
+		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
 	if (!readingStatuses.has(bookId))
 		readingStatuses.set(bookId, {
 			status: 'reading',
-			updatedAt: Math.floor(Date.now() / 1000),
+			updatedAt: reportedAt,
 		})
 	return readingStatusJson(bookId)
 }
@@ -245,7 +255,7 @@ const putReadingStatus = async (bookId: string, request: Request) => {
 	if (reportedAt === undefined || !stored || stored.updatedAt <= reportedAt)
 		readingStatuses.set(bookId, {
 			status,
-			updatedAt: Math.floor(Date.now() / 1000),
+			updatedAt: reportedAt ?? Math.floor(Date.now() / 1000),
 		})
 	return readingStatusJson(bookId)
 }
@@ -290,8 +300,8 @@ export const handlers = [
 		putPosition(idOf(params), request),
 	),
 	http.get('*/api/reading-status', listReadingStatuses),
-	http.post('*/api/reading-status/:id', ({ params }) =>
-		postReadingStatus(idOf(params)),
+	http.post('*/api/reading-status/:id', ({ params, request }) =>
+		postReadingStatus(idOf(params), request),
 	),
 	http.put('*/api/reading-status/:id', ({ params, request }) =>
 		putReadingStatus(idOf(params), request),

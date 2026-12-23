@@ -77,7 +77,7 @@ export const fetchStatuses = async (signal?: AbortSignal) => {
 }
 
 export type StatusWrite =
-	| { op: 'start' }
+	| { op: 'start'; reportedAt: number }
 	| { op: 'finished'; reportedAt: number }
 	| { op: 'reading' | 'finished'; reportedAt?: undefined }
 	| { op: 'unread' }
@@ -90,7 +90,12 @@ export const writeStatus = async (
 		const path = `/api/reading-status/${bookId}`
 		const response =
 			write.op === 'start'
-				? await fetch(path, { method: 'POST', credentials: 'same-origin' })
+				? await fetch(path, {
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ reportedAt: write.reportedAt }),
+					})
 				: write.op === 'unread'
 					? await fetch(path, { method: 'DELETE', credentials: 'same-origin' })
 					: await fetch(path, {
@@ -189,7 +194,7 @@ const removePending = (bookId: string, entry?: PendingStatus) => {
 
 const writeForPending = (entry: PendingStatus): StatusWrite =>
 	entry.op === 'start'
-		? { op: 'start' }
+		? { op: 'start', reportedAt: entry.reportedAt }
 		: { op: 'finished', reportedAt: entry.reportedAt }
 
 export const sendStatusWrite = (

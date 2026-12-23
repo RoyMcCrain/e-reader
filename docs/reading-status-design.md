@@ -165,20 +165,22 @@ Origin の判定は `request.headers.get('Origin') === new URL(request.url).orig
 | `env.DB` なし                                            | 503                             | `{"error":"database unavailable"}` |
 | POST・PUT・DELETE 以外                                   | 405、`Allow: POST, PUT, DELETE` | `{"error":"method not allowed"}`   |
 | `Origin` がない、またはリクエスト URL の origin と不一致 | 403                             | `{"error":"invalid origin"}`       |
-| PUT の `Content-Type` が `application/json` でない       | 415                             | `{"error":"json required"}`        |
-| PUT の本文が不正                                         | 400                             | `{"error":"invalid payload"}`      |
+| PUT・POST の `Content-Type` が `application/json` でない | 415                             | `{"error":"json required"}`        |
+| PUT・POST の本文が不正                                   | 400                             | `{"error":"invalid payload"}`      |
 | D1 例外                                                  | 503                             | `{"error":"database unavailable"}` |
 
 #### POST（読み始め）
 
-本文は読まない。行がなければ `reading` で作り、行があれば変えない（完了の本や、手動で変えた本を途中に戻さないため）。
+本文は `{"reportedAt": number}` とする。`reportedAt` は読書画面でページを進めた時刻の Unix 秒で、0 以上の safe integer でなければ 400 にする。余分なキーは無視する。本文の上限は PUT と同じく 1KB とし、超えたら 413 `{"error":"invalid payload"}` にする。
+
+行がなければ `reading` で作り、行があれば変えない（完了の本や、手動で変えた本を途中に戻さないため）。挿入する `updated_at` には `reportedAt` を使う。開始報告の処理が読了報告より遅れても、開始時刻と読了時刻の前後関係で判定できるようにするため。
 
 ```sql
 INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, 'reading', ?)
 ON CONFLICT(user_id, book_id) DO NOTHING
 ```
 
-続けて行を SELECT し、`200 {"status":{"bookId","status","updatedAt"}}` を返す。
+最後の `?` には `reportedAt` を渡す。続けて行を SELECT し、`200 {"status":{"bookId","status","updatedAt"}}` を返す。
 
 #### PUT（状態を設定）
 
@@ -201,7 +203,7 @@ ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at
 WHERE reading_statuses.updated_at <= ?
 ```
 
-最後の `?` には `reportedAt` を渡す。挿入・更新する `updated_at` はサーバーの現在時刻にする。
+最後の `?` には `reportedAt` を渡す。`reportedAt` 付きで挿入・更新する `updated_at` は `reportedAt` にし、手動変更ではサーバーの現在時刻にする。自動報告同士は同じ端末が付けた時刻で順序を比較し、ネットワークで到着順が入れ替わっても開始が読了を遮らないようにする。
 
 - 応答: 書き込んだかどうかに関係なく、続けて行を SELECT し `200 {"status":{"bookId","status","updatedAt"}}` を返す。
 
@@ -235,15 +237,15 @@ export type StatusFilter = (typeof statusFilterOptions)[number]['value']
 
 公開する関数:
 
-| 関数                                | 仕様                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parseStatusFilter(value: unknown)` | `statusFilterOptions` の値なら返し、それ以外は `undefined`（`parseGenreFilter` と同じ形）                                                                                                                                                                                                                                                                        |
-| `parseStatuses(data: unknown)`      | `{statuses:[...]}` を `ReadingStatuses` に変換する。`bookId` が64桁 hex でない要素、`status` が2値以外の要素は捨てる。`data` の形が違えば `undefined`                                                                                                                                                                                                            |
-| `statusOf(statuses, bookId)`        | 行があればその値、なければ `'unread'`                                                                                                                                                                                                                                                                                                                            |
-| `countStatuses(books, statuses)`    | `{ unread, reading, finished }` の冊数を返す                                                                                                                                                                                                                                                                                                                     |
-| `parseBookStatus(value: unknown)`   | `'unread'`、`'reading'`、`'finished'` なら返し、それ以外は `undefined`                                                                                                                                                                                                                                                                                           |
-| `fetchStatuses(signal)`             | `GET /api/reading-status`。戻り値は `{ ok: true, statuses } \| { ok: false, denied: boolean }`。401・403 は `denied: true`、それ以外の失敗（通信エラー、5xx、形の違う本文）は `denied: false`。`!response.ok` のときは `response.body?.cancel()` を待ってから返す（`recency.ts` と同じ理由）                                                                     |
-| `writeStatus(bookId, write)`        | `write` は `{ op: 'start' } \| { op: 'finished'; reportedAt: number } \| { op: 'reading' \| 'finished' } \| { op: 'unread' }`。`start` は POST、`reading`/`finished` は PUT（`reportedAt` があれば本文に入れる）、`unread` は DELETE。`credentials: 'same-origin'`。PUT は `Content-Type: application/json`。`response.ok` なら `true`、それ以外と例外は `false` |
+| 関数                                | 仕様                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parseStatusFilter(value: unknown)` | `statusFilterOptions` の値なら返し、それ以外は `undefined`（`parseGenreFilter` と同じ形）                                                                                                                                                                                                                                                                                                                                           |
+| `parseStatuses(data: unknown)`      | `{statuses:[...]}` を `ReadingStatuses` に変換する。`bookId` が64桁 hex でない要素、`status` が2値以外の要素は捨てる。`data` の形が違えば `undefined`                                                                                                                                                                                                                                                                               |
+| `statusOf(statuses, bookId)`        | 行があればその値、なければ `'unread'`                                                                                                                                                                                                                                                                                                                                                                                               |
+| `countStatuses(books, statuses)`    | `{ unread, reading, finished }` の冊数を返す                                                                                                                                                                                                                                                                                                                                                                                        |
+| `parseBookStatus(value: unknown)`   | `'unread'`、`'reading'`、`'finished'` なら返し、それ以外は `undefined`                                                                                                                                                                                                                                                                                                                                                              |
+| `fetchStatuses(signal)`             | `GET /api/reading-status`。戻り値は `{ ok: true, statuses } \| { ok: false, denied: boolean }`。401・403 は `denied: true`、それ以外の失敗（通信エラー、5xx、形の違う本文）は `denied: false`。`!response.ok` のときは `response.body?.cancel()` を待ってから返す（`recency.ts` と同じ理由）                                                                                                                                        |
+| `writeStatus(bookId, write)`        | `write` は `{ op: 'start'; reportedAt: number } \| { op: 'finished'; reportedAt: number } \| { op: 'reading' \| 'finished' } \| { op: 'unread' }`。`start` は POST、`reading`/`finished` は PUT、`unread` は DELETE。POST は本文 `{"reportedAt":...}`、PUT は `reportedAt` があれば本文に入れる。`credentials: 'same-origin'`。POST と PUT は `Content-Type: application/json`。`response.ok` なら `true`、それ以外と例外は `false` |
 
 ### 6.2 読書画面からの自動書き込み
 
@@ -309,7 +311,7 @@ export const createStatusReporter = (bookId: string) => {
 | `clearPendingStatuses()`              | 保留をすべて消す                                                                                                                                                                                                        |
 
 - 保留は localStorage の `shiori.reading-status.pending.v1` に `Record<bookId, { op: 'start' \| 'finished'; reportedAt: number }>` の JSON で保存する。既に `finished` がある本に `start` を上書きしない。
-- 保留を送るときは、保存した `reportedAt` を使う（`start` は POST なので `reportedAt` を送らない）。
+- 保留を送るときは、保存した `reportedAt` を使う（`start` は POST の本文に入れる）。
 - 先に保留へ保存するので、送信中にタブが閉じられても次に再送される。
 - localStorage が使えないときは保留を使わずに送るだけにする（例外を外に出さない）。
 - `subscribeCatalogDenied` で `clearPendingStatuses` を呼ぶ（`library-sources.ts` の `subscribeCatalogDenied(readLaterStore.clearRemote)` の隣に書く）。書庫へのアクセスが拒否された後に、別のアカウントの認証で前の利用者の保留を送らないため。
@@ -553,8 +555,8 @@ interface StatusView {
 - POST で `reading` が作られ、`finished` の行には POST しても変わらない
 - PUT で `reading`/`finished` に変わり、DELETE で行が消える。GET が新しい順に返す
 - 別の `sub` の行が見えない・変わらない
-- `reportedAt` 付きの PUT は、行の `updated_at` が `reportedAt` より新しければ変えず、古ければ更新する。`reportedAt` なしの PUT は常に更新する
-- 不正 ID 400、`Origin` 不一致 403、`Origin` なし 403、PUT の `Content-Type` 違い 415、不正本文 400（`status` 不正、`reportedAt` が負数・小数・文字列）、1KB 超の本文 413、未対応メソッド 405（`Allow` ヘッダー）、認証なし 401
+- POST は本文の `reportedAt` を `updated_at` に保存する。`reportedAt` 付きの PUT は、行の `updated_at` が `reportedAt` より新しければ変えず、古ければ `updated_at` も `reportedAt` に更新する。`reportedAt` なしの PUT は常にサーバーの現在時刻で更新する
+- 不正 ID 400、`Origin` 不一致 403、`Origin` なし 403、PUT・POST の `Content-Type` 違い 415、不正本文 400（`status` 不正、POST の `reportedAt` なし、`reportedAt` が負数・小数・文字列）、1KB 超の本文 413、未対応メソッド 405（`Allow` ヘッダー）、認証なし 401
 - GET と PUT で D1 が例外を投げると 503（`env.DB` の `prepare` が例外を投げる最小のスタブを渡す）
 - データ移行: 新規マイグレーションを適用する前に `reading_positions` に `updated_at` が `0`・`1796440664`・`1796440665` の行を入れ、適用後に 4.1 の条件どおり振り分けられる（順に完了・完了・途中）
 
