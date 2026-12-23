@@ -201,6 +201,30 @@ void test('POST creates reading once and never moves a finished row back', async
 	})
 })
 
+void test('caps future reports so a later automatic finish is applied', async () => {
+	const subject = 'future-report'
+	const bookId = '9'.repeat(64)
+	const now = Math.floor(Date.now() / 1000)
+	const started = await postStart(bookId, now + 10 * 365 * 24 * 60 * 60, {
+		subject,
+	})
+	const startedStatus = (await responseData(started)) as {
+		status: { updatedAt: number }
+	}
+	assert.ok(startedStatus.status.updatedAt <= now)
+
+	const finished = await putStatus(
+		bookId,
+		{ status: 'finished', reportedAt: now },
+		{ subject },
+	)
+	assert.equal(
+		((await responseData(finished)) as { status: { status: string } }).status
+			.status,
+		'finished',
+	)
+})
+
 void test('automatic writes keep report times so a delayed start cannot block a finish', async () => {
 	const subject = 'automatic-order'
 	const bookId = '7'.repeat(64)

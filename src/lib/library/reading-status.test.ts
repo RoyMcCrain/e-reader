@@ -283,6 +283,45 @@ describe('pending status writes', () => {
 		}
 	})
 
+	test('does not send a pending entry removed while another write is in flight', async () => {
+		const first = bookId('a')
+		const second = bookId('b')
+		storage.set(
+			pendingKey,
+			JSON.stringify({
+				[first]: { op: 'start', reportedAt: 1 },
+				[second]: { op: 'finished', reportedAt: 2 },
+			}),
+		)
+		const pending = deferred<Response>()
+		fetchMock.mockReturnValueOnce(pending.promise)
+		const flushing = flushStatusWrites()
+		takePendingStatus(second)
+		pending.resolve(response())
+		await flushing
+		expect(fetchMock).toHaveBeenCalledOnce()
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/reading-status/${first}`)
+	})
+
+	test('waitStatusWrites waits for a running flush', async () => {
+		storage.set(
+			pendingKey,
+			JSON.stringify({ [bookId('a')]: { op: 'start', reportedAt: 1 } }),
+		)
+		const pending = deferred<Response>()
+		fetchMock.mockReturnValueOnce(pending.promise)
+		const flushing = flushStatusWrites()
+		let waiting = false
+		const waiter = waitStatusWrites().then(() => {
+			waiting = true
+		})
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(waiting).toBe(false)
+		pending.resolve(response())
+		await Promise.all([flushing, waiter])
+		expect(waiting).toBe(true)
+	})
+
 	test('flushes successful writes and stops when the signal is aborted', async () => {
 		fetchMock.mockResolvedValue(response({ status: 500 }))
 		sendStatusWrite(bookId('a'), 'start')

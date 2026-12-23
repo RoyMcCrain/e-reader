@@ -218,11 +218,20 @@ export const waitStatusWrites = async () => {
 	await Promise.allSettled([...inflight])
 }
 
-export const flushStatusWrites = async (signal?: AbortSignal) => {
+const flush = async (signal?: AbortSignal) => {
 	for (const [bookId, entry] of Object.entries(readPending())) {
 		if (signal?.aborted) return
+		if (!samePending(readPending()[bookId], entry)) continue
 		if (await writeStatus(bookId, entry)) removePending(bookId, entry)
 	}
+}
+
+export const flushStatusWrites = (signal?: AbortSignal) => {
+	const promise = flush(signal).finally(() => {
+		inflight.delete(promise)
+	})
+	inflight.add(promise)
+	return promise
 }
 
 export const takePendingStatus = (bookId: string) => {

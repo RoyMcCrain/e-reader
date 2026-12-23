@@ -180,7 +180,7 @@ INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?
 ON CONFLICT(user_id, book_id) DO NOTHING
 ```
 
-最後の `?` には `reportedAt` を渡す。続けて行を SELECT し、`200 {"status":{"bookId","status","updatedAt"}}` を返す。
+最後の `?` には `reportedAt` を渡す。続けて行を SELECT し、`200 {"status":{"bookId","status","updatedAt"}}` を返す。`reportedAt` がサーバーの現在時刻より新しいときは、現在時刻に丸めて保存・比較する（時計が進んだ端末の報告で、後の自動報告が無視されないようにするため）。
 
 #### PUT（状態を設定）
 
@@ -203,7 +203,7 @@ ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at
 WHERE reading_statuses.updated_at <= ?
 ```
 
-最後の `?` には `reportedAt` を渡す。`reportedAt` 付きで挿入・更新する `updated_at` は `reportedAt` にし、手動変更ではサーバーの現在時刻にする。自動報告同士は同じ端末が付けた時刻で順序を比較し、ネットワークで到着順が入れ替わっても開始が読了を遮らないようにする。
+最後の `?` には `reportedAt` を渡す。`reportedAt` 付きで挿入・更新する `updated_at` は `reportedAt` にし、手動変更ではサーバーの現在時刻にする。自動報告同士は同じ端末が付けた時刻で順序を比較し、ネットワークで到着順が入れ替わっても開始が読了を遮らないようにする。`reportedAt` がサーバーの現在時刻より新しいときは、現在時刻に丸めて保存・比較する（時計が進んだ端末の報告で、後の自動報告が無視されないようにするため）。
 
 - 応答: 書き込んだかどうかに関係なく、続けて行を SELECT し `200 {"status":{"bookId","status","updatedAt"}}` を返す。
 
@@ -303,8 +303,8 @@ export const createStatusReporter = (bookId: string) => {
 | 関数                                  | 仕様                                                                                                                                                                                                                    |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sendStatusWrite(bookId, op)`         | `op` は `'start' \| 'finished'`。`reportedAt = Math.floor(Date.now() / 1000)` を決め、先に保留へ保存してから `writeStatus` を送る。成功したら保留から消す。送信中の Promise を `inflight` の Set に入れ、終わったら外す |
-| `waitStatusWrites()`                  | `inflight` の全 Promise を `Promise.allSettled` で待つ                                                                                                                                                                  |
-| `flushStatusWrites(signal)`           | 保留中の書き込みを1件ずつ送り、成功した分を消す。失敗した分は残す。`signal` が中断されたら残りを送らずに終わる                                                                                                          |
+| `waitStatusWrites()`                  | 送信中と再送中の全 Promise を `Promise.allSettled` で待つ                                                                                                                                                               |
+| `flushStatusWrites(signal)`           | 保留中の書き込みを1件ずつ送り、成功した分を消す。失敗した分は残す。`signal` が中断されたら残りを送らずに終わる。送る直前に保留から消えていたものは送らない                                                              |
 | `takePendingStatus(bookId)`           | その本の保留を消し、消した値を返す                                                                                                                                                                                      |
 | `restorePendingStatus(bookId, entry)` | `takePendingStatus` で取り出した値を戻す。同じ本に新しい保留があれば、`finished` を `start` より優先し、同じ操作なら `reportedAt` が新しいほうを残す                                                                    |
 | `clearPendingStatuses()`              | 保留をすべて消す                                                                                                                                                                                                        |
