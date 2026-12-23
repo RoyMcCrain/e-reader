@@ -25,13 +25,13 @@
 
 ## 2. 用語と状態
 
-| 状態 | 値         | D1 の行               | 意味                                             |
-| ---- | ---------- | --------------------- | ------------------------------------------------ |
-| 未読 | `unread`   | なし                  | 一度もページを進めていない                       |
-| 途中 | `reading`  | `status = 'reading'`  | ページを進めたが、最後まで読んでいない           |
-| 完了 | `finished` | `status = 'finished'` | 最後のページまで読んだ、または利用者が完了にした |
+| 状態 | 値         | D1 の行                          | 意味                                                   |
+| ---- | ---------- | -------------------------------- | ------------------------------------------------------ |
+| 未読 | `unread`   | なし、または `status = 'unread'` | 一度もページを進めていない、または利用者が未読に戻した |
+| 途中 | `reading`  | `status = 'reading'`             | ページを進めたが、最後まで読んでいない                 |
+| 完了 | `finished` | `status = 'finished'`            | 最後のページまで読んだ、または利用者が完了にした       |
 
-- 未読は行を持たない。行がない本はすべて未読として扱う。
+- 未読は行がない本、または `status = 'unread'` の本を指す。`unread` の行は利用者が未読に戻した時刻を残すためだけに使い、一覧には返さない。
 - 状態はユーザー（Cloudflare Access の `sub`）ごとに持つ。
 
 ### 2.1 状態遷移
@@ -43,7 +43,7 @@
 | 完了       | 読書画面でページを進めた                | 完了のまま | なし（`POST` はサーバーで無視される）        |
 | 任意       | 書籍情報で利用者が選んだ（7.4）         | 選んだ状態 | `PUT` または `DELETE`                        |
 
-完了の本を読み直しても、自動で途中には戻さない。戻すのは利用者の手動操作だけにする。
+完了の本を読み直しても、自動で途中には戻さない。戻すのは利用者の手動操作だけにする。手動で未読に戻した後の開始報告は、未読に戻した時刻より新しい場合だけ途中へ移す。
 
 ## 3. D1 スキーマ
 
@@ -113,6 +113,8 @@ FROM `reading_positions`;
 cf d1 query <e-reader-db の UUID> --sql "SELECT status, count(*) AS n FROM reading_statuses GROUP BY status"
 ```
 
+利用者が未読に戻した本は `unread` の行として件数に含まれる場合がある。
+
 ## 5. サーバー API
 
 新規ファイル `src/server/reading-status.ts` に実装する。`src/server/read-later.ts` の構成（`reply`、`validBookId`、`originAllowed`、`verifiedSubject`）を参照テンプレートにする。共通化のために既存ファイルを書き換えない。
@@ -150,7 +152,7 @@ cf d1 query <e-reader-db の UUID> --sql "SELECT status, count(*) AS n FROM read
 }
 ```
 
-SQL: `SELECT book_id AS bookId, status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? ORDER BY updated_at DESC, book_id`
+SQL: `SELECT book_id AS bookId, status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND status != 'unread' ORDER BY updated_at DESC, book_id`
 
 ### 5.4 `/api/reading-status/:id`
 
@@ -173,11 +175,12 @@ Origin の判定は `request.headers.get('Origin') === new URL(request.url).orig
 
 本文は `{"reportedAt": number}` とする。`reportedAt` は読書画面でページを進めた時刻の Unix 秒で、0 以上の safe integer でなければ 400 にする。余分なキーは無視する。本文の上限は PUT と同じく 1KB とし、超えたら 413 `{"error":"invalid payload"}` にする。
 
-行がなければ `reading` で作り、行があれば変えない（完了の本や、手動で変えた本を途中に戻さないため）。挿入する `updated_at` には `reportedAt` を使う。開始報告の処理が読了報告より遅れても、開始時刻と読了時刻の前後関係で判定できるようにするため。
+行がなければ `reading` で作る。`unread` の行は、その時刻が `reportedAt` より前の場合だけ `reading` にする。同じ秒の報告では手動の未読状態を維持する。`reading` と `finished` の行は変更しない。完了の本や手動で未読に戻した本を古い報告で途中に戻さないため。挿入する `updated_at` には `reportedAt` を使う。開始報告の処理が読了報告より遅れても、開始時刻と読了時刻の前後関係で判定できるようにするため。
 
 ```sql
 INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, 'reading', ?)
-ON CONFLICT(user_id, book_id) DO NOTHING
+ON CONFLICT(user_id, book_id) DO UPDATE SET status = 'reading', updated_at = excluded.updated_at
+WHERE reading_statuses.status = 'unread' AND reading_statuses.updated_at < excluded.updated_at
 ```
 
 最後の `?` には `reportedAt` を渡す。続けて行を SELECT し、`200 {"status":{"bookId","status","updatedAt"}}` を返す。`reportedAt` がサーバーの現在時刻より新しいときは、現在時刻に丸めて保存・比較する（時計が進んだ端末の報告で、後の自動報告が無視されないようにするため）。
@@ -195,12 +198,12 @@ INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?
 ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
 ```
 
-- `reportedAt` がある（読書画面の自動報告や、その再送）: 既存の行の `updated_at` が `reportedAt` より新しいときは変えない。別の端末で後から手動変更した状態を、古い自動報告で上書きしないため。
+- `reportedAt` がある（読書画面の自動報告や、その再送）: 既存の行の `updated_at` が `reportedAt` より新しいときは変えない。同じ秒の報告でも未読行は上書きしないが、`reading` と `finished` の行は従来どおり上書きする。別の端末で後から手動変更した状態を、古い自動報告で上書きしないため。
 
 ```sql
 INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, ?, ?)
 ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-WHERE reading_statuses.updated_at <= ?
+WHERE reading_statuses.updated_at < excluded.updated_at OR (reading_statuses.updated_at = excluded.updated_at AND reading_statuses.status != 'unread')
 ```
 
 最後の `?` には `reportedAt` を渡す。`reportedAt` 付きで挿入・更新する `updated_at` は `reportedAt` にし、手動変更ではサーバーの現在時刻にする。自動報告同士は同じ端末が付けた時刻で順序を比較し、ネットワークで到着順が入れ替わっても開始が読了を遮らないようにする。`reportedAt` がサーバーの現在時刻より新しいときは、現在時刻に丸めて保存・比較する（時計が進んだ端末の報告で、後の自動報告が無視されないようにするため）。
@@ -209,9 +212,9 @@ WHERE reading_statuses.updated_at <= ?
 
 #### DELETE（未読に戻す）
 
-- `DELETE FROM reading_statuses WHERE user_id = ? AND book_id = ?`
+- `status = 'unread'` とサーバー時刻を保存し、未読に戻した時刻を記録する。行がない場合は挿入し、行がある場合は上書きする。
 - 行がなくても成功にする。応答: `200 {"deleted":true}`
-- 未読に戻した後に古い自動報告（`reportedAt` 付きの PUT）が届くと、行がないので完了として作られる。行を残さない設計を優先し、この場合は利用者がもう一度未読に戻す。
+- 未読に戻した時刻と同じ秒またはそれより古い自動報告は無視する。新しい開始報告だけが途中へ移し、新しい完了報告は自動 PUT の時刻条件に従う。
 
 ### 5.5 MSW モック
 

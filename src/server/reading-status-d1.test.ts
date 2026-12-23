@@ -319,29 +319,117 @@ void test('PUT and DELETE mutate only the subject row and GET lists newest first
 			deleted: true,
 		},
 	)
-	assert.ok(
-		await db
-			.prepare(
-				'SELECT 1 FROM reading_statuses WHERE user_id = ? AND book_id = ?',
-			)
-			.bind('someone-else', target)
-			.first(),
+	assert.equal(
+		(
+			await db
+				.prepare(
+					'SELECT status FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+				)
+				.bind('someone-else', target)
+				.first<{ status: string }>()
+		)?.status,
+		'finished',
 	)
 	assert.equal(
-		await db
-			.prepare(
-				'SELECT 1 FROM reading_statuses WHERE user_id = ? AND book_id = ?',
-			)
-			.bind(subject, target)
-			.first(),
-		null,
+		(
+			await db
+				.prepare(
+					'SELECT status FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+				)
+				.bind(subject, target)
+				.first<{ status: string }>()
+		)?.status,
+		'unread',
 	)
+	assert.deepEqual(await responseData(await list(subject)), {
+		statuses: [
+			{ bookId: ids[1], status: 'reading', updatedAt: 100 },
+			{ bookId: ids[2], status: 'reading', updatedAt: 100 },
+		],
+	})
 	assert.deepEqual(
 		await responseData(await item('DELETE', target, { subject })),
 		{
 			deleted: true,
 		},
 	)
+})
+
+void test('unread marker rejects older and same-second automatic reports', async () => {
+	const subject = 'unread-marker'
+	const target = 'a'.repeat(64)
+	await putStatus(target, { status: 'finished' }, { subject })
+	await item('DELETE', target, { subject })
+	await db
+		.prepare(
+			'UPDATE reading_statuses SET updated_at = ? WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(1000, subject, target)
+		.run()
+	const marker = 1000
+	const staleStart = await postStart(target, marker, { subject })
+	assert.equal(
+		((await responseData(staleStart)) as { status: { status: string } }).status
+			.status,
+		'unread',
+	)
+	const staleFinish = await putStatus(
+		target,
+		{ status: 'finished', reportedAt: marker },
+		{ subject },
+	)
+	assert.equal(
+		((await responseData(staleFinish)) as { status: { status: string } }).status
+			.status,
+		'unread',
+	)
+	assert.deepEqual(await responseData(await list(subject)), { statuses: [] })
+	const newer = await postStart(target, marker + 1, { subject })
+	assert.deepEqual(
+		((await responseData(newer)) as { status: unknown }).status,
+		{ bookId: target, status: 'reading', updatedAt: marker + 1 },
+	)
+})
+
+void test('DELETE creates an unread marker before a delayed POST', async () => {
+	const subject = 'delete-before-post'
+	const target = 'd'.repeat(64)
+	await item('DELETE', target, { subject })
+	await db
+		.prepare(
+			'UPDATE reading_statuses SET updated_at = ? WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(1000, subject, target)
+		.run()
+	const delayed = await postStart(target, 1000, { subject })
+	assert.equal(
+		((await responseData(delayed)) as { status: { status: string } }).status
+			.status,
+		'unread',
+	)
+})
+
+void test('duplicate POST and POST after finished preserve the existing row timestamp', async () => {
+	const subject = 'post-preserves-row'
+	const target = 'b'.repeat(64)
+	await postStart(target, 100, { subject })
+	await postStart(target, 102, { subject })
+	let row = await db
+		.prepare(
+			'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(subject, target)
+		.first<{ status: string; updatedAt: number }>()
+	assert.deepEqual(row, { status: 'reading', updatedAt: 100 })
+	await putStatus(target, { status: 'finished', reportedAt: 110 }, { subject })
+	await postStart(target, 120, { subject })
+	row = await db
+		.prepare(
+			'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(subject, target)
+		.first<{ status: string; updatedAt: number }>()
+	assert.deepEqual(row, { status: 'finished', updatedAt: 110 })
 })
 
 void test('reportedAt guards stale automatic writes while manual writes always win', async () => {
@@ -465,6 +553,37 @@ void test('rejects unauthenticated and forbidden requests before other checks', 
 		envFor(),
 	)
 	assert.equal(denied.status, 403)
+})
+
+void test('forbidden write emails cannot change a stored status', async () => {
+	const subject = 'forbidden-writes'
+	const target = 'c'.repeat(64)
+	await putStatus(target, { status: 'finished' }, { subject })
+	const before = await db
+		.prepare(
+			'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(subject, target)
+		.first()
+	for (const method of ['POST', 'PUT', 'DELETE']) {
+		const response = await item(method, target, {
+			subject,
+			email: 'someone@example.com',
+			body:
+				method === 'POST'
+					? '{"reportedAt":1}'
+					: '{"status":"reading","reportedAt":1}',
+			contentType: 'application/json',
+		})
+		assert.equal(response.status, 403)
+	}
+	const after = await db
+		.prepare(
+			'SELECT status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND book_id = ?',
+		)
+		.bind(subject, target)
+		.first()
+	assert.deepEqual(after, before)
 })
 
 void test('returns 503 when the database is missing or throws', async () => {

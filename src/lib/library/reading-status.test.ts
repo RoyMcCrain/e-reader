@@ -24,7 +24,9 @@ import {
 } from './reading-status'
 
 const bookId = (letter: string) => letter.repeat(64)
-const pendingKey = 'shiori.reading-status.pending.v1'
+const pendingPrefix = 'shiori.reading-status.pending.v2.'
+const legacyPendingKey = 'shiori.reading-status.pending.v1'
+const pendingKey = (id: string) => `${pendingPrefix}${id}`
 
 const deferred = <T>() => {
 	let resolve!: (value: T) => void
@@ -54,11 +56,15 @@ let originalFetch: typeof fetch
 let originalStorage: PropertyDescriptor | undefined
 
 const storedPending = () => {
-	const raw = storage.get(pendingKey)
-	return raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+	const values: Record<string, unknown> = {}
+	for (const [key, raw] of storage) {
+		if (!key.startsWith(pendingPrefix)) continue
+		values[key.slice(pendingPrefix.length)] = JSON.parse(raw) as unknown
+	}
+	return values
 }
 
-const storedPendingRaw = () => storage.get(pendingKey) ?? null
+const storedPendingRaw = () => storage.get(pendingKey(bookId('a'))) ?? null
 
 const requestBody = (init: RequestInit): unknown =>
 	JSON.parse(init.body as string)
@@ -72,6 +78,10 @@ beforeEach(() => {
 	Object.defineProperty(globalThis, 'localStorage', {
 		configurable: true,
 		value: {
+			get length() {
+				return storage.size
+			},
+			key: (index: number) => [...storage.keys()][index] ?? null,
 			getItem: (key: string) => storage.get(key) ?? null,
 			setItem: (key: string, value: string) => void storage.set(key, value),
 			removeItem: (key: string) => void storage.delete(key),
@@ -287,11 +297,12 @@ describe('pending status writes', () => {
 		const first = bookId('a')
 		const second = bookId('b')
 		storage.set(
-			pendingKey,
-			JSON.stringify({
-				[first]: { op: 'start', reportedAt: 1 },
-				[second]: { op: 'finished', reportedAt: 2 },
-			}),
+			pendingKey(first),
+			JSON.stringify({ op: 'start', reportedAt: 1 }),
+		)
+		storage.set(
+			pendingKey(second),
+			JSON.stringify({ op: 'finished', reportedAt: 2 }),
 		)
 		const pending = deferred<Response>()
 		fetchMock.mockReturnValueOnce(pending.promise)
@@ -305,8 +316,8 @@ describe('pending status writes', () => {
 
 	test('waitStatusWrites waits for a running flush', async () => {
 		storage.set(
-			pendingKey,
-			JSON.stringify({ [bookId('a')]: { op: 'start', reportedAt: 1 } }),
+			pendingKey(bookId('a')),
+			JSON.stringify({ op: 'start', reportedAt: 1 }),
 		)
 		const pending = deferred<Response>()
 		fetchMock.mockReturnValueOnce(pending.promise)
@@ -347,25 +358,36 @@ describe('pending status writes', () => {
 		expect(storedPending()[bookId('c')]).toMatchObject({ op: 'start' })
 	})
 
-	test('ignores malformed pending JSON without throwing', async () => {
-		storage.set(pendingKey, 'not-json')
-		await expect(flushStatusWrites()).resolves.toBeUndefined()
-		expect(fetchMock).not.toHaveBeenCalled()
-		expect(storedPendingRaw()).toBe('not-json')
+	test('ignores malformed pending JSON without stopping other books', async () => {
+		const corrupt = bookId('a')
+		const valid = bookId('b')
+		storage.set(pendingKey(corrupt), 'not-json')
+		storage.set(
+			pendingKey(valid),
+			JSON.stringify({ op: 'finished', reportedAt: 7 }),
+		)
+		fetchMock.mockResolvedValue(response())
+		await flushStatusWrites()
+		expect(fetchMock).toHaveBeenCalledOnce()
+		expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/reading-status/${valid}`)
 	})
 
 	test('flushes only valid stored entries with their saved timestamps', async () => {
 		const valid = bookId('a')
 		storage.set(
-			pendingKey,
-			JSON.stringify({
-				[valid]: { op: 'finished', reportedAt: 0 },
-				[bookId('b')]: { op: 'finished', reportedAt: -1 },
-				[bookId('c')]: { op: 'finished', reportedAt: 0.5 },
-				[bookId('d')]: { op: 'finished', reportedAt: '0' },
-				[bookId('e')]: { op: 'unknown', reportedAt: 0 },
-				bad: { op: 'finished', reportedAt: 0 },
-			}),
+			pendingKey(valid),
+			JSON.stringify({ op: 'finished', reportedAt: 0 }),
+		)
+		for (const [letter, entry] of [
+			['b', { op: 'finished', reportedAt: -1 }],
+			['c', { op: 'finished', reportedAt: 0.5 }],
+			['d', { op: 'finished', reportedAt: '0' }],
+			['e', { op: 'unknown', reportedAt: 0 }],
+		] as const)
+			storage.set(pendingKey(bookId(letter)), JSON.stringify(entry))
+		storage.set(
+			`${pendingPrefix}bad`,
+			JSON.stringify({ op: 'finished', reportedAt: 0 }),
 		)
 		fetchMock.mockResolvedValue(response())
 		await flushStatusWrites()
@@ -381,7 +403,7 @@ describe('pending status writes', () => {
 	test('restores the preferred pending entry at each boundary', () => {
 		const id = bookId('a')
 		const seed = (entry: unknown) =>
-			storage.set(pendingKey, JSON.stringify({ [id]: entry }))
+			storage.set(pendingKey(id), JSON.stringify(entry))
 
 		seed({ op: 'finished', reportedAt: 10 })
 		restorePendingStatus(id, { op: 'start', reportedAt: 20 })
@@ -389,6 +411,10 @@ describe('pending status writes', () => {
 
 		seed({ op: 'finished', reportedAt: 10 })
 		restorePendingStatus(id, { op: 'finished', reportedAt: 20 })
+		expect(storedPending()[id]).toEqual({ op: 'finished', reportedAt: 20 })
+
+		seed({ op: 'finished', reportedAt: 20 })
+		restorePendingStatus(id, { op: 'finished', reportedAt: 10 })
 		expect(storedPending()[id]).toEqual({ op: 'finished', reportedAt: 20 })
 
 		seed({ op: 'start', reportedAt: 20 })
@@ -421,7 +447,7 @@ describe('pending status writes', () => {
 				const pending = deferred<Response>()
 				fetchMock.mockReturnValueOnce(pending.promise)
 				sendStatusWrite(id, 'start')
-				storage.set(pendingKey, JSON.stringify({ [id]: replacementEntry }))
+				storage.set(pendingKey(id), JSON.stringify(replacementEntry))
 				pending.resolve(response())
 				await waitStatusWrites()
 				expect(storedPending()[id]).toEqual(replacementEntry)
@@ -468,28 +494,83 @@ describe('pending status writes', () => {
 		expect(() => clearPendingStatuses()).not.toThrow()
 	})
 
-	test('keeps a pending entry written by another tab while taking an absent one', () => {
+	test('taking an absent entry leaves another book pending', () => {
+		const id = bookId('a')
+		const other = bookId('b')
+		const replacement = { op: 'finished', reportedAt: 20 }
+		storage.set(pendingKey(other), JSON.stringify(replacement))
+		expect(takePendingStatus(id)).toBeUndefined()
+		expect(storedPending()[other]).toEqual(replacement)
+	})
+
+	test('does not take a same-book entry written by another tab after a miss', () => {
 		const id = bookId('a')
 		const replacement = { op: 'finished', reportedAt: 20 }
-		let reads = 0
-		Object.defineProperty(globalThis, 'localStorage', {
-			configurable: true,
-			value: {
-				getItem: (key: string) => {
-					const current = storage.get(key) ?? null
-					if (key === pendingKey && reads === 0) {
-						reads += 1
-						storage.set(pendingKey, JSON.stringify({ [id]: replacement }))
-					}
-					return current
-				},
-				setItem: (key: string, value: string) => void storage.set(key, value),
-				removeItem: (key: string) => void storage.delete(key),
-			},
-		})
-
+		storage.set(pendingKey(id), JSON.stringify({ op: 'start', reportedAt: 10 }))
+		const localStorage = globalThis.localStorage
+		const getItem = (key: string) => storage.get(key) ?? null
+		let firstRead = true
+		localStorage.getItem = (key: string) => {
+			if (key === pendingKey(id) && firstRead) {
+				firstRead = false
+				storage.set(key, JSON.stringify(replacement))
+				return null
+			}
+			return getItem(key)
+		}
 		expect(takePendingStatus(id)).toBeUndefined()
 		expect(storedPending()[id]).toEqual(replacement)
+	})
+
+	test('keeps different books pending when another tab writes during a failed send', async () => {
+		const bookA = bookId('a')
+		const bookB = bookId('b')
+		const pending = deferred<Response>()
+		fetchMock.mockReturnValueOnce(pending.promise)
+		sendStatusWrite(bookB, 'start')
+		storage.set(
+			pendingKey(bookA),
+			JSON.stringify({ op: 'finished', reportedAt: 7 }),
+		)
+		pending.resolve(response({ status: 500 }))
+		await waitStatusWrites()
+		expect(storedPending()[bookA]).toEqual({ op: 'finished', reportedAt: 7 })
+		expect(storedPending()[bookB]).toMatchObject({ op: 'start' })
+	})
+
+	test('migrates and flushes legacy pending entries', async () => {
+		const id = bookId('a')
+		storage.set(
+			legacyPendingKey,
+			JSON.stringify({
+				[id]: { op: 'finished', reportedAt: 25 },
+			}),
+		)
+		fetchMock.mockResolvedValue(response())
+		await flushStatusWrites()
+		expect(fetchMock).toHaveBeenCalledWith(
+			`/api/reading-status/${id}`,
+			expect.objectContaining({
+				method: 'PUT',
+				body: JSON.stringify({ status: 'finished', reportedAt: 25 }),
+			}),
+		)
+		expect(storage.has(legacyPendingKey)).toBe(false)
+		expect(storage.has(pendingKey(id))).toBe(false)
+	})
+
+	test('keeps legacy entries when storing a migrated v2 entry fails', async () => {
+		const id = bookId('a')
+		storage.set(
+			legacyPendingKey,
+			JSON.stringify({ [id]: { op: 'finished', reportedAt: 25 } }),
+		)
+		const localStorage = globalThis.localStorage
+		localStorage.setItem = () => {
+			throw new Error('quota exceeded')
+		}
+		await flushStatusWrites()
+		expect(storage.has(legacyPendingKey)).toBe(true)
 	})
 
 	test('takes, restores, and clears pending entries', async () => {

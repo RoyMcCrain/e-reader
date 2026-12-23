@@ -11,7 +11,7 @@ interface StoredPosition {
 }
 
 interface StoredReadingStatus {
-	status: 'reading' | 'finished'
+	status: 'unread' | 'reading' | 'finished'
 	updatedAt: number
 }
 
@@ -207,6 +207,7 @@ const listReadingStatuses = async () => {
 	await seeded
 	return HttpResponse.json({
 		statuses: [...readingStatuses.entries()]
+			.filter(([, stored]) => stored.status !== 'unread')
 			.map(([bookId, stored]) => ({ bookId, ...stored }))
 			.sort(
 				(left, right) =>
@@ -216,53 +217,60 @@ const listReadingStatuses = async () => {
 	})
 }
 
+const validReportedAt = (value: unknown): value is number =>
+	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
 const postReadingStatus = async (bookId: string, request: Request) => {
 	await seeded
 	const body: unknown = await request.json().catch(() => undefined)
 	if (typeof body !== 'object' || body === null)
 		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
 	const { reportedAt } = body as Record<string, unknown>
-	if (
-		typeof reportedAt !== 'number' ||
-		!Number.isSafeInteger(reportedAt) ||
-		reportedAt < 0
-	)
+	if (!validReportedAt(reportedAt))
 		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
-	if (!readingStatuses.has(bookId))
-		readingStatuses.set(bookId, {
-			status: 'reading',
-			updatedAt: reportedAt,
-		})
+	const stored = readingStatuses.get(bookId)
+	if (!stored || (stored.status === 'unread' && stored.updatedAt < reportedAt))
+		readingStatuses.set(bookId, { status: 'reading', updatedAt: reportedAt })
 	return readingStatusJson(bookId)
+}
+
+const validReadingStatus = (value: unknown): value is 'reading' | 'finished' =>
+	value === 'reading' || value === 'finished'
+
+const parsePutReadingStatus = (body: unknown) => {
+	if (typeof body !== 'object' || body === null) return undefined
+	const { status, reportedAt } = body as Record<string, unknown>
+	if (!validReadingStatus(status)) return undefined
+	if (reportedAt !== undefined && !validReportedAt(reportedAt)) return undefined
+	return { status, reportedAt }
 }
 
 const putReadingStatus = async (bookId: string, request: Request) => {
 	await seeded
 	const body: unknown = await request.json().catch(() => undefined)
-	if (typeof body !== 'object' || body === null)
-		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
-	const { status, reportedAt } = body as Record<string, unknown>
-	if (status !== 'reading' && status !== 'finished')
-		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
-	if (
-		reportedAt !== undefined &&
-		(typeof reportedAt !== 'number' ||
-			!Number.isSafeInteger(reportedAt) ||
-			reportedAt < 0)
-	)
+	const write = parsePutReadingStatus(body)
+	if (!write)
 		return HttpResponse.json({ error: 'invalid payload' }, { status: 400 })
 	const stored = readingStatuses.get(bookId)
-	if (reportedAt === undefined || !stored || stored.updatedAt <= reportedAt)
+	if (
+		write.reportedAt === undefined ||
+		!stored ||
+		stored.updatedAt < write.reportedAt ||
+		(stored.updatedAt === write.reportedAt && stored.status !== 'unread')
+	)
 		readingStatuses.set(bookId, {
-			status,
-			updatedAt: reportedAt ?? Math.floor(Date.now() / 1000),
+			status: write.status,
+			updatedAt: write.reportedAt ?? Math.floor(Date.now() / 1000),
 		})
 	return readingStatusJson(bookId)
 }
 
 const deleteReadingStatus = async (bookId: string) => {
 	await seeded
-	readingStatuses.delete(bookId)
+	readingStatuses.set(bookId, {
+		status: 'unread',
+		updatedAt: Math.floor(Date.now() / 1000),
+	})
 	return HttpResponse.json({ deleted: true })
 }
 

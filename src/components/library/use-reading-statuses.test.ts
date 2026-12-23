@@ -13,7 +13,8 @@ import {
 } from './use-reading-statuses'
 
 const bookId = (letter: string) => letter.repeat(64)
-const pendingKey = 'shiori.reading-status.pending.v1'
+const pendingPrefix = 'shiori.reading-status.pending.v2.'
+const pendingKey = (id: string) => `${pendingPrefix}${id}`
 const settle = () => new Promise<void>((done) => setTimeout(done, 0))
 
 const deferred = <T>() => {
@@ -52,6 +53,10 @@ beforeEach(() => {
 	Object.defineProperty(globalThis, 'localStorage', {
 		configurable: true,
 		value: {
+			get length() {
+				return storage.size
+			},
+			key: (index: number) => [...storage.keys()][index] ?? null,
 			getItem: (key: string) => storage.get(key) ?? null,
 			setItem: (key: string, value: string) => void storage.set(key, value),
 			removeItem: (key: string) => void storage.delete(key),
@@ -113,10 +118,7 @@ const requestSummary = (call: [RequestInfo | URL, RequestInit?]) => {
 
 test('load sends pending writes before GET and removes the pending entry', async () => {
 	const id = bookId('a')
-	storage.set(
-		pendingKey,
-		JSON.stringify({ [id]: { op: 'start', reportedAt: 10 } }),
-	)
+	storage.set(pendingKey(id), JSON.stringify({ op: 'start', reportedAt: 10 }))
 	fetchMock.mockImplementation(
 		async (input: RequestInfo | URL, init?: RequestInit) =>
 			init?.method === 'POST'
@@ -133,7 +135,7 @@ test('load sends pending writes before GET and removes the pending entry', async
 		},
 		{ url: '/api/reading-status', method: 'GET', body: undefined },
 	])
-	expect(storage.has(pendingKey)).toBe(false)
+	expect(storage.has(pendingKey(id))).toBe(false)
 	expect(store.getSnapshot().value).toEqual({
 		statuses: { [id]: 'reading' },
 		failed: false,
@@ -197,14 +199,14 @@ test('successful setStatus keeps the new value and clears saving', async () => {
 test('failed setStatus rolls back and restores the pending entry', async () => {
 	const id = bookId('a')
 	const pending = { op: 'finished', reportedAt: 10 }
-	storage.set(pendingKey, JSON.stringify({ [id]: pending }))
+	storage.set(pendingKey(id), JSON.stringify(pending))
 	const store = createReadingStatusStore()
 	store.update((current) => ({ ...current, statuses: { [id]: 'reading' } }))
 	const { ui, error } = mutationUi()
 	fetchMock.mockResolvedValue(response({ status: 500 }))
 	await updateReadingStatus(store, ui, id, 'unread')
 	expect(store.getSnapshot().value.statuses).toEqual({ [id]: 'reading' })
-	expect(JSON.parse(storage.get(pendingKey)!)).toEqual({ [id]: pending })
+	expect(JSON.parse(storage.get(pendingKey(id))!)).toEqual(pending)
 	expect(error()).toBe('読書状態を保存できませんでした。')
 })
 
