@@ -36,6 +36,18 @@ const mockBooks = async (
 
 test('top previews at most ten new books', async ({ page }) => {
 	await mockBooks(page, books)
+	await page.route('**/api/reading-status', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				statuses: [
+					{ bookId: books[11]!.id, status: 'finished' },
+					{ bookId: books[10]!.id, status: 'reading' },
+				],
+			}),
+		}),
+	)
 	await page.goto('/')
 	await expect(page.getByRole('heading', { name: /物語の中へ/ })).toBeVisible()
 	await expect(page.getByRole('link', { name: '本棚を開く' })).toHaveAttribute(
@@ -53,10 +65,22 @@ test('top previews at most ten new books', async ({ page }) => {
 	const recent = page.getByRole('region', { name: '新しい本' })
 	await expect(recent.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B2\.epub/ })).toBeVisible()
+	await expect(
+		recent.getByRole('link', { name: 'B11.epub、EPUB、完了' }),
+	).toBeVisible()
+	await expect(
+		recent.getByRole('link', { name: 'B10.epub、EPUB、途中' }),
+	).toBeVisible()
+	await expect(
+		recent.getByRole('link', { name: 'B2.epub、EPUB、未読' }),
+	).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B1\.epub/ })).toHaveCount(0)
 	await expect(recent.getByRole('link', { name: /B0\.epub/ })).toHaveCount(0)
 	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
 	await expect(random.getByRole('link')).toHaveCount(10)
+	await expect(
+		random.getByRole('link', { name: /、(?:未読|途中|完了)$/ }),
+	).toHaveCount(10)
 	await expect(random.getByText('最大10', { exact: true })).toBeVisible()
 	const cards = random.locator('li')
 	await expect(cards).toHaveCount(10)
@@ -570,6 +594,15 @@ test('covers of books saved on the device carry a device underline', async ({
 			}),
 		}),
 	)
+	await page.route('**/api/reading-status', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				statuses: [{ bookId: saved.id, status: 'finished' }],
+			}),
+		}),
+	)
 	await page.route(`**/api/read-later/${saved.id}`, (route) => {
 		if (route.request().method() === 'DELETE') isSaved = false
 		return route.fulfill({ status: 200, body: '{}' })
@@ -578,10 +611,10 @@ test('covers of books saved on the device carry a device underline', async ({
 
 	const newBooks = page.getByRole('region', { name: '新しい本' })
 	const savedCard = newBooks.getByRole('link', {
-		name: `${saved.name}、EPUB`,
+		name: `${saved.name}、EPUB、完了`,
 	})
 	const otherCard = newBooks.getByRole('link', {
-		name: `${other.name}、EPUB`,
+		name: `${other.name}、EPUB、未読`,
 	})
 	const underlineStyle = (card: typeof savedCard) =>
 		card.locator('[data-on-device="true"]').evaluate((element) => {
@@ -599,7 +632,7 @@ test('covers of books saved on the device carry a device underline', async ({
 
 	const laterRead = page.getByRole('region', { name: '後で読む' })
 	const savedLater = laterRead.getByRole('button', {
-		name: `${saved.name}、EPUB`,
+		name: `${saved.name}、EPUB、完了`,
 	})
 	await expect(savedLater).toHaveAccessibleDescription('端末に保存済み')
 	await expect(savedLater.locator('[data-on-device="true"]')).toHaveCount(1)

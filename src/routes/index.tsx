@@ -20,6 +20,7 @@ import {
 import { LibraryHeader } from '#components/library/LibraryHeader'
 import { LibraryState } from '#components/library/LibraryState'
 import { useOfflineSaves } from '#components/library/use-offline-saves'
+import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import {
 	formatReadAt,
@@ -28,11 +29,18 @@ import {
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
 import { openCloudBookFile } from '#lib/library/open-cloud-book'
+import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#routes/index.module.css'
 
-const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => (
+const RecentCarousel = ({
+	entries,
+	statuses,
+}: {
+	entries: HistoryEntry[]
+	statuses?: ReadingStatuses
+}) => (
 	<Carousel
 		className={styles.recentCarousel}
 		trackClassName={styles.recentTrack}
@@ -58,7 +66,7 @@ const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => (
 				</li>
 			) : (
 				<li key={entry.book.id}>
-					<SeriesBook book={entry.book} from="/" />
+					<SeriesBook book={entry.book} from="/" statuses={statuses} />
 					<time
 						className={styles.previewMeta}
 						dateTime={new Date(entry.readAt).toISOString()}
@@ -74,9 +82,11 @@ const RecentCarousel = ({ entries }: { entries: HistoryEntry[] }) => (
 const RecentBooksPreview = ({
 	books,
 	values,
+	statuses,
 }: {
 	books: CloudBook[]
 	values?: Record<string, number>
+	statuses?: ReadingStatuses
 }) => {
 	const entries = values ? selectHistoryEntries(books, values).slice(0, 10) : []
 	if (entries.length === 0) return null
@@ -89,7 +99,7 @@ const RecentBooksPreview = ({
 					すべて見る
 				</Link>
 			</div>
-			<RecentCarousel entries={entries} />
+			<RecentCarousel entries={entries} statuses={statuses} />
 		</section>
 	)
 }
@@ -136,7 +146,11 @@ const OfflinePreview = ({
 	removeSave,
 	removeSeries,
 	setSaveError,
-}: OfflineSaves & { setSaveError: (message: string) => void }) => {
+	statuses,
+}: OfflineSaves & {
+	setSaveError: (message: string) => void
+	statuses?: ReadingStatuses
+}) => {
 	const { setFile } = useReaderApp()
 	const [busyId, setBusyId] = useState('')
 	const pending = useRef<AbortController | null>(null)
@@ -192,6 +206,7 @@ const OfflinePreview = ({
 							}}
 							busyId={busyId}
 							openBook={(book) => void openBook(book)}
+							statuses={statuses}
 						/>
 						<button
 							className={styles.removeButton}
@@ -212,11 +227,13 @@ const RandomPickup = ({
 	savedIds,
 	onToggleSave,
 	onReroll,
+	statuses,
 }: {
 	books: CloudBook[]
 	savedIds: Set<string>
 	onToggleSave: (book: CloudBook) => void
 	onReroll: () => void
+	statuses?: ReadingStatuses
 }) => {
 	if (books.length === 0) return null
 	return (
@@ -236,7 +253,7 @@ const RandomPickup = ({
 						savedIds={savedIds}
 						onToggleSave={onToggleSave}
 					>
-						<SeriesBook book={book} from="/" />
+						<SeriesBook book={book} from="/" statuses={statuses} />
 					</ShelfItem>
 				))}
 			</ul>
@@ -290,6 +307,7 @@ function Home() {
 	const { books, random: randomBooks, loading, listError, listNotice } = catalog
 	const saves = useOfflineSaves(books, setSaveError)
 	const recency = useRecency({ keepPrevious: true, reloadOnClose: false })
+	const { statuses } = useReadingStatuses()
 	const previewsReady = !loading && saves.ready && recencyKnown(recency)
 	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
 	const deviceBookIds = deviceBookIdsOf(saves.savedBooks)
@@ -326,6 +344,7 @@ function Home() {
 								removeSave={saves.removeSave}
 								removeSeries={saves.removeSeries}
 								setSaveError={setSaveError}
+								statuses={statuses}
 							/>
 							{saveError && <p role="alert">{saveError}</p>}
 							<LibraryState
@@ -337,7 +356,11 @@ function Home() {
 							/>
 							{!listError && books.length > 0 && (
 								<>
-									<RecentBooksPreview books={books} values={recency.values} />
+									<RecentBooksPreview
+										books={books}
+										values={recency.values}
+										statuses={statuses}
+									/>
 									{newBooks.length > 0 && (
 										<section
 											className={styles.preview}
@@ -357,7 +380,11 @@ function Home() {
 											<ul className={styles.previewGrid}>
 												{newBooks.map((book) => (
 													<li key={book.id}>
-														<SeriesBook book={book} from="/" />
+														<SeriesBook
+															book={book}
+															from="/"
+															statuses={statuses}
+														/>
 													</li>
 												))}
 											</ul>
@@ -368,6 +395,7 @@ function Home() {
 										savedIds={savedIds}
 										onToggleSave={saves.toggleSave}
 										onReroll={catalog.reroll}
+										statuses={statuses}
 									/>
 								</>
 							)}

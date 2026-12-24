@@ -72,6 +72,15 @@ test('history combines series and books in recency order with read dates', async
 			}),
 		}),
 	)
+	await page.route('**/api/reading-status', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				statuses: [{ bookId: standalone.id, status: 'finished' }],
+			}),
+		}),
+	)
 	await page.route('**/api/books/*/cover', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
@@ -97,6 +106,9 @@ test('history combines series and books in recency order with read dates', async
 	const items = history.getByRole('listitem')
 	await expect(items).toHaveCount(2)
 	await expect(items.nth(0)).toContainText('読み切り')
+	await expect(
+		items.nth(0).getByRole('button', { name: '読み切り.zip、ZIP、完了' }),
+	).toBeVisible()
 	const standaloneTime = items.nth(0).getByRole('time')
 	await expect(standaloneTime).toHaveAttribute(
 		'datetime',
