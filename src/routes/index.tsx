@@ -25,7 +25,7 @@ import { useReaderApp } from '#components/providers/ReaderProvider'
 import {
 	formatReadAt,
 	selectHistoryEntries,
-	sortBooks,
+	selectNewestBooks,
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
 import { openCloudBookFile } from '#lib/library/open-cloud-book'
@@ -311,10 +311,7 @@ function Home() {
 	const previewsReady = !loading && saves.ready && recencyKnown(recency)
 	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
 	const deviceBookIds = deviceBookIdsOf(saves.savedBooks)
-	const newBooks = sortBooks(
-		books.filter((book) => book.uploadedAt),
-		'newest',
-	).slice(0, 10)
+	const newBooks = selectNewestBooks(books, 10)
 	return (
 		<div className={styles.home}>
 			<DeviceBooksProvider bookIds={deviceBookIds}>

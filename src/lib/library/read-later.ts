@@ -260,10 +260,14 @@ export const mergeSavedBooks = (
 }
 
 // Same order as the bookshelf's series sort: numeric-aware Japanese collation.
-const seriesOrder = new Intl.Collator('ja', {
-	numeric: true,
-	sensitivity: 'base',
-})
+let seriesOrder: Intl.Collator | undefined
+const compareSeriesNames = (left: string, right: string) => {
+	seriesOrder ??= new Intl.Collator('ja', {
+		numeric: true,
+		sensitivity: 'base',
+	})
+	return seriesOrder.compare(left, right)
+}
 
 // Series saves attach the current books with the exact series name. Saves whose
 // series has no current book are dropped. savedAt is milliseconds.
@@ -293,7 +297,7 @@ export const mergeSavedSeries = (
 		.sort(
 			(left, right) =>
 				right.savedAt - left.savedAt ||
-				seriesOrder.compare(left.series, right.series),
+				compareSeriesNames(left.series, right.series),
 		)
 }
 

@@ -14,16 +14,18 @@ export interface BookFilters {
 	statuses?: ReadingStatuses
 }
 
-const titleCollator = new Intl.Collator('ja', {
-	numeric: true,
-	sensitivity: 'base',
-})
+let titleCollator: Intl.Collator | undefined
 const normalize = (value: string) =>
 	value.normalize('NFKC').toLocaleLowerCase('ja')
 // Reading order uses the kana when set; the display name only breaks equal readings.
 const titleKey = (book: CloudBook) => book.nameKana ?? book.name
-const compareSeries = (left: string, right: string) =>
-	titleCollator.compare(left, right)
+const compareSeries = (left: string, right: string) => {
+	titleCollator ??= new Intl.Collator('ja', {
+		numeric: true,
+		sensitivity: 'base',
+	})
+	return titleCollator.compare(left, right)
+}
 const compareTitle = (left: CloudBook, right: CloudBook) =>
 	compareSeries(titleKey(left), titleKey(right)) ||
 	compareSeries(left.name, right.name) ||
@@ -103,6 +105,27 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 export const sortBooks = (books: CloudBook[], sort: BookSort) =>
 	[...books].sort(comparators[sort])
 
+// Preview grids need only a few newest books, so ties are sorted inside a small candidate pool.
+export const selectNewestBooks = (books: CloudBook[], count: number) => {
+	if (count <= 0) return []
+	const entries = books.flatMap((book) =>
+		book.uploadedAt ? [{ book, time: Date.parse(book.uploadedAt) }] : [],
+	)
+	if (entries.length === 0) return []
+	const cutoff = entries
+		.map(({ time }) => time)
+		.sort((left, right) => right - left)
+		.at(Math.min(count, entries.length) - 1)
+	return entries
+		.filter(({ time }) => cutoff !== undefined && time >= cutoff)
+		.sort(
+			(left, right) =>
+				right.time - left.time || compareTitle(left.book, right.book),
+		)
+		.slice(0, count)
+		.map(({ book }) => book)
+}
+
 // Unbiased integer in [0, upper) via rejection sampling over uint32 values.
 const uniformIndex = (upper: number) => {
 	const range = 2 ** 32
@@ -179,8 +202,21 @@ export const selectHistoryEntries = (
 	books: CloudBook[],
 	recency: Record<string, number>,
 ): HistoryEntry[] => {
+	const readSeries = new Set<string>()
+	const readStandalone = new Set<string>()
+	for (const book of books) {
+		if (readAtOf(book, recency) === undefined) continue
+		if (book.series === undefined) readStandalone.add(book.id)
+		else readSeries.add(book.series)
+	}
+	if (readSeries.size === 0 && readStandalone.size === 0) return []
+	const relevant = books.filter((book) =>
+		book.series === undefined
+			? readStandalone.has(book.id)
+			: readSeries.has(book.series),
+	)
 	const entries: HistoryEntry[] = []
-	for (const group of groupBooks(books)) {
+	for (const group of groupBooks(relevant)) {
 		if (group.series === undefined) {
 			for (const book of group.books) {
 				const readAt = readAtOf(book, recency)
@@ -201,19 +237,20 @@ export const selectHistoryEntries = (
 	return entries.sort(
 		(left, right) =>
 			right.readAt - left.readAt ||
-			titleCollator.compare(entryName(left), entryName(right)) ||
+			compareSeries(entryName(left), entryName(right)) ||
 			entryId(left).localeCompare(entryId(right)),
 	)
 }
 
-const readAtFormatter = new Intl.DateTimeFormat('ja-JP', {
-	dateStyle: 'medium',
-})
+let readAtFormatter: Intl.DateTimeFormat | undefined
 
 export const formatReadAt = (readAt: number) => {
 	if (!Number.isSafeInteger(readAt) || readAt <= 0) return ''
 	const date = new Date(readAt)
 	if (!Number.isFinite(date.getTime())) return ''
+	readAtFormatter ??= new Intl.DateTimeFormat('ja-JP', {
+		dateStyle: 'medium',
+	})
 	return readAtFormatter.format(date)
 }
 
