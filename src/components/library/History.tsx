@@ -5,8 +5,10 @@ import type { LibraryScreenProps } from '#components/library/library-screen'
 import { useRecency } from '#components/library/library-sources'
 import { LibraryHeader } from '#components/library/LibraryHeader'
 import { LibraryState } from '#components/library/LibraryState'
+import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import { formatReadAt, selectHistoryEntries } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
+import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
@@ -47,13 +49,20 @@ const BookEntry = ({
 	entry,
 	busyId,
 	openBook,
+	statuses,
 }: {
 	entry: Extract<HistoryEntry, { kind: 'book' }>
 	busyId: string
 	openBook: (book: CloudBook) => void
+	statuses?: ReadingStatuses
 }) => (
 	<li>
-		<BookshelfBook book={entry.book} busyId={busyId} openBook={openBook} />
+		<BookshelfBook
+			book={entry.book}
+			busyId={busyId}
+			openBook={openBook}
+			statuses={statuses}
+		/>
 		<p>
 			<HistoryTime readAt={entry.readAt} />
 		</p>
@@ -66,6 +75,7 @@ interface HistoryBodyProps {
 	hasHistory: boolean
 	busyId: string
 	openBook: (book: CloudBook) => void
+	statuses?: ReadingStatuses
 }
 
 const HistoryBody = ({
@@ -74,6 +84,7 @@ const HistoryBody = ({
 	hasHistory,
 	busyId,
 	openBook,
+	statuses,
 }: HistoryBodyProps) => {
 	if (recent.loading || recent.values === undefined) {
 		return recent.failed ? (
@@ -102,6 +113,7 @@ const HistoryBody = ({
 								entry={entry}
 								busyId={busyId}
 								openBook={openBook}
+								statuses={statuses}
 							/>
 						),
 					)}
@@ -129,6 +141,7 @@ export const History = ({
 }: LibraryScreenProps) => {
 	// Reloads when the reader closes; a refetch shows the checking state, like the first load.
 	const recent = useRecency({ keepPrevious: false, reloadOnClose: true })
+	const { statuses } = useReadingStatuses()
 	const recency = recent.loading ? undefined : recent.values
 	const entries = recency ? selectHistoryEntries(books, recency) : []
 	const hasHistory = recency !== undefined && Object.keys(recency).length > 0
@@ -158,6 +171,7 @@ export const History = ({
 						hasHistory={hasHistory}
 						busyId={busyId}
 						openBook={openBook}
+						statuses={statuses}
 					/>
 				)}
 				{ready && recency !== undefined && (

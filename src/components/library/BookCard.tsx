@@ -190,21 +190,25 @@ export const ShelfItem = ({
 export const SeriesBook = ({
 	book,
 	from = '/bookshelf',
+	statuses,
 }: {
 	book: CloudBook
 	from?: '/' | '/bookshelf'
+	statuses?: ReadingStatuses
 }) => {
 	const onDevice = useOnDevice(book.id)
 	const descriptionId = useId()
+	const status =
+		statuses === undefined ? undefined : statusOf(statuses, book.id)
 	return (
 		<Link
 			className={styles.book}
 			to="/bookshelf/series"
 			search={{ name: book.series, from }}
-			aria-label={`${book.name}、${book.format.toUpperCase()}`}
+			aria-label={`${book.name}、${book.format.toUpperCase()}${status ? `、${statusLabels[status]}` : ''}`}
 			aria-describedby={onDevice ? descriptionId : undefined}
 		>
-			<BookCover book={book} />
+			<BookCover book={book} status={status} />
 			{onDevice && (
 				<span className={styles.srOnly} id={descriptionId}>
 					端末に保存済み
