@@ -6,14 +6,13 @@ import {
 	useLocation,
 	useNavigate,
 } from '@tanstack/react-router'
-import { useSyncExternalStore } from 'react'
+import { lazy, Suspense, useSyncExternalStore } from 'react'
 
 import { LastSessionResume } from '#components/library/LastSessionResume'
 import {
 	ReaderProvider,
 	useReaderApp,
 } from '#components/providers/ReaderProvider'
-import { Reader } from '#components/reader/Reader'
 import { ReaderLoading } from '#components/reader/ReaderLoading'
 import { parseSeriesName } from '#lib/library/metadata'
 import { flushPositionsForRetry } from '#lib/reader/position-retry'
@@ -22,6 +21,14 @@ import { flushPendingPositions } from '#lib/reader/positions'
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
 
+const loadReader = () =>
+	import('#components/reader/Reader').then((module) => ({
+		default: module.Reader,
+	}))
+const Reader = lazy(loadReader)
+// Saved books must stay readable when the network drops after the shell has loaded.
+const preloadReader = () => void loadReader().catch(() => undefined)
+
 const readerOrigin = (pathname: string) =>
 	pathname === '/bookshelf' ||
 	pathname === '/bookshelf/series' ||
@@ -29,7 +36,7 @@ const readerOrigin = (pathname: string) =>
 		? pathname
 		: undefined
 
-const bindPositionRetries = (shell: HTMLDivElement | null) => {
+const bindShell = (shell: HTMLDivElement | null) => {
 	if (!shell) return
 	const controller = new AbortController()
 	const retry = (event: Event) =>
@@ -39,6 +46,7 @@ const bindPositionRetries = (shell: HTMLDivElement | null) => {
 			flushPendingPositions,
 		)
 	const { signal } = controller
+	preloadReader()
 	window.addEventListener('online', retry, { signal })
 	window.addEventListener('pagehide', retry, { signal })
 	document.addEventListener('visibilitychange', retry, { signal })
@@ -57,43 +65,50 @@ const AppShell = () => {
 	const active = pathname !== '/config'
 	const reading = Boolean(file || pendingBook)
 	const from = readerOrigin(pathname)
+	const closeReader = () => {
+		setFile(undefined)
+		if (pathname !== '/' && !from) void navigate({ to: '/' })
+	}
 	return (
-		<div className={shellStyles.shell} ref={bindPositionRetries}>
+		<div className={shellStyles.shell} ref={bindShell}>
 			{file && (
 				<div
 					className={shellStyles.readerShell}
 					inert={!active}
 					aria-hidden={!active}
 				>
-					<Reader
-						file={file}
-						settings={settings}
-						active={active}
-						onClose={() => {
-							setFile(undefined)
-							if (pathname !== '/' && !from) void navigate({ to: '/' })
-						}}
-						onNextFile={setFile}
-						onSettings={() =>
-							void navigate({
-								to: '/config',
-								search: {
-									from,
-									name:
-										from === '/bookshelf/series'
-											? parseSeriesName(search.name)
-											: undefined,
-									origin:
-										from === '/bookshelf/series' &&
-										(search.from === '/' ||
-											search.from === '/bookshelf' ||
-											search.from === '/history')
-											? search.from
-											: undefined,
-								},
-							})
+					<Suspense
+						fallback={
+							<ReaderLoading book={{ name: file.name }} onClose={closeReader} />
 						}
-					/>
+					>
+						<Reader
+							file={file}
+							settings={settings}
+							active={active}
+							onClose={closeReader}
+							onNextFile={setFile}
+							onSettings={() =>
+								void navigate({
+									to: '/config',
+									search: {
+										from,
+										name:
+											from === '/bookshelf/series'
+												? parseSeriesName(search.name)
+												: undefined,
+										origin:
+											from === '/bookshelf/series' &&
+											(search.from === '/' ||
+												search.from === '/bookshelf' ||
+												search.from === '/history')
+												? search.from
+												: undefined,
+									},
+								})
+							}
+						/>
+					</Suspense>
 				</div>
 			)}
 			{pendingBook && !file && (
