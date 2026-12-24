@@ -21,11 +21,37 @@ import { flushPendingPositions } from '#lib/reader/positions'
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
 
-const Reader = lazy(() =>
-	import('#components/reader/Reader').then((module) => ({
-		default: module.Reader,
-	})),
-)
+let readerModule:
+	| Promise<typeof import('#components/reader/Reader')>
+	| undefined
+const loadReaderModule = () => {
+	readerModule ??= import('#components/reader/Reader').catch(
+		(error: unknown) => {
+			readerModule = undefined
+			throw error
+		},
+	)
+	return readerModule
+}
+const Reader = lazy(async () => ({
+	default: (await loadReaderModule()).Reader,
+}))
+
+// Saved books must stay readable when the network drops after the shell has loaded.
+const scheduleReaderPreload = () => {
+	let timer: number | undefined
+	const start = () => {
+		timer = window.setTimeout(() => {
+			void loadReaderModule().catch(() => undefined)
+		}, 0)
+	}
+	if (document.readyState === 'complete') start()
+	else window.addEventListener('load', start, { once: true })
+	return () => {
+		window.removeEventListener('load', start)
+		if (timer !== undefined) window.clearTimeout(timer)
+	}
+}
 
 const readerOrigin = (pathname: string) =>
 	pathname === '/bookshelf' ||
@@ -36,6 +62,7 @@ const readerOrigin = (pathname: string) =>
 
 const bindPositionRetries = (shell: HTMLDivElement | null) => {
 	if (!shell) return
+	const cancelReaderPreload = scheduleReaderPreload()
 	const controller = new AbortController()
 	const retry = (event: Event) =>
 		flushPositionsForRetry(
@@ -52,7 +79,10 @@ const bindPositionRetries = (shell: HTMLDivElement | null) => {
 		document.visibilityState,
 		flushPendingPositions,
 	)
-	return () => controller.abort()
+	return () => {
+		cancelReaderPreload()
+		controller.abort()
+	}
 }
 
 const AppShell = () => {
