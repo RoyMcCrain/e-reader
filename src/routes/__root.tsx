@@ -21,37 +21,13 @@ import { flushPendingPositions } from '#lib/reader/positions'
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
 
-let readerModule:
-	| Promise<typeof import('#components/reader/Reader')>
-	| undefined
-const loadReaderModule = () => {
-	readerModule ??= import('#components/reader/Reader').catch(
-		(error: unknown) => {
-			readerModule = undefined
-			throw error
-		},
-	)
-	return readerModule
-}
-const Reader = lazy(async () => ({
-	default: (await loadReaderModule()).Reader,
-}))
-
+const loadReader = () =>
+	import('#components/reader/Reader').then((module) => ({
+		default: module.Reader,
+	}))
+const Reader = lazy(loadReader)
 // Saved books must stay readable when the network drops after the shell has loaded.
-const scheduleReaderPreload = () => {
-	let timer: number | undefined
-	const start = () => {
-		timer = window.setTimeout(() => {
-			void loadReaderModule().catch(() => undefined)
-		}, 0)
-	}
-	if (document.readyState === 'complete') start()
-	else window.addEventListener('load', start, { once: true })
-	return () => {
-		window.removeEventListener('load', start)
-		if (timer !== undefined) window.clearTimeout(timer)
-	}
-}
+const preloadReader = () => void loadReader().catch(() => undefined)
 
 const readerOrigin = (pathname: string) =>
 	pathname === '/bookshelf' ||
@@ -60,9 +36,8 @@ const readerOrigin = (pathname: string) =>
 		? pathname
 		: undefined
 
-const bindPositionRetries = (shell: HTMLDivElement | null) => {
+const bindShell = (shell: HTMLDivElement | null) => {
 	if (!shell) return
-	const cancelReaderPreload = scheduleReaderPreload()
 	const controller = new AbortController()
 	const retry = (event: Event) =>
 		flushPositionsForRetry(
@@ -71,6 +46,7 @@ const bindPositionRetries = (shell: HTMLDivElement | null) => {
 			flushPendingPositions,
 		)
 	const { signal } = controller
+	preloadReader()
 	window.addEventListener('online', retry, { signal })
 	window.addEventListener('pagehide', retry, { signal })
 	document.addEventListener('visibilitychange', retry, { signal })
@@ -79,10 +55,7 @@ const bindPositionRetries = (shell: HTMLDivElement | null) => {
 		document.visibilityState,
 		flushPendingPositions,
 	)
-	return () => {
-		cancelReaderPreload()
-		controller.abort()
-	}
+	return () => controller.abort()
 }
 
 const AppShell = () => {
@@ -97,7 +70,7 @@ const AppShell = () => {
 		if (pathname !== '/' && !from) void navigate({ to: '/' })
 	}
 	return (
-		<div className={shellStyles.shell} ref={bindPositionRetries}>
+		<div className={shellStyles.shell} ref={bindShell}>
 			{file && (
 				<div
 					className={shellStyles.readerShell}
@@ -106,11 +79,7 @@ const AppShell = () => {
 				>
 					<Suspense
 						fallback={
-							<ReaderLoading
-								book={{ name: file.name }}
-								onClose={closeReader}
-								message="読書画面を準備しています…"
-							/>
+							<ReaderLoading book={{ name: file.name }} onClose={closeReader} />
 						}
 					>
 						<Reader

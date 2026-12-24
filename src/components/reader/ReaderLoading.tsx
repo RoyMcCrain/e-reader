@@ -7,11 +7,9 @@ import styles from '#components/reader/Reader.module.css'
 export const ReaderLoading = ({
 	book,
 	onClose,
-	message = '本をダウンロードしています…',
 }: {
 	book: Pick<PendingBook, 'name'>
 	onClose: () => void
-	message?: string
 }) => {
 	const title = book.name.replace(/\.(epub|zip)$/i, '')
 	return (
@@ -26,7 +24,7 @@ export const ReaderLoading = ({
 				</section>
 			</header>
 			<main className={styles.pages} aria-label="読書ページ">
-				<output className={styles.message}>{message}</output>
+				<output className={styles.message}>本をダウンロードしています…</output>
 			</main>
 		</section>
 	)
