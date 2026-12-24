@@ -6,14 +6,13 @@ import {
 	useLocation,
 	useNavigate,
 } from '@tanstack/react-router'
-import { useSyncExternalStore } from 'react'
+import { lazy, Suspense, useSyncExternalStore } from 'react'
 
 import { LastSessionResume } from '#components/library/LastSessionResume'
 import {
 	ReaderProvider,
 	useReaderApp,
 } from '#components/providers/ReaderProvider'
-import { Reader } from '#components/reader/Reader'
 import { ReaderLoading } from '#components/reader/ReaderLoading'
 import { parseSeriesName } from '#lib/library/metadata'
 import { flushPositionsForRetry } from '#lib/reader/position-retry'
@@ -21,6 +20,12 @@ import { flushPendingPositions } from '#lib/reader/positions'
 
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
+
+const Reader = lazy(() =>
+	import('#components/reader/Reader').then((module) => ({
+		default: module.Reader,
+	})),
+)
 
 const readerOrigin = (pathname: string) =>
 	pathname === '/bookshelf' ||
@@ -57,6 +62,10 @@ const AppShell = () => {
 	const active = pathname !== '/config'
 	const reading = Boolean(file || pendingBook)
 	const from = readerOrigin(pathname)
+	const closeReader = () => {
+		setFile(undefined)
+		if (pathname !== '/' && !from) void navigate({ to: '/' })
+	}
 	return (
 		<div className={shellStyles.shell} ref={bindPositionRetries}>
 			{file && (
@@ -65,35 +74,42 @@ const AppShell = () => {
 					inert={!active}
 					aria-hidden={!active}
 				>
-					<Reader
-						file={file}
-						settings={settings}
-						active={active}
-						onClose={() => {
-							setFile(undefined)
-							if (pathname !== '/' && !from) void navigate({ to: '/' })
-						}}
-						onNextFile={setFile}
-						onSettings={() =>
-							void navigate({
-								to: '/config',
-								search: {
-									from,
-									name:
-										from === '/bookshelf/series'
-											? parseSeriesName(search.name)
-											: undefined,
-									origin:
-										from === '/bookshelf/series' &&
-										(search.from === '/' ||
-											search.from === '/bookshelf' ||
-											search.from === '/history')
-											? search.from
-											: undefined,
-								},
-							})
+					<Suspense
+						fallback={
+							<ReaderLoading
+								book={{ name: file.name }}
+								onClose={closeReader}
+								message="読書画面を準備しています…"
+							/>
 						}
-					/>
+					>
+						<Reader
+							file={file}
+							settings={settings}
+							active={active}
+							onClose={closeReader}
+							onNextFile={setFile}
+							onSettings={() =>
+								void navigate({
+									to: '/config',
+									search: {
+										from,
+										name:
+											from === '/bookshelf/series'
+												? parseSeriesName(search.name)
+												: undefined,
+										origin:
+											from === '/bookshelf/series' &&
+											(search.from === '/' ||
+												search.from === '/bookshelf' ||
+												search.from === '/history')
+												? search.from
+												: undefined,
+									},
+								})
+							}
+						/>
+					</Suspense>
 				</div>
 			)}
 			{pendingBook && !file && (
