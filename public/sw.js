@@ -8,7 +8,7 @@ const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
 const diagnosticsCache = 'shiori-diagnostics-v1'
 // Bump this when the service worker changes.
-const diagnosticsVersion = '2026-12-19.2'
+const diagnosticsVersion = '2026-12-24.1'
 // Bound device storage; each cover can be up to 512 KB.
 const coverLimit = 500
 const diagnosticsKey = '/__diagnostics/shell'
@@ -139,7 +139,7 @@ async function requestForStep(step, action) {
 
 /** @param {unknown} error */
 function errorMessage(error) {
-	return error instanceof Error ? error.message : String(error)
+	return error instanceof Error ? error.message : 'unknown error'
 }
 
 /** @param {string[]} paths @param {Cache} shell */
