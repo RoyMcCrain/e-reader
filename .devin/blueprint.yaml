@@ -13,7 +13,7 @@ initialize:
       export VP_HOME="$HOME/.vite-plus"
       curl -fsSL https://vite.plus | bash
     env:
-      VP_VERSION: '1.7.0' # package.json の vite-plus と揃える
+      VP_VERSION: '1.11.0' # package.json の vite-plus と揃える
       VP_NODE_MANAGER: 'yes'
   - name: Install Playwright system dependencies (needs node_modules)
     # playwright CLI を解決するため先に依存を入れる。ブラウザー本体は lockfile の Playwright に追従させるため maintenance で入れる。
@@ -63,6 +63,13 @@ knowledge:
     contents: |
       vp build
       CI=true vp run test:pwa --workers 1  # 本番ビルドの PWA smoke test
+  - name: performance
+    contents: |
+      本棚や読書操作の性能に関わる変更では、作業前に AGENTS.md と README.md の「パフォーマンス計測」を読む。
+      変更前と変更後にそれぞれ vp build && vp run perf を実行し、サンプル書庫で比較する。
+      初期表示は Lighthouse の LCP などを、EPUB の起動とページ移動は shiori-timings.json の処理時間を比較する。
+      追加調査には vp run perf:lighthouse または vp run perf:sitespeed を使う。
+      PR には比較条件と数値を記載し、perf-results/ のレポートやトレースは添付・コミットしない。
   - name: dev
     contents: |
       vp dev  # http://localhost:5173
@@ -82,6 +89,6 @@ knowledge:
       reading_positions は読書位置。本を作り直して ID（SHA-256）が変わると、旧 ID の行が取り残される。移し替えが必要ならユーザーに依頼する。
   - name: rules
     contents: |
-      作業前に AGENTS.md（テスト・mutation の方針）と DESIGN.md（CSS・UI の規約）を読む。
+      作業前に AGENTS.md（テスト・mutation・計測の方針）と DESIGN.md（CSS・UI の規約）を読む。
       main への push で本番へ自動デプロイされるため、手動デプロイはしない。
       .env、書籍データ（*.epub / *.zip）、library.json、トークン、実際の許可メールアドレスはコミットしない。
