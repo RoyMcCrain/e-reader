@@ -100,12 +100,13 @@ export const handleReadingStatuses = async (
 	if (request.method !== 'GET')
 		return reply({ error: 'method not allowed' }, 405, { Allow: 'GET' })
 	try {
+		// The client only maps book ids to statuses, so the list skips sorting.
 		const result = await db
 			.prepare(
-				"SELECT book_id AS bookId, status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND status != 'unread' ORDER BY updated_at DESC, book_id",
+				"SELECT book_id AS bookId, status FROM reading_statuses WHERE user_id = ? AND status != 'unread'",
 			)
 			.bind(auth.subject)
-			.all<StoredStatus>()
+			.all<Pick<StoredStatus, 'bookId' | 'status'>>()
 		return reply({ statuses: result.results })
 	} catch {
 		return reply({ error: 'database unavailable' }, 503)

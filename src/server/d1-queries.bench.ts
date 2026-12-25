@@ -130,7 +130,7 @@ const positionsList =
 const positionSelect =
 	'SELECT cfi, revision, mutation_id AS mutationId, updated_at AS updatedAt FROM reading_positions WHERE user_id = ? AND book_id = ?'
 const statusesList =
-	"SELECT book_id AS bookId, status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND status != 'unread' ORDER BY updated_at DESC, book_id"
+	"SELECT book_id AS bookId, status FROM reading_statuses WHERE user_id = ? AND status != 'unread'"
 const bookSavesList =
 	'SELECT book_id AS bookId, saved_at AS savedAt FROM read_later WHERE user_id = ? ORDER BY saved_at DESC, book_id'
 const seriesSavesList =

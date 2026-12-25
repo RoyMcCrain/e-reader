@@ -146,13 +146,13 @@ cf d1 query <e-reader-db の UUID> --sql "SELECT status, count(*) AS n FROM read
 
 ```json
 {
-	"statuses": [
-		{ "bookId": "<64桁hex>", "status": "finished", "updatedAt": 1798000000 }
-	]
+	"statuses": [{ "bookId": "<64桁hex>", "status": "finished" }]
 }
 ```
 
-SQL: `SELECT book_id AS bookId, status, updated_at AS updatedAt FROM reading_statuses WHERE user_id = ? AND status != 'unread' ORDER BY updated_at DESC, book_id`
+SQL: `SELECT book_id AS bookId, status FROM reading_statuses WHERE user_id = ? AND status != 'unread'`
+
+一覧の順序は決めない。クライアントは本の ID から状態を引くだけで、順序と `updatedAt` を使わない（並べ替えをやめて読む行数を半分にした。`docs/adr/2026-12-25-reading-status-list-order.md`）。
 
 ### 5.4 `/api/reading-status/:id`
 
