@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { useMemo } from 'react'
 
 import {
 	BookshelfBook,
@@ -7,6 +8,11 @@ import {
 } from '#components/library/BookCard'
 import type { BookActions, SaveProps } from '#components/library/BookCard'
 import { Carousel } from '#components/library/Carousel'
+import {
+	shouldRenderShelfBody,
+	useShelfReveal,
+} from '#components/library/shelf-visibility'
+import type { ShelfObserveRef } from '#components/library/shelf-visibility'
 import {
 	formatUploadDay,
 	groupBooks,
@@ -100,6 +106,93 @@ const SeriesCarousel = ({
 	</Carousel>
 )
 
+type SeriesGroup = ReturnType<typeof groupBooks>[number]
+
+interface SeriesShelvesProps extends SaveProps, BookActions {
+	groups: SeriesGroup[]
+}
+
+const seriesKey = (group: SeriesGroup) =>
+	group.series === undefined ? 'unassigned' : `series:${group.series}`
+
+// The heading always renders; the carousel waits for the shared observer unless it is eager.
+// Receives only a boolean, so revealing one shelf does not change the props of the others.
+const SeriesShelf = ({
+	group,
+	rendered,
+	observeShelf,
+	...props
+}: Omit<SeriesShelvesProps, 'groups'> & {
+	group: SeriesGroup
+	rendered: boolean
+	observeShelf: (key: string) => ShelfObserveRef
+}) => {
+	const { busyId, openBook, statuses, savedSeries, onToggleSeries, ...save } =
+		props
+	const key = seriesKey(group)
+	const observe = useMemo(() => observeShelf(key), [observeShelf, key])
+	const saveSeries = parseReadLaterSeriesName(group.series)
+	const name = group.series ?? 'シリーズ未設定'
+	return (
+		<section
+			ref={observe}
+			className={styles.group}
+			data-series-shelf={group.series ?? ''}
+		>
+			<div className={styles.groupHeading}>
+				<h3 className={styles.groupTitle}>
+					<Link
+						to="/bookshelf/series"
+						search={{ name: group.series, from: '/bookshelf' }}
+					>
+						{name}
+					</Link>{' '}
+					<small>{group.books.length} 冊</small>
+				</h3>
+				{saveSeries !== undefined && onToggleSeries && (
+					<SeriesSaveButton
+						series={saveSeries}
+						saved={
+							savedSeries?.some((entry) => entry.series === saveSeries) ?? false
+						}
+						onToggle={onToggleSeries}
+					/>
+				)}
+			</div>
+			{rendered ? (
+				<SeriesCarousel
+					name={name}
+					books={group.books}
+					busyId={busyId}
+					openBook={openBook}
+					statuses={statuses}
+					{...save}
+				/>
+			) : (
+				<div className={styles.shelfPlaceholder} aria-hidden="true" />
+			)}
+		</section>
+	)
+}
+
+const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
+	const { lazy, revealed, observeShelf } = useShelfReveal()
+	return groups.map((group, index) => (
+		<SeriesShelf
+			key={seriesKey(group)}
+			group={group}
+			rendered={shouldRenderShelfBody({
+				lazy,
+				index,
+				key: seriesKey(group),
+				revealed,
+			})}
+			observeShelf={observeShelf}
+			{...props}
+		/>
+	))
+}
+
 const AllBooksContent = ({
 	books,
 	filtered,
@@ -162,49 +255,15 @@ const AllBooksContent = ({
 		)
 	}
 
-	return groupBooks(filtered).map((group) => {
-		const saveSeries = parseReadLaterSeriesName(group.series)
-		return (
-			<section
-				className={styles.group}
-				data-series-shelf={group.series ?? ''}
-				key={
-					group.series === undefined ? 'unassigned' : `series:${group.series}`
-				}
-			>
-				<div className={styles.groupHeading}>
-					<h3 className={styles.groupTitle}>
-						<Link
-							to="/bookshelf/series"
-							search={{ name: group.series, from: '/bookshelf' }}
-						>
-							{group.series ?? 'シリーズ未設定'}
-						</Link>{' '}
-						<small>{group.books.length} 冊</small>
-					</h3>
-					{saveSeries !== undefined && save.onToggleSeries && (
-						<SeriesSaveButton
-							series={saveSeries}
-							saved={
-								save.savedSeries?.some(
-									(entry) => entry.series === saveSeries,
-								) ?? false
-							}
-							onToggle={save.onToggleSeries}
-						/>
-					)}
-				</div>
-				<SeriesCarousel
-					name={group.series ?? 'シリーズ未設定'}
-					books={group.books}
-					busyId={busyId}
-					openBook={openBook}
-					statuses={statuses}
-					{...save}
-				/>
-			</section>
-		)
-	})
+	return (
+		<SeriesShelves
+			groups={groupBooks(filtered)}
+			busyId={busyId}
+			openBook={openBook}
+			statuses={statuses}
+			{...save}
+		/>
+	)
 }
 
 export const AllBooks = (props: AllBooksProps) => (
