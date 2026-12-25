@@ -1670,10 +1670,17 @@ test('long shelf returns to the top with a back-to-top button at phone width', a
 	})
 	await expect(footer).toBeVisible()
 	await expect(backToTop).toBeHidden()
+	// Far series keep their heading but render their cards only after scrolling near them.
+	const farShelf = page.getByRole('list', { name: '長いシリーズ16の本' })
+	await expect(
+		page.getByRole('link', { name: '長いシリーズ16', exact: true }),
+	).toBeAttached()
+	await expect(farShelf).toHaveCount(0)
 
 	await scroller.evaluate((element) => {
 		element.scrollTop = element.scrollHeight
 	})
+	await expect(farShelf).toBeAttached()
 	await expect(backToTop).toBeVisible()
 	const footerBox = await footer.boundingBox()
 	const buttonBox = await backToTop.boundingBox()
