@@ -22,6 +22,7 @@ import {
 import { readCatalog } from '#lib/library/catalog'
 import { findNextBook } from '#lib/library/next-book'
 import type { CloudBook } from '#lib/library/types'
+import { startTiming } from '#lib/performance'
 import { bindHostInput } from '#lib/reader/input'
 import { columnsForWidth } from '#lib/reader/layout'
 import { animatePage, type SwipeDirection } from '#lib/reader/motion'
@@ -227,6 +228,7 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 		const hostNode = host.current
 		if (!hostNode) return
 		setLoading(true)
+		const done = startTiming('reader.open')
 		setters.setError('')
 		setters.setProgress(0)
 		setters.setAtEnd(false)
@@ -260,8 +262,10 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 			refreshPosition,
 		})
 			.then(() => {
-				if (!controller.signal.aborted && generationRef.current === id)
+				if (!controller.signal.aborted && generationRef.current === id) {
+					done()
 					setLoading(false)
+				}
 			})
 			.catch((cause) => {
 				if (generationRef.current !== id || controller.signal.aborted) return

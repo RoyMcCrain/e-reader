@@ -9,6 +9,7 @@ import type { EpubBook, TocItem } from 'foliate-js/epub.js'
 import { collapse } from 'foliate-js/epubcfi.js'
 import type { FoliateViewElement, FoliateRenderer } from 'foliate-js/view.js'
 
+import { startTiming } from '#lib/performance'
 import {
 	adjacentFixedGroup,
 	fixedGroupIndex,
@@ -577,6 +578,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 	const turn = (forward: boolean) => {
 		navigationEpoch += 1
 		const generation = activeGeneration
+		const done = startTiming('reader.turn.epub')
 		return enqueue(async () => {
 			if (!active || generation !== activeGeneration) return
 			if (turnOpeningCover(forward)) return
@@ -613,6 +615,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			} else if (!(await stepOne(panes[0], forward))) return
 			rememberAnchor()
 			confirmPosition()
+			done()
 		})
 	}
 	const loadLocation = async (href: string) => {

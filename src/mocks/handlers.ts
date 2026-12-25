@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
-import { parseReadLaterSeriesName } from '#lib/library/metadata'
-import { loadMockLibrary } from '#mocks/data'
+import { parseReadLaterSeriesName } from '#lib/library/metadata.ts'
+import { loadMockLibrary } from '#mocks/data.ts'
 
 interface StoredPosition {
 	cfi: string

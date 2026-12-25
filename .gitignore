@@ -173,3 +173,6 @@ test-results/
 
 # Local mutator reports and cache
 /.mutator/
+
+# Local performance run output
+/perf-results/
