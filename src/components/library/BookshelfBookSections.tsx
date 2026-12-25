@@ -11,6 +11,7 @@ import {
 	formatUploadDay,
 	groupBooks,
 	groupBooksByUploadDate,
+	selectNewestBooks,
 	sortBooks,
 } from '#lib/library/bookshelf'
 import type { BookSort } from '#lib/library/bookshelf'
@@ -26,10 +27,7 @@ export const RecentBooks = ({
 	statuses,
 	...save
 }: BookActions & SaveProps & { books: CloudBook[] }) => {
-	const recent = sortBooks(
-		books.filter((book) => book.uploadedAt),
-		'newest',
-	).slice(0, 8)
+	const recent = selectNewestBooks(books, 8)
 	return (
 		<section className={styles.section} aria-labelledby="recent-heading">
 			<div className={styles.sectionHead}>

@@ -9,6 +9,7 @@ import {
 	latestReadBook,
 	pickRandomBooks,
 	selectHistoryEntries,
+	selectNewestBooks,
 	selectRelatedSeries,
 	seriesAuthors,
 	sortBooks,
@@ -188,6 +189,51 @@ describe('bookshelf helpers', () => {
 			'missing-a',
 			'missing-z',
 		])
+	})
+
+	test('selects only the newest few books while resolving cutoff ties by title', () => {
+		const tiedBooks: CloudBook[] = [
+			{
+				id: 'old',
+				name: 'old.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-01-01T00:00:00Z',
+			},
+			{
+				id: 'tie-z',
+				name: 'B.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-03-01T00:00:00Z',
+			},
+			{
+				id: 'tie-a',
+				name: 'A.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-03-01T00:00:00Z',
+			},
+			{
+				id: 'new',
+				name: 'new.epub',
+				format: 'epub',
+				size: 1,
+				uploadedAt: '2025-04-01T00:00:00Z',
+			},
+			{ id: 'missing', name: 'missing.epub', format: 'epub', size: 1 },
+		]
+
+		expect(selectNewestBooks(tiedBooks, 2).map(({ id }) => id)).toEqual([
+			'new',
+			'tie-a',
+		])
+		expect(selectNewestBooks(tiedBooks, 3).map(({ id }) => id)).toEqual([
+			'new',
+			'tie-a',
+			'tie-z',
+		])
+		expect(selectNewestBooks(tiedBooks, 0)).toEqual([])
 	})
 
 	test('combines series and standalone books by latest read time without a limit', () => {
