@@ -16,12 +16,13 @@ export const scrollStateOf = (element: ScrollMetrics) => {
 }
 
 // Tracks scroll, resize, and item changes of a track; returns the cleanup that stops tracking.
+// The first state comes from ResizeObserver's initial callback instead of a synchronous read,
+// because reading layout while React commits forces a style recalc of the whole page per track.
 const watchTrack = (
 	element: HTMLElement,
 	onState: (state: ScrollState) => void,
 ) => {
 	const update = () => onState(scrollStateOf(element))
-	update()
 	element.addEventListener('scroll', update)
 	let frame = 0
 	const schedule = () => {
