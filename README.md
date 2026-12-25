@@ -53,8 +53,8 @@ vp run test:e2e
 `vp exec playwright install chromium`でChromiumを準備し、`vp build`の後に`vp run perf`を実行します。コードを変更したら再ビルドしてください。計測には`127.0.0.1:4187`とサンプル書庫12冊を使います。本番の書庫や認証情報は不要です。初回にChromeDriverがダウンロードされます。
 
 - `vp run perf:lighthouse`：本棚の初期表示を採点します。結果は`perf-results/<実行日時>-<モード>/lighthouse.report.html`と同名のJSONに保存されます。
-- `vp run perf:sitespeed`：本棚で「海辺」を検索し、EPUBを開いて3回ページをめくります。結果は実行フォルダーの`index.html`と`shiori-timings.json`に保存されます。出力された`trace-1.json.gz`はChrome DevToolsのPerformanceパネルで開けます。
-- `vp run perf:large`：架空の5,000冊の書庫で「大容量サンプル」を検索し、約80MBの固定レイアウト漫画EPUBを開いて10回ページをめくります。`PERF_BOOKS=10000 vp run perf:large`のように、冊数を12～10,000冊の範囲で指定できます。比較には`shiori-timings.json`の処理時間を使います。`reader.open`は同じコードでも実行ごとに数倍変わることがあるため、変更前後をそれぞれ3回以上実行して中央値で比べます。sitespeed.ioのTBTには、合成した大容量EPUBの読み込み処理が含まれ、通常利用時より大きく表示されることがあります。
+- `vp run perf:sitespeed`：本棚で「海辺」を検索し、EPUBを開いて3回ページをめくります。結果は実行フォルダーの`index.html`、`shiori-timings.json`、`shiori-steps.json`に保存されます。`shiori-steps.json`には、`shelfReady`（ページの読み込み開始から対象の書籍カードがDOMに追加されるまでのミリ秒）、`search`（検索語を入力してから対象だけが残るまでのミリ秒）、`open`（クリックから`reader.open`が記録されるまでのミリ秒）、`longTasks`（長いタスクの所要時間のミリ秒）が入ります。`trace-1.json.gz`は`PERF_TRACE=1 vp run perf:sitespeed`のように`PERF_TRACE=1`を付けたときだけ出力され、Chrome DevToolsのPerformanceパネルで開けます。トレースを有効にするとDOMの更新が大きく遅く見えるため、トレース有効時の計測値どうしを比べ、無効時の値と比べないでください。
+- `vp run perf:large`：架空の5,000冊の書庫で「大容量サンプル」を検索し、約80MBの固定レイアウト漫画EPUBを開いて10回ページをめくります。`PERF_BOOKS=10000 vp run perf:large`のように、冊数を12～10,000冊の範囲で指定できます。`shiori-timings.json`の開始時刻にはsitespeed.ioの固定待ち時間が含まれるため、比較には処理時間と`shiori-steps.json`を使い、開始時刻は使わないでください。`reader.open`は同じコードでも実行ごとに数倍変わることがあるため、変更前後をそれぞれ3回以上実行して中央値で比べます。sitespeed.ioのTBTには、合成した大容量EPUBの読み込み処理が含まれ、通常利用時より大きく表示されることがあります。
 - `vp run perf:devtools`：手動計測用のURLを表示します。別のブラウザープロファイルで開き、Performanceパネルで操作を記録します。終了するときは`Ctrl+C`を押します。
 
 `?perf=1`を付けてページを読み込むと、User Timingに`shiori.`で始まる計測値が記録されます。対象は書誌取得、書籍ダウンロード、ハッシュ計算、読書画面の準備、EPUBとZIPのページ移動です。`reader.open`には`book.hash`が含まれます。準備や移動の処理時間は、画面への描画完了までの時間とは異なります。計測を止めるには、パラメーターを外して再読み込みします。

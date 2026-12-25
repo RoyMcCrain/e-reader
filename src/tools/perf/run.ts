@@ -10,7 +10,7 @@ import { preview } from 'vite'
 import { loadMockLibrary, type MockLibrary } from '../../mocks/data.ts'
 import { fixtureApiPlugin } from './fixture-api.ts'
 import { buildLargeLibrary, parseBookCount } from './large-library.ts'
-import { parseMode, type Mode } from './modes.ts'
+import { parseMode, traceEnabled, type Mode } from './modes.ts'
 
 const host = '127.0.0.1'
 const port = 4187
@@ -81,7 +81,7 @@ const runSitespeed = (
 			'false',
 			'--visualMetrics',
 			'false',
-			'--cpu',
+			...(traceEnabled(process.env.PERF_TRACE) ? ['--cpu'] : []),
 			'--outputFolder',
 			dir,
 		],
