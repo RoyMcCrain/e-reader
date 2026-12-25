@@ -412,6 +412,55 @@ describe('bookshelf helpers', () => {
 		])
 	})
 
+	test('groups series in reading order with title-ordered volumes and unassigned books last', () => {
+		const shelf: CloudBook[] = [
+			{ id: 'solo', name: '単独.epub', format: 'epub', size: 1 },
+			{
+				id: 'z1',
+				name: 'Zeta 1.epub',
+				format: 'epub',
+				size: 1,
+				series: 'Zeta',
+				seriesKana: 'ろーた',
+			},
+			{
+				id: 'r2',
+				name: 'ルリ 2.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン',
+				seriesKana: 'るりどらごん',
+			},
+			{
+				id: 'x1',
+				name: '外伝.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン外伝',
+				seriesKana: 'るりどらごん',
+			},
+			{
+				id: 'r1',
+				name: 'ルリ 1.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン',
+				seriesKana: 'るりどらごん',
+			},
+		]
+		expect(
+			groupBooks(shelf).map(({ series, books: group }) => [
+				series,
+				group.map(({ id }) => id),
+			]),
+		).toEqual([
+			['ルリドラゴン', ['r1', 'r2']],
+			['ルリドラゴン外伝', ['x1']],
+			['Zeta', ['z1']],
+			[undefined, ['solo']],
+		])
+	})
+
 	test('sorts titles by reading when set, then by name and id for equal readings', () => {
 		const read: CloudBook[] = [
 			{
@@ -585,6 +634,17 @@ describe('same-author series', () => {
 		const [entry] = selectRelatedSeries(shelf, 'Current', ['星野 文'])
 		expect(entry?.series).toBe('Zeta')
 		expect(entry?.book.id).toBe('2')
+	})
+
+	test('orders equally-read related series by representative title', () => {
+		const shelf = [
+			volume('2', 'Alpha', '星野 文'),
+			volume('1', 'alpha', '星野 文'),
+		]
+		expect(selectRelatedSeries(shelf, 'Current', ['星野 文'])).toEqual([
+			{ series: 'alpha', book: shelf[1] },
+			{ series: 'Alpha', book: shelf[0] },
+		])
 	})
 
 	test('matches a series through a coauthor that is not the first author', () => {

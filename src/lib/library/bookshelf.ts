@@ -37,15 +37,6 @@ const compareSeriesName = (left: CloudBook, right: CloudBook) =>
 		left.seriesKana ?? left.series ?? '',
 		right.seriesKana ?? right.series ?? '',
 	) || compareSeries(left.series ?? '', right.series ?? '')
-const compareNewest = (left: CloudBook, right: CloudBook) => {
-	if (!left.uploadedAt && !right.uploadedAt) return compareTitle(left, right)
-	if (!left.uploadedAt) return 1
-	if (!right.uploadedAt) return -1
-
-	const dateOrder = Date.parse(right.uploadedAt) - Date.parse(left.uploadedAt)
-	if (dateOrder) return dateOrder
-	return compareTitle(left, right)
-}
 const compareSeriesBooks = (left: CloudBook, right: CloudBook) => {
 	if (left.series === undefined && right.series !== undefined) return 1
 	if (right.series === undefined && left.series !== undefined) return -1
@@ -58,9 +49,8 @@ const compareSeriesBooks = (left: CloudBook, right: CloudBook) => {
 
 const comparators = {
 	title: compareTitle,
-	newest: compareNewest,
 	series: compareSeriesBooks,
-} satisfies Record<BookSort, typeof compareTitle>
+} satisfies Record<Exclude<BookSort, 'newest'>, typeof compareTitle>
 
 // Books without a supported genre count as unclassified.
 export const matchesGenre = (book: CloudBook, genre: GenreFilter = 'all') => {
@@ -102,8 +92,24 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 	})
 }
 
-export const sortBooks = (books: CloudBook[], sort: BookSort) =>
-	[...books].sort(comparators[sort])
+export const sortBooks = (books: CloudBook[], sort: BookSort) => {
+	if (sort !== 'newest') return [...books].sort(comparators[sort])
+	return books
+		.map((book) => ({
+			book,
+			time: book.uploadedAt ? Date.parse(book.uploadedAt) : Number.NaN,
+		}))
+		.sort((left, right) => {
+			if (!left.book.uploadedAt && !right.book.uploadedAt)
+				return compareTitle(left.book, right.book)
+			if (!left.book.uploadedAt) return 1
+			if (!right.book.uploadedAt) return -1
+			const dateOrder = right.time - left.time
+			if (dateOrder) return dateOrder
+			return compareTitle(left.book, right.book)
+		})
+		.map(({ book }) => book)
+}
 
 // Preview grids need only a few newest books, so ties are sorted inside a small candidate pool.
 export const selectNewestBooks = (books: CloudBook[], count: number) => {
@@ -283,31 +289,36 @@ export const selectRelatedSeries = (
 	if (seriesName === undefined || authors.length === 0) return []
 	const authorSet = new Set(authors)
 	const representatives = new Map<string, CloudBook>()
-	for (const book of sortBooks([...books], 'title')) {
+	for (const book of books) {
 		const series = book.series
-		if (
-			series !== undefined &&
-			!representatives.has(series) &&
-			isRelatedVolume(book, seriesName, authorSet)
-		)
+		if (series === undefined || !isRelatedVolume(book, seriesName, authorSet))
+			continue
+		const representative = representatives.get(series)
+		if (representative === undefined || compareTitle(book, representative) < 0)
 			representatives.set(series, book)
 	}
 	return [...representatives]
 		.map(([series, book]) => ({ series, book }))
-		.sort((left, right) => compareSeriesName(left.book, right.book))
+		.sort(
+			(left, right) =>
+				compareSeriesName(left.book, right.book) ||
+				compareTitle(left.book, right.book),
+		)
 }
 
 export const groupBooks = (books: CloudBook[]) => {
 	const groups = new Map<string | undefined, CloudBook[]>()
-	for (const book of sortBooks(books, 'series')) {
+	for (const book of books) {
 		const group = groups.get(book.series)
 		if (group) group.push(book)
 		else groups.set(book.series, [book])
 	}
-	return [...groups].map(([series, groupBooks]) => ({
-		series,
-		books: groupBooks,
-	}))
+	return [...groups]
+		.map(([series, groupBooks]) => ({
+			series,
+			books: groupBooks.sort(compareTitle),
+		}))
+		.sort((left, right) => compareSeriesBooks(left.books[0]!, right.books[0]!))
 }
 
 export interface UploadDateGroup {
