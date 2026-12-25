@@ -2,7 +2,6 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 
 import { createLoadStore, useLoadStore } from '#components/library/load-store'
 import { useReaderApp } from '#components/providers/ReaderProvider'
-import { pickRandomBooks } from '#lib/library/bookshelf'
 import {
 	getCatalogSnapshot,
 	reloadCatalog,
@@ -18,27 +17,8 @@ import {
 import { readLaterStore } from '#lib/library/read-later-store'
 import { clearPendingStatuses } from '#lib/library/reading-status'
 import { fetchRecency } from '#lib/library/recency'
-import type { CloudBook } from '#lib/library/types'
 
-export const randomPickupLimit = 10
-
-const pickupIds = (
-	books: CloudBook[],
-	current: string[],
-	withPickup: boolean,
-) => {
-	const retained = current.filter((id) => books.some((book) => book.id === id))
-	if (retained.length || !withPickup || !books.length) return retained
-	return pickRandomBooks(books, randomPickupLimit).map((book) => book.id)
-}
-
-export const useCatalogScreen = ({
-	release,
-	withPickup = false,
-}: {
-	release?: () => void
-	withPickup?: boolean
-}) => {
+export const useCatalogScreen = ({ release }: { release?: () => void }) => {
 	const subscribe = useCallback(
 		(listener: () => void) => {
 			const unsubscribe = subscribeCatalog(listener)
@@ -54,29 +34,13 @@ export const useCatalogScreen = ({
 		getCatalogSnapshot,
 		() => serverCatalogSnapshot,
 	)
-	const [pickedIds, setPickedIds] = useState<string[]>([])
 	const books = snapshot.books
-	const selectedIds = pickupIds(books, pickedIds, withPickup)
-	if (
-		selectedIds.length !== pickedIds.length ||
-		selectedIds.some((id, index) => id !== pickedIds[index])
-	)
-		setPickedIds(selectedIds)
-	const byId = new Map(books.map((book) => [book.id, book]))
 	return {
 		books,
 		loading: snapshot.loading,
 		listError: snapshot.loading || books.length ? '' : snapshot.error,
 		listNotice: books.length ? snapshot.error : '',
 		retry: () => void reloadCatalog(),
-		random: selectedIds.flatMap((id) => {
-			const book = byId.get(id)
-			return book ? [book] : []
-		}),
-		reroll: () =>
-			setPickedIds(
-				pickRandomBooks(books, randomPickupLimit).map((book) => book.id),
-			),
 	}
 }
 
