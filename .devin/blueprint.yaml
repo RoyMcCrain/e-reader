@@ -69,6 +69,8 @@ knowledge:
       変更前と変更後にそれぞれ vp build && vp run perf を実行し、サンプル書庫で比較する。
       初期表示は Lighthouse の LCP などを、EPUB の起動とページ移動は shiori-timings.json の処理時間を比較する。
       追加調査には vp run perf:lighthouse または vp run perf:sitespeed を使う。
+      本棚の件数や大容量の漫画 EPUB が影響する変更では、ビルド後に vp run perf:large も変更前後で実行する。
+      perf:large の処理時間は実行ごとにばらつくため、変更前後をそれぞれ3回以上実行して中央値で比較する。
       PR には比較条件と数値を記載し、perf-results/ のレポートやトレースは添付・コミットしない。
   - name: dev
     contents: |

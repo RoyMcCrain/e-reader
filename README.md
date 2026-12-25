@@ -54,6 +54,7 @@ vp run test:e2e
 
 - `vp run perf:lighthouse`：本棚の初期表示を採点します。結果は`perf-results/<実行日時>-<モード>/lighthouse.report.html`と同名のJSONに保存されます。
 - `vp run perf:sitespeed`：本棚で「海辺」を検索し、EPUBを開いて3回ページをめくります。結果は実行フォルダーの`index.html`と`shiori-timings.json`に保存されます。出力された`trace-1.json.gz`はChrome DevToolsのPerformanceパネルで開けます。
+- `vp run perf:large`：架空の5,000冊の書庫で「大容量サンプル」を検索し、約80MBの固定レイアウト漫画EPUBを開いて10回ページをめくります。`PERF_BOOKS=10000 vp run perf:large`のように、冊数を12～10,000冊の範囲で指定できます。比較には`shiori-timings.json`の処理時間を使います。`reader.open`は同じコードでも実行ごとに数倍変わることがあるため、変更前後をそれぞれ3回以上実行して中央値で比べます。sitespeed.ioのTBTには、合成した大容量EPUBの読み込み処理が含まれ、通常利用時より大きく表示されることがあります。
 - `vp run perf:devtools`：手動計測用のURLを表示します。別のブラウザープロファイルで開き、Performanceパネルで操作を記録します。終了するときは`Ctrl+C`を押します。
 
 `?perf=1`を付けてページを読み込むと、User Timingに`shiori.`で始まる計測値が記録されます。対象は書誌取得、書籍ダウンロード、ハッシュ計算、読書画面の準備、EPUBとZIPのページ移動です。`reader.open`には`book.hash`が含まれます。準備や移動の処理時間は、画面への描画完了までの時間とは異なります。計測を止めるには、パラメーターを外して再読み込みします。

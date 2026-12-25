@@ -7,8 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { preview } from 'vite'
 
-import { loadMockLibrary } from '../../mocks/data.ts'
+import { loadMockLibrary, type MockLibrary } from '../../mocks/data.ts'
 import { fixtureApiPlugin } from './fixture-api.ts'
+import { buildLargeLibrary, parseBookCount } from './large-library.ts'
 import { parseMode, type Mode } from './modes.ts'
 
 const host = '127.0.0.1'
@@ -31,11 +32,16 @@ const runCli = (name: string, args: string[], env: NodeJS.ProcessEnv) =>
 		)
 	})
 
-const cliEnv = (chromePath: string, dir: string): NodeJS.ProcessEnv => ({
+const cliEnv = (
+	chromePath: string,
+	dir: string,
+	target: string,
+): NodeJS.ProcessEnv => ({
 	...process.env,
 	PATH: `${binDir}${delimiter}${process.env.PATH ?? ''}`,
 	CHROME_PATH: chromePath,
 	PERF_RESULT_DIR: dir,
+	PERF_TARGET: target,
 })
 
 const runLighthouse = async (dir: string, env: NodeJS.ProcessEnv) => {
@@ -93,7 +99,11 @@ const makeRunDir = async (mode: Mode) => {
 
 const runTools = async (mode: Mode, dir: string) => {
 	const chromePath = chromium.executablePath()
-	const env = cliEnv(chromePath, dir)
+	if (mode === 'large') {
+		await runSitespeed(dir, chromePath, cliEnv(chromePath, dir, 'large'))
+		return
+	}
+	const env = cliEnv(chromePath, dir, 'sample')
 	if (mode === 'all' || mode === 'lighthouse') await runLighthouse(dir, env)
 	if (mode === 'all' || mode === 'sitespeed')
 		await runSitespeed(dir, chromePath, env)
@@ -116,14 +126,30 @@ const assertBuilt = async () => {
 		throw new Error('dist/ is missing; run vp build first')
 }
 
+// Large mode builds the synthetic library before preview, so the server
+// starts only after the catalog and target bytes exist.
+const prepareLibrary = async (mode: Mode): Promise<MockLibrary> => {
+	if (mode !== 'large') return loadMockLibrary()
+	const count = parseBookCount(process.env.PERF_BOOKS)
+	const library = await buildLargeLibrary({ count })
+	const bytes = [...library.files.values()].reduce(
+		(sum, file) => sum + file.body.byteLength,
+		0,
+	)
+	console.log(
+		`Synthetic library: ${library.books.length} books, target ${(bytes / 1024 / 1024).toFixed(1)} MB`,
+	)
+	return library
+}
+
 const main = async () => {
 	const mode = parseMode(process.argv[2])
 	await assertBuilt()
+	const library = await prepareLibrary(mode)
 	const dir = await makeRunDir(mode)
-	await loadMockLibrary()
 	const server = await preview({
 		preview: { host, port, strictPort: true, open: false },
-		plugins: [fixtureApiPlugin()],
+		plugins: [fixtureApiPlugin(mode === 'large' ? library : undefined)],
 	})
 	try {
 		if (mode === 'devtools') {
