@@ -6,7 +6,8 @@ import {
 	useLocation,
 	useNavigate,
 } from '@tanstack/react-router'
-import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
+import type { ComponentProps } from 'react'
 
 import { LastSessionResume } from '#components/library/LastSessionResume'
 import {
@@ -21,11 +22,22 @@ import { flushPendingPositions } from '#lib/reader/positions'
 import shellStyles from '#routes/__root.module.css'
 import '#routes/styles.css'
 
+// React.lazy suspends on its first render even when the chunk is already loaded,
+// and React then holds the fallback for about 300 ms. Rendering the preloaded
+// component directly lets the reader start as soon as the book is downloaded.
+let loadedReader: typeof import('#components/reader/Reader').Reader | undefined
 const loadReader = () =>
-	import('#components/reader/Reader').then((module) => ({
-		default: module.Reader,
-	}))
-const Reader = lazy(loadReader)
+	import('#components/reader/Reader').then((module) => {
+		loadedReader = module.Reader
+		return { default: module.Reader }
+	})
+const LazyReader = lazy(loadReader)
+
+// Picks the component once per opened reader, so a load that finishes later never remounts it.
+const ReaderEntry = (props: ComponentProps<typeof LazyReader>) => {
+	const [View] = useState(() => loadedReader ?? LazyReader)
+	return <View {...props} />
+}
 // Saved books must stay readable when the network drops after the shell has loaded.
 const preloadReader = () => void loadReader().catch(() => undefined)
 
@@ -82,7 +94,7 @@ const AppShell = () => {
 							<ReaderLoading book={{ name: file.name }} onClose={closeReader} />
 						}
 					>
-						<Reader
+						<ReaderEntry
 							file={file}
 							settings={settings}
 							active={active}
