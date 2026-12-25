@@ -12,9 +12,7 @@ interface ReaderChromeOptions {
 const isToolbarFocus = (target: EventTarget | null) =>
 	target instanceof Element &&
 	Boolean(
-		target.closest(
-			'[aria-label="読書画面"] header, [aria-label="読書画面"] footer',
-		),
+		target.closest('[data-reader-root] header, [data-reader-root] footer'),
 	)
 
 export const useReaderChrome = ({ active, pinned }: ReaderChromeOptions) => {

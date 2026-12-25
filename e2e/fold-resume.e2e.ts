@@ -353,7 +353,7 @@ test('a remote EPUB position adopted at the final page removes the resume sectio
 		await expect.poll(() => storedLastSession(fresh)).toBeNull()
 		await revealReader(fresh)
 		await fresh.getByRole('button', { name: '本を閉じる' }).click()
-		await expect(fresh.getByRole('region', { name: '読書画面' })).toHaveCount(0)
+		await expect(fresh.locator('[data-reader-root]')).toHaveCount(0)
 		await fresh.reload()
 		await fresh.waitForLoadState('networkidle')
 		await expect(resumeSection(fresh)).toHaveCount(0)
@@ -381,7 +381,7 @@ test('a corrupt final ZIP image shows an error and keeps the resume entry', asyn
 	)
 	await revealReader(page)
 	await page.getByRole('button', { name: '本を閉じる' }).click()
-	await expect(page.getByRole('region', { name: '読書画面' })).toHaveCount(0)
+	await expect(page.locator('[data-reader-root]')).toHaveCount(0)
 
 	await page.reload()
 	await page.waitForLoadState('networkidle')

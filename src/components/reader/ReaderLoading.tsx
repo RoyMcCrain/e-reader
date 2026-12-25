@@ -13,8 +13,7 @@ export const ReaderLoading = ({
 }) => {
 	const title = book.name.replace(/\.(epub|zip)$/i, '')
 	return (
-		<section className={styles.reader} aria-label="読書画面">
-			<h1 className={styles.srOnly}>{book.name}</h1>
+		<div className={styles.reader} data-reader-root>
 			<header className={styles.toolbar}>
 				<button aria-label="本を閉じる" title="本を閉じる" onClick={onClose}>
 					<Icon name="close" />
@@ -24,8 +23,9 @@ export const ReaderLoading = ({
 				</section>
 			</header>
 			<main className={styles.pages} aria-label="読書ページ">
+				<h1 className={styles.srOnly}>{book.name}</h1>
 				<output className={styles.message}>本をダウンロードしています…</output>
 			</main>
-		</section>
+		</div>
 	)
 }

@@ -62,11 +62,16 @@ for (const direction of ['ltr', 'rtl'] as const) {
 			expect(
 				Math.abs(statusBox!.x + statusBox!.width - contentRight),
 			).toBeLessThanOrEqual(2)
+			const sliderBox = await page
+				.getByRole('slider', { name: '読書の進捗' })
+				.boundingBox()
+			expect(sliderBox).not.toBeNull()
 			for (const action of [useLocal, useRemote]) {
 				const box = await action.boundingBox()
 				expect(box).not.toBeNull()
 				expect(box!.x).toBeGreaterThanOrEqual(0)
 				expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+				expect(box!.y + box!.height).toBeLessThanOrEqual(sliderBox!.y + 1)
 			}
 			const overflow = await page.evaluate(() => ({
 				client: document.documentElement.clientWidth,

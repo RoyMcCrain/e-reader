@@ -29,6 +29,9 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 	})
 
 	const progress = page.getByRole('slider', { name: '読書の進捗' })
+	const progressBox = await progress.boundingBox()
+	expect(progressBox).not.toBeNull()
+	expect(progressBox!.height).toBeGreaterThanOrEqual(24)
 	await expect(progress).toHaveAttribute(
 		'aria-valuetext',
 		'1/6、17%、あと5ページ',

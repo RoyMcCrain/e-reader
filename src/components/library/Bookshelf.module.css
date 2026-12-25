@@ -189,6 +189,10 @@
 	color: var(--accent);
 }
 .group h3 a {
+	display: inline-block;
+	min-width: 24px;
+	padding: 0.25rem 0.15rem;
+	margin: -0.25rem -0.15rem;
 	color: inherit;
 }
 .groupHeading {
@@ -248,8 +252,6 @@
 .carousel .book {
 	min-width: 0;
 	display: block;
-	text-decoration: none;
-	color: inherit;
 }
 .layout :is(button, a, select, input):focus-visible {
 	outline: 3px solid var(--focus);
@@ -272,7 +274,9 @@
 	padding: 0;
 	border: 0;
 	background: transparent;
+	color: inherit;
 	text-align: left;
+	text-decoration: none;
 	cursor: pointer;
 }
 .cover {
@@ -320,6 +324,9 @@
 	overflow-wrap: anywhere;
 	max-height: 70%;
 	overflow: hidden;
+}
+.coverTitle::after {
+	content: attr(data-title);
 }
 .cover[data-on-device]::after {
 	content: '';

@@ -58,6 +58,10 @@ test('top previews at most ten new books', async ({ page }) => {
 	await expect(page.getByRole('link', { name: '最近読んだ本' })).toHaveCount(0)
 	await expect(page.getByRole('region', { name: 'シリーズ' })).toHaveCount(0)
 	const recent = page.getByRole('region', { name: '新しい本' })
+	const showAll = recent.getByRole('link', { name: 'すべて見る' })
+	const showAllBox = await showAll.boundingBox()
+	expect(showAllBox).not.toBeNull()
+	expect(showAllBox!.height).toBeGreaterThanOrEqual(24)
 	await expect(recent.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B2\.epub/ })).toBeVisible()
 	await expect(

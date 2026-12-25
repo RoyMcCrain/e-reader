@@ -6,8 +6,7 @@ export const revealReader = async (page: Page) => {
 	await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
 }
 
-const readerChrome = (page: Page) =>
-	page.getByRole('region', { name: '読書画面' })
+const readerChrome = (page: Page) => page.locator('[data-reader-root]')
 
 export const expectChromeHiddenImmediately = async (page: Page) => {
 	await expect

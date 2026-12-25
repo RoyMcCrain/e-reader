@@ -46,6 +46,9 @@
 	white-space: nowrap;
 }
 .previewMore {
+	display: inline-block;
+	padding-block: 0.25rem;
+	margin-block: -0.25rem;
 	margin-left: auto;
 	color: var(--brand);
 	font-size: 13px;

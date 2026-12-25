@@ -38,7 +38,32 @@ test('config overlays a live book and disables its keyboard input', async ({
 }) => {
 	await page.goto('/config')
 	await page.waitForLoadState('networkidle')
-	await expect(page.getByRole('combobox', { name: '見開き' })).toBeVisible()
+	const spread = page.getByRole('combobox', { name: '見開き' })
+	await expect(spread).toBeVisible()
+	for (let index = 0; index < 5; index += 1) {
+		if (await spread.evaluate((element) => element === document.activeElement))
+			break
+		await page.keyboard.press('Tab')
+	}
+	await expect(spread).toBeFocused()
+	const spreadFocus = await spread.evaluate((element) => {
+		const style = getComputedStyle(element)
+		return {
+			outlineStyle: style.outlineStyle,
+			outlineWidth: Number.parseFloat(style.outlineWidth),
+		}
+	})
+	expect(spreadFocus).toEqual({ outlineStyle: 'solid', outlineWidth: 3 })
+	for (const control of [
+		spread,
+		page.getByRole('checkbox', { name: /先頭ページを表紙/ }),
+		page.getByLabel('文字サイズ', { exact: true }),
+	]) {
+		const box = await control.boundingBox()
+		expect(box).not.toBeNull()
+		expect(box!.width).toBeGreaterThanOrEqual(24)
+		expect(box!.height).toBeGreaterThanOrEqual(24)
+	}
 	expect(
 		await page.evaluate(() =>
 			localStorage.getItem('shiori.reader.settings.v1'),

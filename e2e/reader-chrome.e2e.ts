@@ -83,7 +83,7 @@ const epubContent = (page: import('@playwright/test').Page) =>
 
 const opacity = (page: import('@playwright/test').Page, selector: string) =>
 	page
-		.getByRole('region', { name: '読書画面' })
+		.locator('[data-reader-root]')
 		.locator(selector)
 		.evaluate((element) => getComputedStyle(element).opacity)
 
@@ -170,7 +170,7 @@ test('a very long ZIP title scrolls inside the header while controls stay reacha
 	})
 	const headerBox = await header.boundingBox()
 	const footerBox = await page
-		.getByRole('region', { name: '読書画面' })
+		.locator('[data-reader-root]')
 		.locator('footer')
 		.boundingBox()
 	expect(headerBox!.y + headerBox!.height).toBeLessThanOrEqual(footerBox!.y)
@@ -204,6 +204,9 @@ test('clicking a short ZIP title leaves PageDown free to turn the page', async (
 	await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()
 	await revealReader(page)
 	const title = page.locator('header').getByRole('region', { name: 'Short' })
+	const titleBox = await title.boundingBox()
+	expect(titleBox).not.toBeNull()
+	expect(titleBox!.height).toBeGreaterThanOrEqual(24)
 	await title.click()
 	await expect(title).toBeFocused()
 	await page.keyboard.press('PageDown')
