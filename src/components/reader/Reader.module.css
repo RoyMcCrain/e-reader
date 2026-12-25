@@ -179,7 +179,6 @@
 .progressSeekable {
 	height: 24px;
 	padding-block: 10px;
-	margin-block: -10px;
 	background-clip: content-box;
 	cursor: pointer;
 }
