@@ -1,4 +1,10 @@
-export const modes = ['all', 'lighthouse', 'sitespeed', 'devtools'] as const
+export const modes = [
+	'all',
+	'lighthouse',
+	'sitespeed',
+	'devtools',
+	'large',
+] as const
 
 export type Mode = (typeof modes)[number]
 

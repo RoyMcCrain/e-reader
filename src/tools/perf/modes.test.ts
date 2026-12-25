@@ -3,8 +3,8 @@ import { describe, expect, test } from 'vite-plus/test'
 import { parseMode } from './modes.ts'
 
 describe('parseMode', () => {
-	test('accepts the four supported modes', () => {
-		for (const mode of ['all', 'lighthouse', 'sitespeed', 'devtools'])
+	test('accepts the supported modes', () => {
+		for (const mode of ['all', 'lighthouse', 'sitespeed', 'devtools', 'large'])
 			expect(parseMode(mode)).toBe(mode)
 	})
 

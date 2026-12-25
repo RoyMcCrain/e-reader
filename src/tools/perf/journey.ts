@@ -1,6 +1,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { parseTargetName, perfTargets } from './targets.ts'
+
 // Runs in the sitespeed.io (Browsertime) Node process against the local fixture.
 // Only the Browsertime methods used here are typed.
 interface Commands {
@@ -26,10 +28,12 @@ interface Timing {
 }
 
 const origin = 'http://127.0.0.1:4187'
-const timeout = 15000
-const turnCount = 3
+// PERF_TARGET is set by run.ts; only fixed names from perfTargets are accepted.
+const target = perfTargets[parseTargetName(process.env.PERF_TARGET)]
+const timeout = target.timeout
+const turnCount = target.turns
 const turnName = 'shiori.reader.turn.epub'
-const sampleButton = 'button[aria-label^="海辺の図書館.epub、EPUB"]'
+const sampleButton = `button[aria-label^="${target.name}、EPUB"]`
 const searchInput = '#bookshelf-footer input[type="search"]'
 const readerSlider = '[role="slider"][aria-label="読書の進捗"]'
 const requiredTimings = [
@@ -47,7 +51,7 @@ const countExpression = (name: string) =>
 const onlySampleShown = `(() => {
 	const labels = [...document.querySelectorAll('button[aria-label*="、EPUB"], button[aria-label*="、ZIP"]')]
 		.map((button) => button.getAttribute('aria-label'))
-	return labels.length > 0 && labels.every((label) => label.startsWith('海辺の図書館.epub、EPUB'))
+	return labels.length > 0 && labels.every((label) => label.startsWith('${target.name}、EPUB'))
 })()`
 
 // Returns only the fields the result file needs, as a JSON string.
@@ -114,7 +118,7 @@ export default async function journey(_context: unknown, commands: Commands) {
 	await commands.measure.start('shiori-journey')
 	await commands.navigate(`${origin}/bookshelf?perf=1`)
 	await commands.wait.bySelector(sampleButton, timeout)
-	await commands.addText.bySelector('海辺', searchInput)
+	await commands.addText.bySelector(target.search, searchInput)
 	await commands.wait.byCondition(`Boolean(${onlySampleShown})`, timeout)
 	await commands.click.bySelector(sampleButton)
 	await commands.wait.bySelector(readerSlider, timeout)
