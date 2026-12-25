@@ -4,6 +4,7 @@ export interface AccessEnv {
 	ACCESS_TEAM_DOMAIN?: string
 	ACCESS_AUD?: string
 	ACCESS_ALLOWED_EMAIL?: string
+	ACCESS_ALLOWED_SERVICE_TOKEN?: string
 }
 
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
@@ -22,6 +23,7 @@ const accessSettings = (env: AccessEnv) => {
 		ACCESS_TEAM_DOMAIN: team,
 		ACCESS_AUD: audience,
 		ACCESS_ALLOWED_EMAIL: email,
+		ACCESS_ALLOWED_SERVICE_TOKEN: serviceToken,
 	} = env
 	if (
 		!team ||
@@ -30,7 +32,12 @@ const accessSettings = (env: AccessEnv) => {
 		!/^[a-z0-9-]+\.cloudflareaccess\.com$/i.test(team)
 	)
 		return null
-	return { issuer: `https://${team}`, audience, email }
+	return {
+		issuer: `https://${team}`,
+		audience,
+		email,
+		serviceToken: serviceToken || undefined,
+	}
 }
 
 const validClaims = (
@@ -47,6 +54,17 @@ const validClaims = (
 	)
 }
 
+const serviceSubject = (
+	payload: Awaited<ReturnType<typeof jwtVerify>>['payload'],
+	serviceToken: string | undefined,
+) => {
+	if (!serviceToken || payload.email !== undefined) return undefined
+	// Cloudflare issues service token JWTs with an empty subject.
+	if (payload.sub !== '' || payload.common_name !== serviceToken)
+		return undefined
+	return `service:${serviceToken}`
+}
+
 export const verifiedSubject = async (request: Request, env: AccessEnv) => {
 	const settings = accessSettings(env)
 	if (!settings) return { status: 503 as const }
@@ -59,12 +77,12 @@ export const verifiedSubject = async (request: Request, env: AccessEnv) => {
 			algorithms: ['RS256'],
 		})
 		if (!validClaims(payload)) return { status: 401 as const }
-		if (payload.email !== settings.email) return { status: 403 as const }
-		return {
-			status: 200 as const,
-			subject: payload.sub as string,
-			expiresAt: Math.floor(payload.exp as number),
-		}
+		const expiresAt = Math.floor(payload.exp as number)
+		if (payload.email === settings.email)
+			return { status: 200 as const, subject: payload.sub as string, expiresAt }
+		const subject = serviceSubject(payload, settings.serviceToken)
+		if (subject) return { status: 200 as const, subject, expiresAt }
+		return { status: 403 as const }
 	} catch {
 		return { status: 401 as const }
 	}

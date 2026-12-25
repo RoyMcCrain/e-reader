@@ -7,6 +7,8 @@ export const team = 'server-unit.cloudflareaccess.com'
 export const issuer = `https://${team}`
 export const audience = 'server-unit-audience'
 export const owner = 'owner@example.com'
+export const serviceTokenId = 'e367826f93b8d71185e03fe518aff3b4.access'
+export const otherServiceTokenId = 'ffffffffffffffffffffffffffffffff.access'
 export const fixedNow = 1_800_000_000_000
 
 const keyFixture = (async () => {

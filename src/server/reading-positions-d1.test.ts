@@ -261,6 +261,86 @@ void test('lists positions newest first, isolates subjects, includes legacy rows
 	)
 })
 
+void test('stores the allowed service token position separately from the owner', async () => {
+	const serviceBook = 'c'.repeat(64)
+	const clientId = 'e367826f93b8d71185e03fe518aff3b4.access'
+	const env = { ...envFor(), ACCESS_ALLOWED_SERVICE_TOKEN: clientId }
+	const now = Math.floor(Date.now() / 1000)
+	const serviceToken = await new SignJWT({ common_name: clientId })
+		.setProtectedHeader({ alg: 'RS256', kid: 'position-key' })
+		.setIssuer(issuer)
+		.setAudience('position-audience')
+		.setSubject('')
+		.setIssuedAt(now)
+		.setExpirationTime(now + 300)
+		.sign(privateKey)
+	const serviceRequest = (method: string, body?: unknown) =>
+		new Request(
+			`https://reader.rrrr.dev/api/reading-positions/${serviceBook}`,
+			{
+				method,
+				headers: {
+					'Cf-Access-Jwt-Assertion': serviceToken,
+					Origin: 'https://reader.rrrr.dev',
+					'Content-Type': 'application/json',
+				},
+				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+			},
+		)
+	const ownerRequest = async (method: string, body?: unknown) => {
+		const request = await requestFor(method, body)
+		return new Request(request.url.replace(book, serviceBook), request.clone())
+	}
+	const ownerInput = {
+		cfi: 'epubcfi(/6/2)',
+		baseRevision: 0,
+		mutationId: '123e4567-e89b-42d3-a456-426614174100',
+	}
+	const serviceInput = {
+		cfi: 'epubcfi(/6/8)',
+		baseRevision: 0,
+		mutationId: '123e4567-e89b-42d3-a456-426614174101',
+	}
+
+	const ownerPut = await handleReadingPosition(
+		await ownerRequest('PUT', ownerInput),
+		env,
+		serviceBook,
+	)
+	const servicePut = await handleReadingPosition(
+		serviceRequest('PUT', serviceInput),
+		env,
+		serviceBook,
+	)
+	const ownerGet = await handleReadingPosition(
+		await ownerRequest('GET'),
+		env,
+		serviceBook,
+	)
+	const serviceGet = await handleReadingPosition(
+		serviceRequest('GET'),
+		env,
+		serviceBook,
+	)
+
+	assert.deepEqual([ownerPut.status, servicePut.status], [200, 200])
+	const cfiOf = async (response: Response) =>
+		((await responseData(response)) as { position: { cfi: string } }).position
+			.cfi
+	assert.equal(await cfiOf(ownerGet), ownerInput.cfi)
+	assert.equal(await cfiOf(serviceGet), serviceInput.cfi)
+	const rows = await db
+		.prepare(
+			'SELECT user_id FROM reading_positions WHERE book_id = ? ORDER BY user_id',
+		)
+		.bind(serviceBook)
+		.all<{ user_id: string }>()
+	assert.deepEqual(
+		rows.results.map(({ user_id }) => user_id),
+		['reader', `service:${clientId}`],
+	)
+})
+
 void test('rejects nonzero initial revision without creating a row', async () => {
 	const payload = {
 		cfi: 'epubcfi(/6/2)',

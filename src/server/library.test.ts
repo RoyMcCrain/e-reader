@@ -6,6 +6,7 @@ import {
 	fixedNow,
 	requestFor,
 	resetJwks,
+	serviceTokenId,
 	setupJwks,
 	tokenFor,
 } from '#server/access-fixture.ts'
@@ -760,6 +761,25 @@ describe('handleLibrary', () => {
 		expect([spoofed.status, otherOwner.status]).toEqual([401, 403])
 		expect(serviceStatuses.map(({ status }) => status)).toEqual([403, 403])
 		expect(fixture.gets).toEqual([])
+	})
+
+	test('lists books for the configured service token only', async () => {
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({ books: [record] }),
+		})
+		const result = await handleLibrary(
+			await requestFor(
+				'/api/books',
+				await tokenFor({
+					email: undefined,
+					sub: '',
+					common_name: serviceTokenId,
+				}),
+			),
+			envFor(fixture.bucket, { ACCESS_ALLOWED_SERVICE_TOKEN: serviceTokenId }),
+		)
+		expect(result.status).toBe(200)
+		expect(await result.json()).toEqual({ books: [record] })
 	})
 
 	test('fails closed for absent API configuration before storage access', async () => {
