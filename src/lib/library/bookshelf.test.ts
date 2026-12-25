@@ -412,6 +412,55 @@ describe('bookshelf helpers', () => {
 		])
 	})
 
+	test('groups series in reading order with title-ordered volumes and unassigned books last', () => {
+		const shelf: CloudBook[] = [
+			{ id: 'solo', name: '単独.epub', format: 'epub', size: 1 },
+			{
+				id: 'z1',
+				name: 'Zeta 1.epub',
+				format: 'epub',
+				size: 1,
+				series: 'Zeta',
+				seriesKana: 'ろーた',
+			},
+			{
+				id: 'r2',
+				name: 'ルリ 2.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン',
+				seriesKana: 'るりどらごん',
+			},
+			{
+				id: 'x1',
+				name: '外伝.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン外伝',
+				seriesKana: 'るりどらごん',
+			},
+			{
+				id: 'r1',
+				name: 'ルリ 1.epub',
+				format: 'epub',
+				size: 1,
+				series: 'ルリドラゴン',
+				seriesKana: 'るりどらごん',
+			},
+		]
+		expect(
+			groupBooks(shelf).map(({ series, books: group }) => [
+				series,
+				group.map(({ id }) => id),
+			]),
+		).toEqual([
+			['ルリドラゴン', ['r1', 'r2']],
+			['ルリドラゴン外伝', ['x1']],
+			['Zeta', ['z1']],
+			[undefined, ['solo']],
+		])
+	})
+
 	test('sorts titles by reading when set, then by name and id for equal readings', () => {
 		const read: CloudBook[] = [
 			{
