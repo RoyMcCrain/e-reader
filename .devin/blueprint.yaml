@@ -97,7 +97,17 @@ knowledge:
         CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET
       例:
         curl -fsS -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" https://reader.rrrr.dev/api/books
-      ブラウザー（Playwright など）で本番画面を確認するときは、同じ 2 つのヘッダーを extraHTTPHeaders に設定する。
+      本番画面のブラウザー操作は Playwright で行い、内蔵ブラウザーは使わない（Access のログイン画面で止まるため）。
+      同じ 2 つのヘッダーを extraHTTPHeaders に設定し、Service Worker は止める（Service Worker のリクエストにヘッダーが付かず拒否されることがあるため）。
+        const context = await browser.newContext({
+          extraHTTPHeaders: {
+            'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID,
+            'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET,
+          },
+          serviceWorkers: 'block',
+        })
+      スクリーンショットやトレースにヘッダーの値が残らないようにし、trace は保存しない。
+      画面から書き込む操作はブラウザーが Origin を付けるので、追加の設定は不要。
       書き込み（PUT / PATCH / POST / DELETE）には加えて Origin: https://reader.rrrr.dev と Content-Type: application/json を付ける。
       読書状態・読書位置・後で読むは Devin 専用に保存され、所有者のデータとは別になる。
       書誌の編集（PATCH /api/books）は所有者の本棚にもそのまま反映されるので、ユーザーの指示がない限り行わない。
