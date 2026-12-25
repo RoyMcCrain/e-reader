@@ -11,20 +11,36 @@ interface Commands {
 		bySelector(selector: string, timeout: number): Promise<unknown>
 		byCondition(script: string, timeout: number): Promise<unknown>
 	}
-	click: { bySelector(selector: string): Promise<unknown> }
-	addText: { bySelector(text: string, selector: string): Promise<unknown> }
 	press(key: string): Promise<unknown>
 	measure: {
 		start(name: string): Promise<unknown>
 		stop(): Promise<unknown>
 	}
 	navigate(url: string): Promise<unknown>
+	cdp: { send(command: string, args: object): Promise<unknown> }
 }
 
 interface Timing {
 	name: string
 	startTime: number
 	duration: number
+}
+
+interface Steps {
+	shelfReady: number
+	search: number
+	open: number
+	longTasks: number[]
+}
+
+// Describes one user step. The page clock measures it, so tool polling is excluded.
+interface StepScript {
+	name: string
+	// Runs before the observers start, so it is not timed.
+	setup?: string
+	// Runs right after the start time is recorded.
+	action?: string
+	condition: string
 }
 
 const origin = 'http://127.0.0.1:4187'
@@ -58,6 +74,91 @@ const onlySampleShown = `(() => {
 const timingsScript = `return JSON.stringify(performance.getEntriesByType('measure')
 	.filter((entry) => entry.name.startsWith('shiori.'))
 	.map(({ name, startTime, duration }) => ({ name, startTime, duration })))`
+
+// Runs at document start of every page load. The journey script only runs after
+// browsertime's fixed waits, so the shelf-ready time must be recorded by the page itself.
+const pageStartScript = `window.__shioriLongTasks = []
+new PerformanceObserver((list) => {
+	for (const entry of list.getEntries()) window.__shioriLongTasks.push(Math.round(entry.duration))
+}).observe({ type: 'longtask', buffered: true })
+const shelfWatcher = new MutationObserver(() => {
+	if (!document.querySelector(${JSON.stringify(sampleButton)})) return
+	window.__shioriShelfReady = Math.round(performance.now() * 10) / 10
+	shelfWatcher.disconnect()
+})
+shelfWatcher.observe(document, { childList: true, subtree: true })`
+
+// Resolves with the elapsed milliseconds once the condition holds, or rejects on timeout.
+// The MutationObserver catches DOM changes; the short poll catches non-DOM conditions.
+const stepScript = ({
+	name,
+	setup = '',
+	action = '',
+	condition,
+}: StepScript) => `return new Promise((resolve, reject) => {
+	${setup}
+	let startTime = 0
+	let done = false
+	const finish = (settle) => {
+		if (done) return
+		done = true
+		observer.disconnect()
+		clearInterval(poll)
+		clearTimeout(timer)
+		settle()
+	}
+	const check = () => {
+		if (!done && (${condition}))
+			finish(() => resolve(Math.round((performance.now() - startTime) * 10) / 10))
+	}
+	const observer = new MutationObserver(check)
+	const poll = setInterval(check, 10)
+	const timer = setTimeout(() => finish(() => reject(new Error(${JSON.stringify(`Timed out: ${name}`)}))), ${timeout})
+	observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true })
+	try {
+		startTime = performance.now()
+		${action}
+	} catch (error) {
+		finish(() => reject(error))
+		return
+	}
+	check()
+})`
+
+const searchStep: StepScript = {
+	name: 'search',
+	setup: `document.querySelector(${JSON.stringify(searchInput)}).focus()`,
+	// insertText fires a real input event, which React handles.
+	action: `document.execCommand('insertText', false, ${JSON.stringify(target.search)})`,
+	condition: onlySampleShown,
+}
+
+const openStep: StepScript = {
+	name: 'open',
+	action: `document.querySelector(${JSON.stringify(sampleButton)}).click()`,
+	condition: `${countExpression('shiori.reader.open')} > 0`,
+}
+
+const runStep = async (
+	commands: Commands,
+	step: StepScript,
+): Promise<number> => {
+	const value = await commands.js.run(stepScript(step))
+	if (typeof value !== 'number' || !Number.isFinite(value))
+		throw new Error(`Unexpected timing for ${step.name}`)
+	return value
+}
+
+// Waits for the time the page recorded, so tool polling does not affect the value.
+const readShelfReady = async (commands: Commands) => {
+	await commands.wait.byCondition(
+		'window.__shioriShelfReady !== undefined',
+		timeout,
+	)
+	const value = await commands.js.run('return window.__shioriShelfReady')
+	if (typeof value !== 'number') throw new Error('Unexpected shelf-ready time')
+	return value
+}
 
 const readCount = async (commands: Commands, name: string): Promise<number> => {
 	const value = await commands.js.run(`return ${countExpression(name)}`)
@@ -94,6 +195,13 @@ const readTimings = async (commands: Commands): Promise<Timing[]> => {
 	return parsed
 }
 
+const readLongTasks = async (commands: Commands): Promise<number[]> => {
+	const value = await commands.js.run('return window.__shioriLongTasks')
+	if (!Array.isArray(value) || !value.every((item) => typeof item === 'number'))
+		throw new Error('Long tasks have an unexpected shape')
+	return value
+}
+
 const checkTimings = (timings: Timing[]) => {
 	for (const name of requiredTimings)
 		if (!timings.some((timing) => timing.name === name))
@@ -103,30 +211,39 @@ const checkTimings = (timings: Timing[]) => {
 		throw new Error(`Expected ${turnCount} turn timings, got ${turns}`)
 }
 
+const writeResult = async (file: string, value: unknown) => {
+	const dir = process.env.PERF_RESULT_DIR
+	if (!dir) throw new Error('PERF_RESULT_DIR is not set')
+	await writeFile(join(dir, file), `${JSON.stringify(value, null, 2)}\n`)
+}
+
 const exportTimings = async (commands: Commands) => {
 	const timings = await readTimings(commands)
 	checkTimings(timings)
-	const dir = process.env.PERF_RESULT_DIR
-	if (!dir) throw new Error('PERF_RESULT_DIR is not set')
-	await writeFile(
-		join(dir, 'shiori-timings.json'),
-		`${JSON.stringify(timings, null, 2)}\n`,
-	)
+	await writeResult('shiori-timings.json', timings)
 }
 
+const exportSteps = async (
+	commands: Commands,
+	steps: Omit<Steps, 'longTasks'>,
+) =>
+	writeResult('shiori-steps.json', {
+		...steps,
+		longTasks: await readLongTasks(commands),
+	} satisfies Steps)
+
 export default async function journey(_context: unknown, commands: Commands) {
+	await commands.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+		source: pageStartScript,
+	})
 	await commands.measure.start('shiori-journey')
 	await commands.navigate(`${origin}/bookshelf?perf=1`)
-	await commands.wait.bySelector(sampleButton, timeout)
-	await commands.addText.bySelector(target.search, searchInput)
-	await commands.wait.byCondition(`Boolean(${onlySampleShown})`, timeout)
-	await commands.click.bySelector(sampleButton)
+	const shelfReady = await readShelfReady(commands)
+	const search = await runStep(commands, searchStep)
+	const open = await runStep(commands, openStep)
 	await commands.wait.bySelector(readerSlider, timeout)
-	await commands.wait.byCondition(
-		`Boolean(${countExpression('shiori.reader.open')} > 0)`,
-		timeout,
-	)
 	for (let turn = 0; turn < turnCount; turn++) await turnPage(commands)
 	await exportTimings(commands)
+	await exportSteps(commands, { shelfReady, search, open })
 	await commands.measure.stop()
 }

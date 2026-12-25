@@ -8,6 +8,9 @@ export const modes = [
 
 export type Mode = (typeof modes)[number]
 
+// Tracing distorts DOM-heavy timings, so it runs only when explicitly requested.
+export const traceEnabled = (value: string | undefined) => value === '1'
+
 export const parseMode = (value: string | undefined): Mode => {
 	if ((modes as readonly string[]).includes(value ?? '')) return value as Mode
 	throw new Error(
