@@ -636,6 +636,17 @@ describe('same-author series', () => {
 		expect(entry?.book.id).toBe('2')
 	})
 
+	test('orders equally-read related series by representative title', () => {
+		const shelf = [
+			volume('2', 'Alpha', '星野 文'),
+			volume('1', 'alpha', '星野 文'),
+		]
+		expect(selectRelatedSeries(shelf, 'Current', ['星野 文'])).toEqual([
+			{ series: 'alpha', book: shelf[1] },
+			{ series: 'Alpha', book: shelf[0] },
+		])
+	})
+
 	test('matches a series through a coauthor that is not the first author', () => {
 		const shelf = [
 			{ ...volume('1', 'Current', '星野 文'), authors: ['共同 著者'] },

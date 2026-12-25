@@ -299,7 +299,11 @@ export const selectRelatedSeries = (
 	}
 	return [...representatives]
 		.map(([series, book]) => ({ series, book }))
-		.sort((left, right) => compareSeriesName(left.book, right.book))
+		.sort(
+			(left, right) =>
+				compareSeriesName(left.book, right.book) ||
+				compareTitle(left.book, right.book),
+		)
 }
 
 export const groupBooks = (books: CloudBook[]) => {
