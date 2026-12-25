@@ -4,6 +4,7 @@ import {
 	type ReaderRefs,
 	type ReaderSetters,
 } from '#components/reader/reader-session'
+import { startTiming } from '#lib/performance'
 import { writeLastSession } from '#lib/reader/last-session'
 import { nextLead, seekLead, visibleIndices } from '#lib/reader/layout'
 import type { SwipeDirection } from '#lib/reader/motion'
@@ -128,6 +129,7 @@ export const scheduleTurn = (
 	setters: ReaderSetters,
 ) => {
 	const id = refs.generation.current
+	const done = startTiming('reader.turn.zip')
 	refs.queue.current = refs.queue.current
 		.then(async () => {
 			if (!refs.active.current || refs.generation.current !== id) return
@@ -164,7 +166,10 @@ export const scheduleTurn = (
 				setters,
 				swipeDirection,
 			)
-			if (result) refs.statusReporter.current?.report(result.atEnd)
+			if (result) {
+				done()
+				refs.statusReporter.current?.report(result.atEnd)
+			}
 		})
 		.catch((cause) => {
 			if (refs.generation.current === id) setters.setError(messageFor(cause))

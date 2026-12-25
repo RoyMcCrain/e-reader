@@ -47,6 +47,16 @@ vp run test:e2e
 
 本番ビルドのローカル確認は `vp preview`（`http://localhost:4173`）です。
 
+## パフォーマンス計測
+
+`vp exec playwright install chromium`でChromiumを準備し、`vp build`の後に`vp run perf`を実行します。コードを変更したら再ビルドしてください。計測には`127.0.0.1:4187`とサンプル書庫12冊を使います。本番の書庫や認証情報は不要です。初回にChromeDriverがダウンロードされます。
+
+- `vp run perf:lighthouse`：本棚の初期表示を採点します。結果は`perf-results/<実行日時>-<モード>/lighthouse.report.html`と同名のJSONに保存されます。
+- `vp run perf:sitespeed`：本棚で「海辺」を検索し、EPUBを開いて3回ページをめくります。結果は実行フォルダーの`index.html`と`shiori-timings.json`に保存されます。出力された`trace-1.json.gz`はChrome DevToolsのPerformanceパネルで開けます。
+- `vp run perf:devtools`：手動計測用のURLを表示します。別のブラウザープロファイルで開き、Performanceパネルで操作を記録します。終了するときは`Ctrl+C`を押します。
+
+`?perf=1`を付けてページを読み込むと、User Timingに`shiori.`で始まる計測値が記録されます。対象は書誌取得、書籍ダウンロード、ハッシュ計算、読書画面の準備、EPUBとZIPのページ移動です。`reader.open`には`book.hash`が含まれます。準備や移動の処理時間は、画面への描画完了までの時間とは異なります。計測を止めるには、パラメーターを外して再読み込みします。
+
 ## PWA
 
 対応ブラウザーでは、ブラウザーのインストール機能または「ホーム画面に追加」から利用できます（利用方法はブラウザーにより異なります）。開発中は Service Worker を登録しません。新しい版の Service Worker は、タブやアプリを閉じるのを待たずにすぐ有効になり、その時点でアプリ本体を保存し直します。開いているページを自動で再読み込みすることはありません。Cloudflare Access の保護は変更しません。

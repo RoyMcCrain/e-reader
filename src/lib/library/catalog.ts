@@ -1,3 +1,5 @@
+import { startTiming } from '#lib/performance'
+
 import { notifyCatalogDenied } from './catalog-access'
 import {
 	createMemoryCatalogCollection,
@@ -188,6 +190,7 @@ export const createCatalogStore = (
 			if (startedRevision === revision) report(error)
 			return new Error(error)
 		}
+		const done = startTiming('catalog.fetch')
 		let response: Response
 		try {
 			response = await fetcher('/api/books', {
@@ -210,6 +213,7 @@ export const createCatalogStore = (
 			.then(booksFromResponse)
 			.catch(() => undefined)
 		if (!books) throw fail('offline')
+		done()
 		// A commit landed while this request was in flight; its list wins.
 		if (startedRevision !== revision)
 			return (
