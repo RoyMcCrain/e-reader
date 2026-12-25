@@ -78,7 +78,7 @@ test('EPUB keeps publisher layout and illustration while blocking active content
 		mimeType: 'application/epub+zip',
 		buffer: Buffer.from(await makeEpub()),
 	})
-	await expect(page.getByRole('region', { name: '読書画面' })).toBeVisible()
+	await expect(page.locator('[data-reader-root]')).toBeVisible()
 	await expect(page.getByRole('slider', { name: '読書の進捗' })).toBeVisible()
 	const foliate = page.locator('foliate-view')
 	await expect(foliate).toHaveCount(1)

@@ -74,6 +74,7 @@ const FinishOverlay = ({
 }
 
 interface ReaderStageProps {
+	fileName: string
 	archive: ReaderArchive | null
 	indices: number[]
 	urls: string[]
@@ -95,6 +96,7 @@ interface ReaderStageProps {
 }
 
 export const ReaderStage = ({
+	fileName,
 	archive,
 	indices,
 	urls,
@@ -120,6 +122,7 @@ export const ReaderStage = ({
 		ref={host}
 		style={{ padding }}
 	>
+		<h1 className={styles.srOnly}>{fileName}</h1>
 		{archive && (
 			<div
 				className={styles.imagePair}

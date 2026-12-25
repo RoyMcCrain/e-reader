@@ -169,8 +169,7 @@ export const Reader = ({
 	const title = file.name.replace(/\.(epub|zip)$/i, '')
 	const padding = `${settings.marginTop}px ${settings.marginRight}px ${settings.marginBottom}px ${settings.marginLeft}px`
 	return (
-		<section className={styles.reader} aria-label="読書画面" ref={bindRoot}>
-			<h1 className={styles.srOnly}>{file.name}</h1>
+		<div className={styles.reader} data-reader-root ref={bindRoot}>
 			<ReaderLifecycle
 				file={file}
 				settings={settings}
@@ -234,6 +233,7 @@ export const Reader = ({
 					closeToc={() => setShowToc(false)}
 				>
 					<ReaderStage
+						fileName={file.name}
 						archive={archive}
 						indices={indices}
 						urls={urls}
@@ -257,6 +257,6 @@ export const Reader = ({
 					/>
 				</ReaderControls>
 			</ReaderLifecycle>
-		</section>
+		</div>
 	)
 }

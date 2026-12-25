@@ -78,7 +78,7 @@ test('opens an unassigned private ZIP from its own cover and keeps settings', as
 		exact: true,
 	})
 	await cover.click()
-	const reader = page.getByRole('region', { name: '読書画面' })
+	const reader = page.locator('[data-reader-root]')
 	await expect(reader).toBeVisible()
 	await expect(
 		reader.getByRole('region', { name: 'sample-fixture' }),
@@ -111,7 +111,7 @@ test('closing a pending book aborts its download and a new open still works', as
 		exact: true,
 	})
 	await cover.click()
-	const reader = page.getByRole('region', { name: '読書画面' })
+	const reader = page.locator('[data-reader-root]')
 	await expect(reader).toBeVisible()
 	const aborted = page.waitForEvent(
 		'requestfailed',
