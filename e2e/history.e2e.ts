@@ -121,10 +121,10 @@ test('history combines series and books in recency order with read dates', async
 		'datetime',
 		'2026-01-01T01:00:00.000Z',
 	)
-	const seriesLink = items
-		.nth(1)
-		.getByRole('link', { name: /星の旅/ })
-		.first()
+	const seriesLinks = items.nth(1).getByRole('link', { name: /星の旅/ })
+	await expect(seriesLinks).toHaveCount(1)
+	const seriesLink = seriesLinks.first()
+	await expect(seriesLink).toHaveAccessibleName(/巻2\.zip/)
 	await expect(seriesLink).toHaveAttribute(
 		'href',
 		'/bookshelf/series?name=%E6%98%9F%E3%81%AE%E6%97%85&from=%2Fhistory',

@@ -16,7 +16,7 @@
 	--text-strong: #282c25;
 	--ink: #26302a;
 	--muted: #5f6659;
-	--text-sub: #676a63;
+	--text-sub: #666962;
 	--text-muted: #686e64;
 	--text-faint: #74766f;
 	--text-disabled: #777a72;
@@ -30,7 +30,6 @@
 	--reader-accent-strong: #465541;
 	--reader-progress: #718365;
 	--focus: #b5652a;
-	--focus-ring: #91a884;
 	/* Line */
 	--line: #dcd6c8;
 	--reader-line: #e2dfd5;
@@ -85,9 +84,12 @@ body,
 		system-ui, -apple-system, 'Hiragino Kaku Gothic ProN', 'Yu Gothic',
 		sans-serif;
 }
+a:focus-visible,
 button:focus-visible,
-input:focus-visible {
-	outline: 3px solid var(--focus-ring);
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 button:hover {

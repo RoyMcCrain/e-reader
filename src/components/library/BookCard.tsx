@@ -62,7 +62,12 @@ export const BookCover = ({
 					onLoad={() => setCoverLoaded(true)}
 				/>
 				<span className={styles.spine} />
-				<span className={styles.coverTitle}>{fileBaseName(book.name)}</span>
+				{/* The fallback duplicates the title visually; keep it out of the accessibility tree. */}
+				<span
+					className={styles.coverTitle}
+					aria-hidden="true"
+					data-title={fileBaseName(book.name)}
+				/>
 				{status && (
 					<span
 						className={styles.statusBadge}

@@ -7,7 +7,7 @@
 	margin: 0 0 12px;
 }
 .button:focus-visible {
-	outline: 3px solid var(--focus-ring);
+	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
 .report {

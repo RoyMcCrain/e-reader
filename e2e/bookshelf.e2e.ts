@@ -342,12 +342,15 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		name: '星の旅 2 冊',
 		exact: true,
 	})
-	await expect(
-		seriesHeading.getByRole('link', { name: /星の旅/ }),
-	).toHaveAttribute(
+	const seriesHeadingLink = seriesHeading.getByRole('link', { name: /星の旅/ })
+	await expect(seriesHeadingLink).toHaveAttribute(
 		'href',
 		'/bookshelf/series?name=%E6%98%9F%E3%81%AE%E6%97%85&from=%2Fbookshelf',
 	)
+	const seriesHeadingLinkBox = await seriesHeadingLink.boundingBox()
+	expect(seriesHeadingLinkBox).not.toBeNull()
+	expect(seriesHeadingLinkBox!.width).toBeGreaterThanOrEqual(24)
+	expect(seriesHeadingLinkBox!.height).toBeGreaterThanOrEqual(24)
 	const row = all.getByRole('list', { name: '星の旅の本' })
 	const volumes = row.getByRole('button', {
 		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
@@ -355,6 +358,14 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	await expect(volumes).toHaveCount(2)
 	await expect(volumes.nth(0)).toHaveAccessibleName(/巻2/)
 	await expect(volumes.nth(1)).toHaveAccessibleName(/巻10/)
+	for (const volume of await volumes.all()) {
+		const visibleText = await volume.evaluate((element) =>
+			element instanceof HTMLElement
+				? element.innerText.replace(/\s+/g, ' ').trim()
+				: '',
+		)
+		expect(await volume.getAttribute('aria-label')).toContain(visibleText)
+	}
 	await expect(
 		all.getByRole('heading', { name: /シリーズ未設定/ }),
 	).toBeVisible()
@@ -388,11 +399,17 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		.getByRole('button', { name: /別作品/ })
 		.locator(`img[src="/api/books/${'c'.repeat(64)}/cover"]`)
 	await expect(failedCover).toHaveCSS('opacity', '0')
-	await expect(
-		all
-			.getByRole('button', { name: /別作品/ })
-			.getByText('別作品', { exact: true }),
-	).toBeVisible()
+	const fallbackCoverTitle = all
+		.getByRole('button', { name: /別作品/ })
+		.locator('[data-title="別作品"]')
+	await expect(fallbackCoverTitle).toBeVisible()
+	await expect
+		.poll(() =>
+			fallbackCoverTitle.evaluate(
+				(element) => getComputedStyle(element, '::after').content,
+			),
+		)
+		.toBe('"別作品"')
 	await expect(
 		all.getByRole('button', { name: /未分類/ }).locator('img'),
 	).toHaveCount(1)

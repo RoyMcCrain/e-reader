@@ -27,21 +27,13 @@ const SeriesEntry = ({
 			className={styles.book}
 			to="/bookshelf/series"
 			search={{ name: entry.series, from: '/history' }}
-			aria-label={`${entry.series}、${entry.books.length}冊、最後に読んだ ${formatReadAt(entry.readAt)}`}
 		>
 			<BookCover book={entry.representative} />
+			<p className={styles.cardTitle}>{entry.series}</p>
+			<p>
+				{entry.books.length} 冊 · <HistoryTime readAt={entry.readAt} />
+			</p>
 		</Link>
-		<p className={styles.cardTitle}>
-			<Link
-				to="/bookshelf/series"
-				search={{ name: entry.series, from: '/history' }}
-			>
-				{entry.series}
-			</Link>
-		</p>
-		<p>
-			{entry.books.length} 冊 · <HistoryTime readAt={entry.readAt} />
-		</p>
 	</li>
 )
 

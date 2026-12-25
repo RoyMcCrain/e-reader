@@ -50,10 +50,11 @@ test('top previews at most ten new books', async ({ page }) => {
 	)
 	await page.goto('/')
 	await expect(page.getByRole('heading', { name: /物語の中へ/ })).toBeVisible()
-	await expect(page.getByRole('link', { name: '本棚を開く' })).toHaveAttribute(
-		'href',
-		'/bookshelf',
-	)
+	const openBookshelf = page.getByRole('link', { name: '本棚を開く' })
+	await expect(openBookshelf).toHaveAttribute('href', '/bookshelf')
+	const openBookshelfBox = await openBookshelf.boundingBox()
+	expect(openBookshelfBox).not.toBeNull()
+	expect(openBookshelfBox!.height).toBeGreaterThanOrEqual(24)
 	await expect(
 		page.getByRole('link', { name: '本棚', exact: true }),
 	).toHaveAttribute('href', '/bookshelf')
@@ -63,6 +64,10 @@ test('top previews at most ten new books', async ({ page }) => {
 	await expect(page.getByRole('link', { name: '最近読んだ本' })).toHaveCount(0)
 	await expect(page.getByRole('region', { name: 'シリーズ' })).toHaveCount(0)
 	const recent = page.getByRole('region', { name: '新しい本' })
+	const showAll = recent.getByRole('link', { name: 'すべて見る' })
+	const showAllBox = await showAll.boundingBox()
+	expect(showAllBox).not.toBeNull()
+	expect(showAllBox!.height).toBeGreaterThanOrEqual(24)
 	await expect(recent.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B2\.epub/ })).toBeVisible()
 	await expect(
