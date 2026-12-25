@@ -150,6 +150,14 @@ const list = async (subject = 'reader') =>
 		envFor(),
 	)
 
+// The list order is not part of the contract, so rows are compared by book id.
+const listedStatuses = async (subject: string) => {
+	const data = (await responseData(await list(subject))) as {
+		statuses: { bookId: string }[]
+	}
+	return data.statuses.sort((a, b) => a.bookId.localeCompare(b.bookId))
+}
+
 const putStatus = async (
 	bookId: string,
 	payload: unknown,
@@ -268,7 +276,7 @@ void test('automatic writes keep report times so a delayed start cannot block a 
 	)
 })
 
-void test('PUT and DELETE mutate only the subject row and GET lists newest first', async () => {
+void test('PUT and DELETE mutate only the subject row and GET lists read books', async () => {
 	const subject = 'ordered-status'
 	const ids = ['2'.repeat(64), '3'.repeat(64), '4'.repeat(64)]
 	for (const [index, bookId] of ids.entries())
@@ -283,13 +291,11 @@ void test('PUT and DELETE mutate only the subject row and GET lists newest first
 				index === 0 ? 50 : 100,
 			)
 			.run()
-	assert.deepEqual(await responseData(await list(subject)), {
-		statuses: [
-			{ bookId: ids[1], status: 'reading', updatedAt: 100 },
-			{ bookId: ids[2], status: 'reading', updatedAt: 100 },
-			{ bookId: ids[0], status: 'finished', updatedAt: 50 },
-		],
-	})
+	assert.deepEqual(await listedStatuses(subject), [
+		{ bookId: ids[0], status: 'finished' },
+		{ bookId: ids[1], status: 'reading' },
+		{ bookId: ids[2], status: 'reading' },
+	])
 
 	const target = ids[0]!
 	const updated = await putStatus(target, { status: 'reading' }, { subject })
@@ -341,12 +347,10 @@ void test('PUT and DELETE mutate only the subject row and GET lists newest first
 		)?.status,
 		'unread',
 	)
-	assert.deepEqual(await responseData(await list(subject)), {
-		statuses: [
-			{ bookId: ids[1], status: 'reading', updatedAt: 100 },
-			{ bookId: ids[2], status: 'reading', updatedAt: 100 },
-		],
-	})
+	assert.deepEqual(await listedStatuses(subject), [
+		{ bookId: ids[1], status: 'reading' },
+		{ bookId: ids[2], status: 'reading' },
+	])
 	assert.deepEqual(
 		await responseData(await item('DELETE', target, { subject })),
 		{

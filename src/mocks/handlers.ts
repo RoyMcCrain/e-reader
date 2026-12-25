@@ -208,12 +208,7 @@ const listReadingStatuses = async () => {
 	return HttpResponse.json({
 		statuses: [...readingStatuses.entries()]
 			.filter(([, stored]) => stored.status !== 'unread')
-			.map(([bookId, stored]) => ({ bookId, ...stored }))
-			.sort(
-				(left, right) =>
-					right.updatedAt - left.updatedAt ||
-					left.bookId.localeCompare(right.bookId),
-			),
+			.map(([bookId, stored]) => ({ bookId, status: stored.status })),
 	})
 }
 
