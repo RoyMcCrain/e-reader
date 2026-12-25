@@ -67,6 +67,8 @@
 	flex: 1 1 0;
 	min-width: 0;
 	max-block-size: min(10rem, 55dvh);
+	padding-block: 3px;
+	margin-block: -3px;
 	overflow: auto;
 	overflow-wrap: anywhere;
 	color: var(--reader-accent);
@@ -175,6 +177,10 @@
 	grid-column: 1 / -1;
 }
 .progressSeekable {
+	height: 24px;
+	padding-block: 10px;
+	margin-block: -10px;
+	background-clip: content-box;
 	cursor: pointer;
 }
 .progressSeekable:focus-visible {
