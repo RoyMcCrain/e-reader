@@ -2,3 +2,7 @@ overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.4000
   vitest@*: 5.1.2
   '@esbuild-kit/core-utils>esbuild': 0.25.12
+  '@sitespeed.io/geckodriver>tar': 8.2.1
+  '@google-cloud/storage>uuid': 11.1.1
+  gaxios>uuid: 11.1.1
+  teeny-request>uuid: 11.1.1
