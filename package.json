@@ -6,6 +6,7 @@
 		"#*": "./src/*"
 	},
 	"scripts": {
+		"bench:d1": "vp test bench --config vitest.config.ts --silent=false src/server/d1-queries.bench.ts --reporter=verbose",
 		"build": "vp build",
 		"dev": "vp dev --host 0.0.0.0",
 		"fix:image-epub": "node src/tools/fix-image-epub.ts",
