@@ -36,7 +36,7 @@ vp build
 
 - `vp test --config vitest.config.ts`: `src` 配下の単体テスト（reader、server、deploy）を Vitest（Node.js 上、`vitest.config.ts`）で実行します。CI の単体テストもこのコマンドです。
 - `vp run test:r2` と `vp run test:d1`: Node.js 上の Miniflare を使うローカル R2/D1 の接続テスト。`vp test` には含まれず、CI では別ステップで実行します。
-- `vp run bench:d1`: Miniflare のローカル D1 に件数の多いデータを入れ、主要クエリの実行時間・`rows_read`・`EXPLAIN QUERY PLAN` を表示します。時間はローカル値なので変更前後の比較にだけ使い、回帰の判断は `rows_read` と実行計画で行います。CI では実行しません。計測方法を選んだ理由は `docs/adr/0001-d1-perf-measurement.md` にあります。
+- `vp run bench:d1`: Miniflare のローカル D1 に件数の多いデータを入れ、主要クエリの実行時間・`rows_read`・`EXPLAIN QUERY PLAN` を表示します。時間はローカル値なので変更前後の比較にだけ使い、回帰の判断は `rows_read` と実行計画で行います。CI では実行しません。計測方法を選んだ理由は `docs/adr/2026-12-25-d1-perf-measurement.md` にあります。
 - `vp run test:e2e` と `vp run test:pwa`: Playwright による E2E。テストの内容に変更はありません。
 
 ブラウザーテストは Chromium を初回インストールしてから実行します。
