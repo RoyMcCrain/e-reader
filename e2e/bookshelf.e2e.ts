@@ -1154,7 +1154,7 @@ test('read-later state is shared across home, shelf, and series navigation', asy
 	await page.goto('/')
 	await expect.poll(() => requests.readLater).toBe(1)
 
-	await page.getByRole('link', { name: '本棚を開く' }).click()
+	await page.getByRole('link', { name: '本棚', exact: true }).click()
 	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
 	await openSeries(page, '星の旅')
 

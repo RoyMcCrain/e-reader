@@ -49,11 +49,6 @@ test('top previews at most ten new books', async ({ page }) => {
 		}),
 	)
 	await page.goto('/')
-	await expect(page.getByRole('heading', { name: /物語の中へ/ })).toBeVisible()
-	await expect(page.getByRole('link', { name: '本棚を開く' })).toHaveAttribute(
-		'href',
-		'/bookshelf',
-	)
 	await expect(
 		page.getByRole('link', { name: '本棚', exact: true }),
 	).toHaveAttribute('href', '/bookshelf')
@@ -76,27 +71,10 @@ test('top previews at most ten new books', async ({ page }) => {
 	).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B1\.epub/ })).toHaveCount(0)
 	await expect(recent.getByRole('link', { name: /B0\.epub/ })).toHaveCount(0)
-	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
-	await expect(random.getByRole('link')).toHaveCount(10)
-	await expect(
-		random.getByRole('link', { name: /、(?:未読|途中|完了)$/ }),
-	).toHaveCount(10)
-	await expect(random.getByText('最大10', { exact: true })).toBeVisible()
-	const cards = random.locator('li')
-	await expect(cards).toHaveCount(10)
-	for (const card of await cards.all()) {
-		await expect(
-			card.getByRole('button', { name: /を後で読むために保存$/ }),
-		).toHaveCount(1)
-	}
-	await page.setViewportSize({ width: 320, height: 844 })
-	const firstCard = cards.first()
-	const cardBox = (await firstCard.boundingBox())!
-	const saveBox = (await firstCard.getByRole('button').boundingBox())!
-	expect(saveBox.x).toBeGreaterThanOrEqual(cardBox.x)
-	expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(
-		Math.min(cardBox.x + cardBox.width, 320),
-	)
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('ホーム')
+	await expect(page.getByRole('link', { name: '本棚を開く' })).toHaveCount(0)
+	await expect(page.getByText('ランダムピックアップ')).toHaveCount(0)
+	await expect(page.getByText(/物語の中へ/)).toHaveCount(0)
 })
 
 test('top keeps preview sections in the skeleton until recency settles', async ({
@@ -137,9 +115,6 @@ test('top keeps preview sections in the skeleton until recency settles', async (
 
 	await expect(page.getByText('本を確認しています…')).toBeAttached()
 	await expect(page.getByRole('region', { name: '新しい本' })).toHaveCount(0)
-	await expect(
-		page.getByRole('region', { name: 'ランダムピックアップ' }),
-	).toHaveCount(0)
 
 	await page.evaluate(() => {
 		;(
@@ -149,9 +124,6 @@ test('top keeps preview sections in the skeleton until recency settles', async (
 	positions.release()
 
 	await expect(page.getByRole('region', { name: '新しい本' })).toBeVisible()
-	await expect(
-		page.getByRole('region', { name: 'ランダムピックアップ' }),
-	).toBeVisible()
 	await expect(page.getByText('本を確認しています…')).toHaveCount(0)
 	await page.waitForTimeout(500)
 	expect(
@@ -293,43 +265,12 @@ test('top shows the saved series and recent books when the server is unreachable
 	}).toPass({ timeout: 30_000 })
 })
 
-test('top rerolls the random pickup on demand', async ({ page }) => {
-	// Fixed random values make the picks predictable: value % pool size is the splice index.
-	await page.addInitScript(() => {
-		const state = globalThis as typeof globalThis & { randomValue: number }
-		state.randomValue = 0
-		const original = crypto.getRandomValues.bind(crypto)
-		crypto.getRandomValues = (array) => {
-			if (!(array instanceof Uint32Array)) return original(array)
-			array.fill(state.randomValue)
-			return array
-		}
-	})
-	await mockBooks(page, books)
-	await page.goto('/')
-	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
-	await expect(random.getByRole('link', { name: /B1\.epub/ })).toBeVisible()
-	await expect(random.getByRole('link', { name: /B11\.epub/ })).toHaveCount(0)
-
-	await page.evaluate(() => {
-		;(globalThis as typeof globalThis & { randomValue: number }).randomValue =
-			11
-	})
-	await random.getByRole('button', { name: '再生成' }).click()
-
-	await expect(random.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
-	await expect(random.getByRole('link', { name: /B1\.epub/ })).toHaveCount(0)
-	await expect(random.getByRole('link')).toHaveCount(10)
-})
-
 test('settings are available from the shared header on the top page', async ({
 	page,
 }) => {
 	await mockBooks(page, books)
 	await page.goto('/')
-	await expect(
-		page.getByRole('heading', { name: 'ランダムピックアップ' }),
-	).toBeVisible()
+	await expect(page.getByRole('region', { name: '新しい本' })).toBeVisible()
 	await expect(
 		page.getByRole('link', { name: '設定', exact: true }),
 	).toBeVisible()
@@ -421,7 +362,7 @@ test('top shows recently read books in recency order capped at ten', async ({
 	await expect(page.getByRole('heading', { name: /S11/ })).toBeVisible()
 	await page.getByRole('link', { name: '戻る' }).click()
 	expect(new URL(page.url()).pathname).toBe('/')
-	await expect(page.getByRole('heading', { name: /物語の中へ/ })).toBeVisible()
+	await expect(page.getByRole('region', { name: '最近読んだ本' })).toBeVisible()
 })
 
 test('top recovers from a failed book fetch after retry', async ({ page }) => {
@@ -460,7 +401,7 @@ test('top renders when reading the mock flag throws a SecurityError', async ({
 	})
 	await mockBooks(page, books)
 	await page.goto('/')
-	await expect(page.getByRole('heading', { name: /物語の中へ/ })).toBeVisible()
+	await expect(page.getByRole('region', { name: '新しい本' })).toBeVisible()
 	await expect(page.getByText('モックを準備しています…')).toHaveCount(0)
 })
 
@@ -516,17 +457,19 @@ test('top opens a saved book offline from the later-read section', async ({
 			body: '{}',
 		})
 	})
-	await page.goto('/')
-	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
-	await random
+	await page.goto('/bookshelf')
+	await page
 		.getByRole('button', { name: `${saved.name}を後で読むために保存` })
+		.first()
 		.click()
 	await expect(
-		random.getByRole('button', { name: `${saved.name}の保存済みを取り消す` }),
+		page
+			.getByRole('button', { name: `${saved.name}の保存済みを取り消す` })
+			.first(),
 	).toBeVisible()
-	expect(new URL(page.url()).pathname).toBe('/')
 	expect(remote.has(saved.id)).toBe(true)
 
+	await page.goto('/')
 	const offline = page.getByRole('region', { name: '後で読む' })
 	const openSaved = offline.getByRole('button', { name: `${saved.name}、ZIP` })
 	await openSaved.click()
@@ -711,18 +654,11 @@ test('top removes a later-read book from the server and the device', async ({
 	await expect(
 		offline.getByRole('button', { name: `${saved.name}、ZIP` }),
 	).toBeVisible()
-	const random = page.getByRole('region', { name: 'ランダムピックアップ' })
-	await expect(
-		random.getByRole('button', { name: `${saved.name}の保存済みを取り消す` }),
-	).toBeVisible()
 	await offline
 		.getByRole('button', { name: `${saved.name}を後で読むから削除` })
 		.click()
 	await expect(offline).toHaveCount(0)
 	expect(remote.has(saved.id)).toBe(false)
-	await expect(
-		random.getByRole('button', { name: `${saved.name}を後で読むために保存` }),
-	).toBeVisible()
 
 	await page.goto('/bookshelf')
 	await expect(page.getByRole('region', { name: '後で読む' })).toHaveCount(0)
@@ -976,57 +912,4 @@ test('top keeps the book and shows an error when server deletion fails', async (
 	await expect(
 		offline.getByRole('button', { name: `${saved.name}、ZIP` }),
 	).toBeVisible()
-})
-
-test('top unlocks a random pickup save when the reload read never responds', async ({
-	page,
-}) => {
-	const saved = {
-		id: 'f'.repeat(64),
-		name: 'TOP読込待ち.zip',
-		format: 'zip',
-		size: 10,
-		uploadedAt: '2024-01-01T00:00:00Z',
-	}
-	let removed = false
-	let release = () => {}
-	const gate = new Promise<void>((resolve) => {
-		release = resolve
-	})
-	await mockBooks(page, [saved])
-	await page.route('**/api/read-later', async (route) => {
-		if (removed) await gate
-		await route
-			.fulfill({
-				json: { saves: removed ? [] : [{ bookId: saved.id, savedAt: 100 }] },
-			})
-			.catch(() => undefined)
-	})
-	await page.route(`**/api/read-later/${saved.id}`, (route) => {
-		if (route.request().method() === 'DELETE') removed = true
-		return route.fulfill({
-			status: 200,
-			contentType: 'application/json',
-			body: '{}',
-		})
-	})
-	try {
-		await page.goto('/')
-		const random = page.getByRole('region', { name: 'ランダムピックアップ' })
-		await expect(
-			random.getByRole('button', { name: `${saved.name}の保存済みを取り消す` }),
-		).toBeVisible()
-
-		await random
-			.getByRole('button', { name: `${saved.name}の保存済みを取り消す` })
-			.click()
-		await expect.poll(() => removed).toBe(true)
-
-		// The held reload is aborted by the native 10s timeout, not by the test.
-		await expect(
-			random.getByRole('button', { name: `${saved.name}を後で読むために保存` }),
-		).toBeEnabled({ timeout: 13_000 })
-	} finally {
-		release()
-	}
 })

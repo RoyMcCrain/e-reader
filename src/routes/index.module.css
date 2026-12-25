@@ -19,26 +19,6 @@
 	padding: 32px max(24px, env(safe-area-inset-right)) 0
 		max(24px, env(safe-area-inset-left));
 }
-.bookshelfLink {
-	color: var(--brand);
-	font-weight: 600;
-}
-.intro {
-	width: min(570px, 100%);
-	margin: auto;
-	text-align: center;
-	padding: 48px 0;
-}
-.intro h1 {
-	font-size: clamp(36px, 7vw, 57px);
-	line-height: 1.35;
-	letter-spacing: 0.055em;
-	margin: 18px 0;
-}
-.intro > p {
-	color: var(--text-faint);
-	font-size: 14px;
-}
 .preview {
 	width: min(880px, 100%);
 	margin: 8px auto 0;
@@ -150,24 +130,6 @@
 	white-space: nowrap;
 	cursor: pointer;
 }
-.rerollButton {
-	margin-left: auto;
-	min-height: 36px;
-	padding: 0 12px;
-	border: 1px solid var(--brand);
-	border-radius: 999px;
-	background: transparent;
-	color: var(--brand);
-	font: inherit;
-	font-size: 13px;
-	font-weight: 600;
-	white-space: nowrap;
-	cursor: pointer;
-}
-.rerollButton:focus-visible {
-	outline: 2px solid var(--brand);
-	outline-offset: 2px;
-}
 .error {
 	color: var(--error);
 }
@@ -239,13 +201,6 @@
 @media (max-width: 480px) {
 	.homeBody {
 		padding-top: 22px;
-	}
-	.intro {
-		padding: 28px 0;
-	}
-	.intro h1 {
-		font-size: clamp(28px, 8vw, 36px);
-		letter-spacing: 0.02em;
 	}
 	.previewHead {
 		margin-top: 20px;

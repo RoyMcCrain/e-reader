@@ -5,7 +5,6 @@ import {
 	BookCover,
 	BookshelfBook,
 	SeriesBook,
-	ShelfItem,
 } from '#components/library/BookCard'
 import { Carousel } from '#components/library/Carousel'
 import {
@@ -13,7 +12,6 @@ import {
 	deviceBookIdsOf,
 } from '#components/library/device-books'
 import {
-	randomPickupLimit,
 	useCatalogScreen,
 	useRecency,
 } from '#components/library/library-sources'
@@ -222,45 +220,6 @@ const OfflinePreview = ({
 	)
 }
 
-const RandomPickup = ({
-	books,
-	savedIds,
-	onToggleSave,
-	onReroll,
-	statuses,
-}: {
-	books: CloudBook[]
-	savedIds: Set<string>
-	onToggleSave: (book: CloudBook) => void
-	onReroll: () => void
-	statuses?: ReadingStatuses
-}) => {
-	if (books.length === 0) return null
-	return (
-		<section className={styles.preview} aria-labelledby="top-random-heading">
-			<div className={styles.previewHead}>
-				<h2 id="top-random-heading">ランダムピックアップ</h2>
-				<span>最大{randomPickupLimit}</span>
-				<button className={styles.rerollButton} onClick={onReroll}>
-					再生成
-				</button>
-			</div>
-			<ul className={styles.previewGrid}>
-				{books.map((book) => (
-					<ShelfItem
-						key={book.id}
-						book={book}
-						savedIds={savedIds}
-						onToggleSave={onToggleSave}
-					>
-						<SeriesBook book={book} from="/" statuses={statuses} />
-					</ShelfItem>
-				))}
-			</ul>
-		</section>
-	)
-}
-
 const skeletonIndexes = Array.from({ length: 10 }, (_, index) => index)
 
 const SkeletonCard = () => (
@@ -292,7 +251,6 @@ const HomeSkeleton = () => (
 		<div aria-hidden="true">
 			<PreviewSkeleton carousel />
 			<PreviewSkeleton />
-			<PreviewSkeleton />
 		</div>
 	</div>
 )
@@ -303,13 +261,12 @@ const recencyKnown = (recency: ReturnType<typeof useRecency>) =>
 
 function Home() {
 	const [saveError, setSaveError] = useState('')
-	const catalog = useCatalogScreen({ withPickup: true })
-	const { books, random: randomBooks, loading, listError, listNotice } = catalog
+	const catalog = useCatalogScreen({})
+	const { books, loading, listError, listNotice } = catalog
 	const saves = useOfflineSaves(books, setSaveError)
 	const recency = useRecency({ keepPrevious: true, reloadOnClose: false })
 	const { statuses } = useReadingStatuses()
 	const previewsReady = !loading && saves.ready && recencyKnown(recency)
-	const savedIds = new Set(saves.savedBooks.map((save) => save.bookId))
 	const deviceBookIds = deviceBookIdsOf(saves.savedBooks)
 	const newBooks = selectNewestBooks(books, 10)
 	return (
@@ -317,22 +274,7 @@ function Home() {
 			<DeviceBooksProvider bookIds={deviceBookIds}>
 				<LibraryHeader current="/" />
 				<main className={styles.homeBody}>
-					<section className={styles.intro}>
-						<h1>
-							ページをひらいて、
-							<br />
-							物語の中へ。
-						</h1>
-						<p>
-							<Link
-								className={styles.bookshelfLink}
-								to="/bookshelf"
-								search={{ from: undefined }}
-							>
-								本棚を開く
-							</Link>
-						</p>
-					</section>
+					<h1 className={styles.srOnly}>ホーム</h1>
 					{previewsReady ? (
 						<>
 							<OfflinePreview
@@ -387,13 +329,6 @@ function Home() {
 											</ul>
 										</section>
 									)}
-									<RandomPickup
-										books={randomBooks}
-										savedIds={savedIds}
-										onToggleSave={saves.toggleSave}
-										onReroll={catalog.reroll}
-										statuses={statuses}
-									/>
 								</>
 							)}
 						</>
