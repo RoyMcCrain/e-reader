@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 import {
 	accessEnv,
 	fixedNow,
+	otherServiceTokenId,
 	requestFor,
 	resetJwks,
+	serviceTokenId,
 	setupJwks,
 	tokenFor,
 } from '#server/access-fixture.ts'
-import { checkAccess } from '#server/access.ts'
+import { checkAccess, verifiedSubject } from '#server/access.ts'
 
 describe('checkAccess', () => {
 	beforeEach(setupJwks)
@@ -95,5 +97,52 @@ describe('checkAccess', () => {
 				),
 			).toBe(503)
 		}
+	})
+
+	test('allows only the configured service token Client ID as a service subject', async () => {
+		const env = accessEnv({ ACCESS_ALLOWED_SERVICE_TOKEN: serviceTokenId })
+		const serviceClaims = {
+			email: undefined,
+			sub: '',
+			common_name: serviceTokenId,
+		}
+		const allowed = await verifiedSubject(
+			await requestFor('/', await tokenFor(serviceClaims)),
+			env,
+		)
+		expect(allowed).toEqual({
+			status: 200,
+			subject: `service:${serviceTokenId}`,
+			expiresAt: fixedNow / 1000 + 300,
+		})
+		const otherToken = await verifiedSubject(
+			await requestFor(
+				'/',
+				await tokenFor({ ...serviceClaims, common_name: otherServiceTokenId }),
+			),
+			env,
+		)
+		expect(otherToken.status).toBe(403)
+		const unconfigured = await verifiedSubject(
+			await requestFor('/', await tokenFor(serviceClaims)),
+			accessEnv(),
+		)
+		expect(unconfigured.status).toBe(403)
+		const identityWithServiceId = await verifiedSubject(
+			await requestFor(
+				'/',
+				await tokenFor({ ...serviceClaims, email: 'other@example.com' }),
+			),
+			env,
+		)
+		expect(identityWithServiceId.status).toBe(403)
+		const userSubjectWithServiceId = await verifiedSubject(
+			await requestFor(
+				'/',
+				await tokenFor({ ...serviceClaims, sub: 'unit-user' }),
+			),
+			env,
+		)
+		expect(userSubjectWithServiceId.status).toBe(403)
 	})
 })

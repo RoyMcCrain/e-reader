@@ -164,12 +164,18 @@ vp run test:mutator:e2e
 
 `ACCESS_ALLOWED_EMAIL` は Cloudflare Worker Secret として登録し、デプロイ前に設定します。ソースや GitHub Actions secrets には登録しません。ローカルの設定は `.env` に置き、コミットしないでください。
 
+書庫 API は所有者のほか、Devin 用の自動化サービストークン 1 つだけを許可できます。そのトークンの Client ID を Worker Secret `ACCESS_ALLOWED_SERVICE_TOKEN` に登録します。このトークンからのリクエストは、本の一覧、表紙、本のファイル、読書状態、読書位置、後で読む、書庫の編集などすべての API を読み書きできます。読書状態、読書位置、後で読むは `service:<Client ID>` として所有者とは別に保存します。書庫の編集（`library_book_edits`）は共有するため、このトークンによる編集は所有者の本棚にも表示されます。
+
+`ACCESS_ALLOWED_SERVICE_TOKEN` が未設定の場合は、すべてのサービストークンを拒否します。Cloudflare Access のポリシーには Service Auth のポリシーを作成し、このトークンだけを含めます。CI の readiness 用トークン（`CF_ACCESS_CLIENT_ID`）は使いません。Client ID が一致しないため、書庫 API では拒否されます。
+
 ## デプロイ
 
 `main` の CI が成功すると本番へ自動デプロイされます。プルリクエストや他ブランチからはデプロイしません。CI はコミット済みの D1 マイグレーションをローカルで検証します。本番では `void deploy` が Worker の公開前に未適用の D1 マイグレーションを適用し、失敗時は公開を中止します。CI は GitHub の `production` Environment に次の Actions secrets を必要とします。
 
 - `CLOUDFLARE_API_TOKEN` — Worker デプロイと D1 の作成・編集・マイグレーションに必要な権限を持つ API トークン。
 - `CF_ACCESS_CLIENT_ID` と `CF_ACCESS_CLIENT_SECRET` — `/__void/ready` 専用の readiness 認証用。書庫 API の認証には使いません。
+
+Worker Secret の `ACCESS_ALLOWED_SERVICE_TOKEN` は Actions secrets ではなく、Cloudflare Worker Secret として登録します。値は Devin 用サービストークンの Client ID で、未設定の場合はサービストークンを拒否します。
 
 ## 制限と取り扱い
 
