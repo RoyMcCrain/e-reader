@@ -6,6 +6,7 @@ clone:
   submodules: false
   lfs: false
 
+# One-time setup (e.g., install system tools, global CLIs).
 initialize:
   - name: Install Vite+ (vp)
     # VP_HOME 未指定だと XDG 分割配置になり得るので、bin を ~/.vite-plus/bin に固定する。
@@ -27,6 +28,7 @@ initialize:
       sudo apt-get update -qq
       sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq imagemagick jq
 
+# Install project dependencies (runs during builds, surfaced to agent at session start).
 maintenance:
   # 差分ビルドでは initialize も前回の $ENVRC も引き継がれないため、PATH はここで毎回設定する。
   - name: Install dependencies and generated files
@@ -57,6 +59,7 @@ knowledge:
       vp run test:r2                      # Miniflare のローカル R2
       vp run test:d1                      # Miniflare のローカル D1
       CI=true vp run test:e2e --workers 1 # Playwright E2E（e2e/ 配下）
+      E2E は .env のない状態で確認する。env.example をコピーすると ACCESS_ALLOWED_EMAIL が設定され、読書状態が auth 扱いになって失敗することがある。
       非 E2E テストは対応コードの隣に <module>.test.ts で置く。
       Mutation testing は任意の診断: vp run test:mutator --include <実装ファイル>（詳細は AGENTS.md）。
   - name: build
