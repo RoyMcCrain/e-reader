@@ -216,6 +216,10 @@
 	align-items: center;
 	gap: 0.5rem;
 }
+/* Reserves about one card row (3:4 cover plus title) so the scroll height stays close before the carousel renders. */
+.shelfPlaceholder {
+	min-height: calc(clamp(140px, 18vw, 190px) * 4 / 3 + 3rem);
+}
 .carousel > button {
 	flex: 0 0 2.5rem;
 	min-height: 2.5rem;

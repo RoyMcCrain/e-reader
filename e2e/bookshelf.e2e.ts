@@ -1171,7 +1171,7 @@ test('read-later state is shared across home, shelf, and series navigation', asy
 	await page.goto('/')
 	await expect.poll(() => requests.readLater).toBe(1)
 
-	await page.getByRole('link', { name: '本棚を開く' }).click()
+	await page.getByRole('link', { name: '本棚', exact: true }).click()
 	await expect(page.getByRole('heading', { name: '本棚' })).toBeVisible()
 	await openSeries(page, '星の旅')
 
@@ -1687,10 +1687,17 @@ test('long shelf returns to the top with a back-to-top button at phone width', a
 	})
 	await expect(footer).toBeVisible()
 	await expect(backToTop).toBeHidden()
+	// Far series keep their heading but render their cards only after scrolling near them.
+	const farShelf = page.getByRole('list', { name: '長いシリーズ16の本' })
+	await expect(
+		page.getByRole('link', { name: '長いシリーズ16', exact: true }),
+	).toBeAttached()
+	await expect(farShelf).toHaveCount(0)
 
 	await scroller.evaluate((element) => {
 		element.scrollTop = element.scrollHeight
 	})
+	await expect(farShelf).toBeAttached()
 	await expect(backToTop).toBeVisible()
 	const footerBox = await footer.boundingBox()
 	const buttonBox = await backToTop.boundingBox()

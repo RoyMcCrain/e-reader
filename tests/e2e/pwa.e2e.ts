@@ -699,7 +699,7 @@ test('offline launch serves the cached app shell without caching API data', asyn
 	}, '8'.repeat(64))
 	await context.route('**/*', (route) => route.abort('internetdisconnected'))
 	await page.reload()
-	await expect(page.locator('h1')).toContainText('ページをひらいて、')
+	await expect(page.locator('h1')).toHaveText('ホーム')
 	await expect(
 		page.getByRole('button', { name: '端末の本.epub、EPUB' }),
 	).toBeVisible()
