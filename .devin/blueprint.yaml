@@ -14,7 +14,7 @@ initialize:
       export VP_HOME="$HOME/.vite-plus"
       curl -fsSL https://vite.plus | bash
     env:
-      VP_VERSION: '1.11.0' # package.json の vite-plus と揃える
+      VP_VERSION: '1.12.0' # package.json の vite-plus と揃える
       VP_NODE_MANAGER: 'yes'
   - name: Install Playwright system dependencies (needs node_modules)
     # playwright CLI を解決するため先に依存を入れる。ブラウザー本体は lockfile の Playwright に追従させるため maintenance で入れる。
@@ -40,9 +40,9 @@ maintenance:
       vp exec void prepare
       vp exec void db migrate
       vp exec playwright install chromium
-      # cf はプレビュー版で vp 管理の Node に依存するため、版を固定してリポジトリ外に入れる。
+      # cf は vp 管理の Node に依存するため、版を固定してリポジトリ外に入れる。
       # npm は ~/.vite-plus/bin のシム経由で .node-version の Node を使う。
-      npm install --global --prefix "$HOME/.cf-cli" cf@1.0.0-rc.7
+      npm install --global --prefix "$HOME/.cf-cli" cf@1.4.0
       # shellcheck disable=SC2016 # $ENVRC 読み込み時に展開させる
       printf '%s\n' 'export PATH="$HOME/.cf-cli/bin:$PATH"' >> "$ENVRC"
 
