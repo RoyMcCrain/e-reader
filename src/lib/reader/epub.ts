@@ -217,6 +217,7 @@ const createBookLoader = async (
 export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 	let reader: ZipReader<BlobReader> | undefined
 	let book: Book | undefined
+	let bookLoader: BookLoader | undefined
 	let panes: Pane[] = []
 	let removeHooks: () => void = () => {}
 	let closed = false
@@ -254,8 +255,8 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		surface?.style.removeProperty('visibility')
 		if (surface) surface.inert = false
 	}
-	const showOpeningCover = async (loader: BookLoader) => {
-		if (!book || !surface || navigationEpoch !== 0) return
+	const showOpeningCover = async (loader: BookLoader, force = false) => {
+		if (!book || !surface || (!force && navigationEpoch !== 0)) return false
 		const currentBook = book
 		const restoredFirstPage = () => {
 			if (!options.initialCFI) return false
@@ -271,18 +272,19 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			}
 		}
 		if (
+			!force &&
 			options.initialCFI &&
 			!session.initialRestoreFailed &&
 			!restoredFirstPage()
 		)
-			return
+			return false
 		const epoch = navigationEpoch
 		const cover = await createOpeningCover(book, loader, opening.signal)
-		if (!cover) return
+		if (!cover) return false
 		if (!alive() || epoch !== navigationEpoch || !surface) {
 			cover.dispose()
 			cancelled(options, () => closed)
-			return
+			return false
 		}
 		options.host.append(cover.element)
 		openingCover = cover
@@ -296,6 +298,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 				return next ? session.next() : session.prev()
 			},
 		)
+		return true
 	}
 	// Previous is a no-op on the cover; next reveals the real first page.
 	const turnOpeningCover = (forward: boolean) => {
@@ -670,7 +673,11 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 				})
 			await awaitPaneLayout(primary, opening.signal)
 			cancelled(options, () => closed)
-			if (openingCover) {
+			if (clamped === 0) {
+				if (!openingCover && bookLoader)
+					await showOpeningCover(bookLoader, true)
+				cancelled(options, () => closed)
+			} else if (openingCover) {
 				dismissCover()
 				notify()
 			}
@@ -864,6 +871,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		cancelled(options, () => closed)
 		reader = new ZipReader(new BlobReader(options.file))
 		const loader = await createBookLoader(reader, options, () => closed)
+		bookLoader = loader
 		const { EPUB } = await import('foliate-js/epub.js')
 		const created = new EPUB(loader)
 		book = created

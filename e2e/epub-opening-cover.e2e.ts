@@ -174,6 +174,18 @@ test('a declared cover outside the spine opens ahead of native page 1', async ({
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
 
 	await revealReader(page)
+	await page.getByRole('button', { name: '目次', exact: true }).click()
+	const toc = page.getByRole('dialog', { name: '目次', exact: true })
+	await toc.getByRole('button', { name: '表紙', exact: true }).click()
+	await expect(toc).not.toBeVisible()
+	await expect(cover).toBeVisible()
+	await page.keyboard.press('PageDown')
+	await expect(cover).toBeHidden()
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 1')
+	await page.keyboard.press('PageDown')
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
+
+	await revealReader(page)
 	await page.getByRole('button', { name: '本を閉じる' }).click()
 	await chooseEpub(page, bytes)
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
