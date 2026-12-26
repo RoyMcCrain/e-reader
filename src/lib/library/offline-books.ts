@@ -8,6 +8,7 @@ import {
 	parseSeriesName,
 } from '#lib/library/metadata'
 import type { CloudBook } from '#lib/library/types'
+import { rememberBookId } from '#lib/reader/book-id'
 
 export interface OfflineSave {
 	bookId: string
@@ -144,7 +145,11 @@ export const loadOfflineFile = async (
 	const db = await database()
 	const save = parseSave(await db.get('books', bookId))
 	if (!save) return undefined
-	return new File([save.blob], save.name, { type: bookMimeType(save.format) })
+	const file = new File([save.blob], save.name, {
+		type: bookMimeType(save.format),
+	})
+	rememberBookId(file, save.bookId)
+	return file
 }
 
 export const removeOfflineBook = async (bookId: string): Promise<void> => {

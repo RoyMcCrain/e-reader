@@ -1,9 +1,10 @@
 import { bookMimeType } from '#lib/library/book-format'
 import type { CloudBook } from '#lib/library/types'
 import { startTiming } from '#lib/performance'
+import { rememberBookId } from '#lib/reader/book-id'
 
 export const downloadBookFile = async (
-	book: { id: string; name: string; format: CloudBook['format'] },
+	book: Pick<CloudBook, 'id' | 'name' | 'format' | 'size'>,
 	signal?: AbortSignal,
 ): Promise<File> => {
 	const done = startTiming('book.download')
@@ -18,5 +19,8 @@ export const downloadBookFile = async (
 	}
 	const blob = await response.blob()
 	done()
-	return new File([blob], book.name, { type: bookMimeType(book.format) })
+	const file = new File([blob], book.name, { type: bookMimeType(book.format) })
+	// A size mismatch means the bytes differ from the catalog, so the reader must hash them.
+	if (file.size === book.size) rememberBookId(file, book.id)
+	return file
 }

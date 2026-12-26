@@ -1,8 +1,11 @@
 import 'fake-indexeddb/auto'
 import { ok } from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 import { openDB } from 'idb'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
+
+import { hashBook } from '#lib/reader/positions'
 
 import {
 	listOfflineSaves,
@@ -114,6 +117,18 @@ describe('offline books', () => {
 		expect(new Uint8Array(await file.arrayBuffer())).toEqual(
 			new Uint8Array([1, 2, 3]),
 		)
+	})
+
+	test('uses the saved catalog ID when loading an offline file', async () => {
+		const contents = 'offline bytes'
+		const id = bookId('c')
+		await saveOfflineBook({ ...epubBook, id }, new Blob([contents]))
+
+		const file = await loadOfflineFile(id)
+		ok(file, 'Expected a saved file')
+
+		expect(await hashBook(file)).toBe(id)
+		expect(createHash('sha256').update(contents).digest('hex')).not.toBe(id)
 	})
 
 	test('returns undefined for a book that was never saved', async () => {
