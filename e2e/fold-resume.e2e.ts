@@ -345,13 +345,11 @@ test('a remote EPUB position adopted at the final page removes the resume sectio
 			buffer: bytes,
 		})
 		await expect(progress(fresh)).toHaveAttribute('aria-valuenow', '100')
-		await expect(
-			fresh
-				.locator('output')
-				.filter({ hasText: '別端末の位置に移動しました。' }),
-		).toBeVisible()
 		await expect.poll(() => storedLastSession(fresh)).toBeNull()
 		await revealReader(fresh)
+		await expect(fresh.locator('[data-reader-root] footer output')).toHaveCount(
+			0,
+		)
 		await fresh.getByRole('button', { name: '本を閉じる' }).click()
 		await expect(fresh.locator('[data-reader-root]')).toHaveCount(0)
 		await fresh.reload()
