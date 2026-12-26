@@ -340,7 +340,7 @@
 .tocJumpBar {
 	display: flex;
 	justify-content: center;
-	gap: 8px;
+	gap: 16px;
 	padding: 4px 0 10px;
 	margin-bottom: 4px;
 	border-bottom: 1px solid var(--reader-line);
