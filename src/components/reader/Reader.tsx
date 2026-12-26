@@ -67,6 +67,7 @@ export const Reader = ({
 	const [showToc, setShowToc] = useState(false)
 	const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr')
 	const [progress, setProgress] = useState(0)
+	const [atStart, setAtStart] = useState(true)
 	const [atEnd, setAtEnd] = useState(false)
 	const [error, setError] = useState('')
 	const [loading, setLoading] = useState(true)
@@ -119,6 +120,7 @@ export const Reader = ({
 			setIndices,
 			setUrls,
 			setProgress,
+			setAtStart,
 			setAtEnd,
 			setError,
 		}),
@@ -211,6 +213,7 @@ export const Reader = ({
 					toggleToc={() => setShowToc(!showToc)}
 					goTo={goTo}
 					loading={loading}
+					atStart={atStart}
 					atEnd={atEnd}
 					hasSession={hasSession}
 					error={error}
