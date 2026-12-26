@@ -140,20 +140,6 @@
 	outline: 2px solid var(--brand);
 	outline-offset: 2px;
 }
-.syncSpinner {
-	width: 16px;
-	height: 16px;
-	flex: none;
-	border-radius: 50%;
-	border: 2px solid var(--reader-bezel);
-	border-top-color: var(--reader-accent);
-	animation: sync-spin 0.9s linear infinite;
-}
-@keyframes sync-spin {
-	to {
-		transform: rotate(360deg);
-	}
-}
 .progress {
 	min-width: 0;
 	width: 100%;
@@ -396,9 +382,6 @@
 	border: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-	.syncSpinner {
-		animation: none;
-	}
 	.imagePair {
 		animation: none !important;
 	}

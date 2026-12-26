@@ -36,24 +36,6 @@ interface PositionStatusProps {
 	useLocal: () => void
 }
 
-const PositionStatusVisual = ({ status }: { status: string }) => {
-	const presentation = syncPresentation(status)
-	if (presentation === null) return null
-	if (presentation === 'spinner')
-		return (
-			<>
-				<span className={styles.syncSpinner} aria-hidden="true" />
-				<span className={styles.srOnly}>{status}</span>
-			</>
-		)
-	return (
-		<>
-			<Icon name={presentation} />
-			<span className={styles.srOnly}>{status}</span>
-		</>
-	)
-}
-
 const PositionStatus = ({
 	positionStatus,
 	remoteAvailable,
@@ -65,7 +47,12 @@ const PositionStatus = ({
 	const presentation = syncPresentation(positionStatus)
 	return presentation !== null || conflict || remoteAvailable ? (
 		<output className={styles.positionStatus}>
-			<PositionStatusVisual status={positionStatus} />
+			{presentation && (
+				<>
+					<Icon name={presentation} />
+					<span className={styles.srOnly}>{positionStatus}</span>
+				</>
+			)}
 			{conflict ? (
 				<>
 					<span aria-hidden="true">{syncStatusText.conflict}</span>

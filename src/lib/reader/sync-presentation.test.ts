@@ -3,16 +3,13 @@ import { describe, expect, test } from 'vite-plus/test'
 import { syncPresentation, syncStatusText } from '#lib/reader/sync-presentation'
 
 describe('sync presentation', () => {
-	test('進行中の保存と同期はスピナーになる', () => {
-		expect(syncPresentation(syncStatusText.saving)).toBe('spinner')
-		expect(syncPresentation(syncStatusText.syncing)).toBe('spinner')
-	})
-
-	test('保存と同期の完了はチェックになる', () => {
-		expect(syncPresentation(syncStatusText.saved)).toBe('check')
-		expect(syncPresentation(syncStatusText.synced)).toBe('check')
-		expect(syncPresentation(syncStatusText.moved)).toBe('check')
-		expect(syncPresentation(syncStatusText.kept)).toBe('check')
+	test('通常の保存・同期状態は表示しない', () => {
+		expect(syncPresentation(syncStatusText.saving)).toBeNull()
+		expect(syncPresentation(syncStatusText.syncing)).toBeNull()
+		expect(syncPresentation(syncStatusText.saved)).toBeNull()
+		expect(syncPresentation(syncStatusText.synced)).toBeNull()
+		expect(syncPresentation(syncStatusText.moved)).toBeNull()
+		expect(syncPresentation(syncStatusText.kept)).toBeNull()
 	})
 
 	test('保留・競合・未ログインは対応するアイコンになる', () => {
