@@ -157,8 +157,7 @@
 .progress {
 	min-width: 0;
 	width: 100%;
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
+	display: flex;
 	align-items: center;
 	gap: 8px;
 	color: var(--reader-accent-strong);
@@ -167,14 +166,12 @@
 }
 .progressTrack {
 	display: flex;
+	flex: 1 1 auto;
 	min-width: 0;
 	height: 4px;
 	overflow: hidden;
 	border-radius: 999px;
 	background: var(--reader-line);
-}
-.progressTrack:only-child {
-	grid-column: 1 / -1;
 }
 .progressSeekable {
 	height: 24px;
@@ -192,6 +189,33 @@
 	border-radius: inherit;
 	background: var(--reader-progress);
 	transition: width 160ms ease;
+}
+.progressStart {
+	min-width: 44px;
+	min-height: 44px;
+	flex: none;
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--reader-accent);
+	cursor: pointer;
+}
+.progressStart:hover:not(:disabled) {
+	background: var(--reader-hover);
+}
+.progressStart:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.progressStart:focus-visible {
+	outline: 2px solid var(--brand);
+	outline-offset: 2px;
+}
+.footer[dir='rtl'] .progressStart svg {
+	transform: scaleX(-1);
 }
 .progressLabel {
 	white-space: nowrap;

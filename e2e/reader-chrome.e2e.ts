@@ -240,7 +240,7 @@ test('EPUB chrome fades without moving the stage and document pointer activity r
 	await expect(footer).toHaveCSS('pointer-events', 'auto')
 	await expect(footer.getByRole('slider', { name: '読書の進捗' })).toHaveCSS(
 		'width',
-		'480px',
+		'428px',
 	)
 	await page.clock.fastForward(5_000)
 	await expect(header).toHaveCSS('opacity', '0')
@@ -329,6 +329,16 @@ test('EPUB document keyboard activity reveals chrome after chapter replacement',
 	await waitForHiddenChrome(page)
 	await page.keyboard.press('Shift')
 	await expect(header).toHaveCSS('opacity', '1')
+
+	const firstButton = page.getByRole('button', { name: '最初に戻る' })
+	await expect(firstButton).toBeDisabled()
+	await page.keyboard.press('PageDown')
+	await expect.poll(() => epubContent(page)).toContain('Middle content')
+	await page.keyboard.press('Shift')
+	await expect(firstButton).toBeEnabled()
+	await firstButton.click()
+	await expect.poll(() => epubContent(page)).toContain('Opening content')
+	await expect(firstButton).toBeDisabled()
 })
 
 test.describe('touch chrome', () => {
@@ -370,7 +380,7 @@ test.describe('touch chrome', () => {
 		await expect(footer).toHaveCSS('opacity', '1')
 		await expect(footer.getByRole('slider', { name: '読書の進捗' })).toHaveCSS(
 			'width',
-			'320px',
+			'268px',
 		)
 		const cdp = await page.context().newCDPSession(page)
 		await cdp.send('Input.dispatchTouchEvent', {

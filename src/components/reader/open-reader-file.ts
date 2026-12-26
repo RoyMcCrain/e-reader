@@ -170,6 +170,7 @@ const openEpubFile = async ({
 			latestAtEnd = location.atEnd
 			latestProgress = Math.round(location.progress)
 			setters.setProgress(latestProgress)
+			setters.setAtStart(location.atStart)
 			setters.setAtEnd(location.atEnd)
 		},
 		onError: (cause) => {

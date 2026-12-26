@@ -29,6 +29,8 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 	})
 
 	const progress = page.getByRole('slider', { name: '読書の進捗' })
+	const firstButton = page.getByRole('button', { name: '最初に戻る' })
+	await expect(firstButton).toBeDisabled()
 	const progressBox = await progress.boundingBox()
 	expect(progressBox).not.toBeNull()
 	expect(progressBox!.height).toBeGreaterThanOrEqual(24)
@@ -97,6 +99,13 @@ test('ZIP progress follows visible pages, remaining pages, and completion', asyn
 		'aria-valuetext',
 		'4–5/6、83%、あと1ページ',
 	)
+	await revealReader(page)
+	await page.getByRole('button', { name: '最初に戻る' }).click()
+	await expect(reopened).toHaveAttribute(
+		'aria-valuetext',
+		'1/6、17%、あと5ページ',
+	)
+	await expect(page.getByRole('button', { name: '最初に戻る' })).toBeDisabled()
 })
 
 test('rapid clicks around ZIP pages never select the reading stage', async ({

@@ -73,6 +73,7 @@ export const updateZip = async (
 	setters.setIndices(indices)
 	setters.setUrls(urls)
 	setters.setProgress(progress)
+	setters.setAtStart(lead === 0)
 	setters.setAtEnd(atEnd)
 	return { atEnd: finished }
 }

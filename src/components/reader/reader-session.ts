@@ -37,6 +37,7 @@ export interface ReaderSetters {
 	setIndices: Dispatch<SetStateAction<number[]>>
 	setUrls: Dispatch<SetStateAction<string[]>>
 	setProgress: Dispatch<SetStateAction<number>>
+	setAtStart: Dispatch<SetStateAction<boolean>>
 	setAtEnd: Dispatch<SetStateAction<boolean>>
 	setError: Dispatch<SetStateAction<string>>
 }

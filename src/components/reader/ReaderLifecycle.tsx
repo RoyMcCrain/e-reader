@@ -231,6 +231,7 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 		const done = startTiming('reader.open')
 		setters.setError('')
 		setters.setProgress(0)
+		setters.setAtStart(true)
 		setters.setAtEnd(false)
 		setArchive(null)
 		setUrls([])

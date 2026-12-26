@@ -95,6 +95,7 @@ interface ReaderControlsProps {
 	toggleToc: () => void
 	goTo: (href: string) => void
 	loading: boolean
+	atStart: boolean
 	atEnd: boolean
 	hasSession: boolean
 	error: string
@@ -136,6 +137,7 @@ export const ReaderControls = ({
 	toggleToc,
 	goTo,
 	loading,
+	atStart,
 	atEnd,
 	hasSession,
 	error,
@@ -205,6 +207,7 @@ export const ReaderControls = ({
 				currentIndex={currentIndex}
 				indices={indices}
 				progress={progress}
+				atStart={atStart}
 				atEnd={atEnd}
 				loading={loading}
 				unavailable={Boolean(error) && !hasSession}
