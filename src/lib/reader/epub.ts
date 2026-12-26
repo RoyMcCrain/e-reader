@@ -655,7 +655,19 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		enqueue(async () => {
 			const primary = panes[0]
 			const previous = primary.view.lastLocation?.cfi
-			await primary.view.goToFraction(Math.min(1, Math.max(0, fraction)))
+			const clamped = Math.min(1, Math.max(0, fraction))
+			const edgeIndex =
+				clamped === 0
+					? nextSection(book!, -1, 1)
+					: clamped === 1
+						? nextSection(book!, book!.sections.length, -1)
+						: undefined
+			if (edgeIndex === undefined) await primary.view.goToFraction(clamped)
+			else
+				await rendererOf(primary).goTo?.({
+					index: edgeIndex,
+					anchor: clamped,
+				})
 			await awaitPaneLayout(primary, opening.signal)
 			cancelled(options, () => closed)
 			if (openingCover) {
