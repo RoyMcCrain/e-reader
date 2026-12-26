@@ -1,6 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from 'react'
 
-import { Icon } from '#components/reader/Icon'
 import {
 	progressLocation,
 	progressRemaining,
@@ -14,7 +13,6 @@ interface ReaderProgressProps {
 	currentIndex: number
 	indices: number[]
 	progress: number
-	atStart: boolean
 	atEnd: boolean
 	loading: boolean
 	unavailable: boolean
@@ -37,7 +35,6 @@ export const ReaderProgress = ({
 	currentIndex,
 	indices,
 	progress,
-	atStart,
 	atEnd,
 	loading,
 	unavailable,
@@ -77,15 +74,6 @@ export const ReaderProgress = ({
 
 	return (
 		<div className={styles.progress} title={valueText}>
-			<button
-				className={styles.progressStart}
-				aria-label="最初に戻る"
-				title="最初に戻る"
-				disabled={atStart}
-				onClick={() => onSeek(0)}
-			>
-				<Icon name="skip-back" />
-			</button>
 			{count > 0 && (
 				<span className={styles.progressLabel} dir="ltr">
 					{location}

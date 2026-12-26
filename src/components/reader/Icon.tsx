@@ -7,6 +7,12 @@ const paths: Record<string, ReactNode> = {
 			<path d="M18 5 9 12l9 7V5Z" />
 		</>
 	),
+	'skip-forward': (
+		<>
+			<path d="M18 5v14" />
+			<path d="m6 5 9 7-9 7V5Z" />
+		</>
+	),
 	'arrow-right': (
 		<>
 			<path d="M5 12h14" />

@@ -166,7 +166,7 @@ export const ReaderControls = ({
 					aria-haspopup="dialog"
 					aria-expanded={showToc}
 					aria-controls="reader-toc-dialog"
-					disabled={toc.length === 0}
+					disabled={!hasSession}
 					onClick={toggleToc}
 				>
 					<Icon name="toc" />
@@ -194,7 +194,6 @@ export const ReaderControls = ({
 				currentIndex={currentIndex}
 				indices={indices}
 				progress={progress}
-				atStart={atStart}
 				atEnd={atEnd}
 				loading={loading}
 				unavailable={Boolean(error) && !hasSession}
@@ -235,6 +234,30 @@ export const ReaderControls = ({
 				</button>
 			</div>
 			<nav aria-label="目次">
+				<div className={styles.tocJumpBar} dir={direction}>
+					<button
+						aria-label="表紙"
+						title="表紙"
+						disabled={atStart}
+						onClick={() => {
+							closeToc()
+							onSeek(0)
+						}}
+					>
+						<Icon name="skip-back" />
+					</button>
+					<button
+						aria-label="最後に進む"
+						title="最後に進む"
+						disabled={atEnd}
+						onClick={() => {
+							closeToc()
+							onSeek(1)
+						}}
+					>
+						<Icon name="skip-forward" />
+					</button>
+				</div>
 				<Toc items={toc} goTo={goTo} />
 			</nav>
 		</dialog>
