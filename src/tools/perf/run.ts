@@ -8,6 +8,7 @@ import { chromium } from '@playwright/test'
 import { preview } from 'vite'
 
 import { loadMockLibrary, type MockLibrary } from '../../mocks/data.ts'
+import { compressedAssetsPlugin } from './compression.ts'
 import { fixtureApiPlugin } from './fixture-api.ts'
 import { buildLargeLibrary, parseBookCount } from './large-library.ts'
 import { parseMode, traceEnabled, type Mode } from './modes.ts'
@@ -149,7 +150,10 @@ const main = async () => {
 	const dir = await makeRunDir(mode)
 	const server = await preview({
 		preview: { host, port, strictPort: true, open: false },
-		plugins: [fixtureApiPlugin(mode === 'large' ? library : undefined)],
+		plugins: [
+			compressedAssetsPlugin(join(root, 'dist', 'client')),
+			fixtureApiPlugin(mode === 'large' ? library : undefined),
+		],
 	})
 	try {
 		if (mode === 'devtools') {

@@ -50,7 +50,7 @@ vp run test:e2e
 
 ## パフォーマンス計測
 
-`vp exec playwright install chromium`でChromiumを準備し、`vp build`の後に`vp run perf`を実行します。コードを変更したら再ビルドしてください。計測には`127.0.0.1:4187`とサンプル書庫12冊を使います。本番の書庫や認証情報は不要です。初回にChromeDriverがダウンロードされます。
+`vp exec playwright install chromium`でChromiumを準備し、`vp build`の後に`vp run perf`を実行します。コードを変更したら再ビルドしてください。計測には`127.0.0.1:4187`とサンプル書庫12冊を使います。本番と同じように、ビルドしたJSとCSSはzstdで圧縮して配信します。本番の書庫や認証情報は不要です。初回にChromeDriverがダウンロードされます。
 
 - `vp run perf:lighthouse`：本棚の初期表示を採点します。結果は`perf-results/<実行日時>-<モード>/lighthouse.report.html`と同名のJSONに保存されます。
 - `vp run perf:sitespeed`：本棚で「海辺」を検索し、EPUBを開いて3回ページをめくります。結果は実行フォルダーの`index.html`、`shiori-timings.json`、`shiori-steps.json`に保存されます。`shiori-steps.json`には、`shelfReady`（ページの読み込み開始から対象の書籍カードがDOMに追加されるまでのミリ秒）、`search`（検索語を入力してから対象だけが残るまでのミリ秒）、`open`（クリックから`reader.open`が記録されるまでのミリ秒）、`longTasks`（長いタスクの所要時間のミリ秒）が入ります。`trace-1.json.gz`は`PERF_TRACE=1 vp run perf:sitespeed`のように`PERF_TRACE=1`を付けたときだけ出力され、Chrome DevToolsのPerformanceパネルで開けます。トレースを有効にするとDOMの更新が大きく遅く見えるため、トレース有効時の計測値どうしを比べ、無効時の値と比べないでください。
