@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { defaultStringifySearch, useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import {
@@ -8,6 +8,7 @@ import {
 } from '#components/library/BookCard'
 import type { BookActions, SaveProps } from '#components/library/BookCard'
 import { Carousel } from '#components/library/Carousel'
+import { isPlainClick } from '#components/library/plain-click'
 import {
 	shouldRenderShelfBody,
 	useShelfReveal,
@@ -112,6 +113,10 @@ interface SeriesShelvesProps extends SaveProps, BookActions {
 	groups: SeriesGroup[]
 }
 
+// A plain anchor costs far less than Link on a 700+ shelf page. The href matches Link's output.
+const seriesHref = (series: string | undefined) =>
+	`/bookshelf/series${defaultStringifySearch({ name: series, from: '/bookshelf' })}`
+
 const seriesKey = (group: SeriesGroup) =>
 	group.series === undefined ? 'unassigned' : `series:${group.series}`
 
@@ -121,11 +126,13 @@ const SeriesShelf = ({
 	group,
 	rendered,
 	observeShelf,
+	openSeries,
 	...props
 }: Omit<SeriesShelvesProps, 'groups'> & {
 	group: SeriesGroup
 	rendered: boolean
 	observeShelf: (key: string) => ShelfObserveRef
+	openSeries: (series: string | undefined) => void
 }) => {
 	const { busyId, openBook, statuses, savedSeries, onToggleSeries, ...save } =
 		props
@@ -141,12 +148,17 @@ const SeriesShelf = ({
 		>
 			<div className={styles.groupHeading}>
 				<h3 className={styles.groupTitle}>
-					<Link
-						to="/bookshelf/series"
-						search={{ name: group.series, from: '/bookshelf' }}
+					<a
+						href={seriesHref(group.series)}
+						onClick={(event) => {
+							// Modified clicks keep the browser's own handling, such as a new tab.
+							if (!isPlainClick(event)) return
+							event.preventDefault()
+							openSeries(group.series)
+						}}
 					>
 						{name}
-					</Link>{' '}
+					</a>{' '}
 					<small>{group.books.length} 冊</small>
 				</h3>
 				{saveSeries !== undefined && onToggleSeries && (
@@ -177,6 +189,12 @@ const SeriesShelf = ({
 
 const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 	const { lazy, revealed, observeShelf } = useShelfReveal()
+	const navigate = useNavigate()
+	const openSeries = (series: string | undefined) =>
+		void navigate({
+			to: '/bookshelf/series',
+			search: { name: series, from: '/bookshelf' },
+		})
 	return groups.map((group, index) => (
 		<SeriesShelf
 			key={seriesKey(group)}
@@ -188,6 +206,7 @@ const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 				revealed,
 			})}
 			observeShelf={observeShelf}
+			openSeries={openSeries}
 			{...props}
 		/>
 	))
