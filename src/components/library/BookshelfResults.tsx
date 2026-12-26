@@ -1,3 +1,5 @@
+import { memo } from 'react'
+
 import type { BookshelfContentProps } from '#components/library/bookshelf-types'
 import {
 	AllBooks,
@@ -8,7 +10,9 @@ import { OfflineShelf } from '#components/library/OfflineShelf'
 
 import styles from '#components/library/Bookshelf.module.css'
 
-export const BookshelfResults = (props: BookshelfContentProps) => {
+export const BookshelfResults = memo(function BookshelfResults(
+	props: BookshelfContentProps,
+) {
 	const {
 		books,
 		loading,
@@ -84,4 +88,4 @@ export const BookshelfResults = (props: BookshelfContentProps) => {
 			{downloadError && <p role="alert">{downloadError}</p>}
 		</>
 	)
-}
+})

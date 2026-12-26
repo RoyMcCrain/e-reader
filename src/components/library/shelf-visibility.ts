@@ -46,12 +46,20 @@ export const useShelfReveal = () => {
 		const root = element.closest<HTMLElement>('main')
 		const shared = new IntersectionObserver(
 			(entries) => {
-				const visible = entries
-					.filter((entry) => entry.isIntersecting)
-					.map((entry) => keys.current.get(entry.target))
-					.filter((key): key is string => key !== undefined)
+				const visible: string[] = []
+				for (const entry of entries) {
+					if (!entry.isIntersecting) continue
+					const key = keys.current.get(entry.target)
+					shared.unobserve(entry.target)
+					keys.current.delete(entry.target)
+					if (key !== undefined) visible.push(key)
+				}
 				if (visible.length > 0)
 					setRevealed((prev) => addRevealed(prev, visible))
+				if (keys.current.size === 0) {
+					shared.disconnect()
+					observer.current = null
+				}
 			},
 			{ root, rootMargin: ROOT_MARGIN },
 		)

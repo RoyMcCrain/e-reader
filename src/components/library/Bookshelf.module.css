@@ -181,6 +181,12 @@
 .group {
 	margin-top: 1.5rem;
 }
+/* Keeps offscreen shelves out of layout and paint while reserving one carousel row. */
+.seriesGroup {
+	content-visibility: auto;
+	contain-intrinsic-block-size: auto
+		calc(clamp(140px, 18vw, 190px) * 4 / 3 + 6.5rem);
+}
 .group h3 {
 	margin: 0 0 0.75rem;
 	overflow-wrap: anywhere;

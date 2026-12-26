@@ -57,6 +57,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 		statuses === undefined ? undefined : countStatuses(books, statuses)
 	const ready = !props.loading && !props.listError
 	const scroller = useRef<HTMLElement>(null)
+	const backToTopShown = useRef(false)
 	const [showBackToTop, setShowBackToTop] = useState(false)
 	const [storedCollapsed, setFooterCollapsed] = useState(
 		readShelfFooterCollapsed,
@@ -85,6 +86,12 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 		).matches
 		element.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
 	}
+	const updateBackToTop = (element: HTMLElement) => {
+		const show = element.scrollTop > 320
+		if (backToTopShown.current === show) return
+		backToTopShown.current = show
+		setShowBackToTop(show)
+	}
 	// Positions the shelf when the page becomes ready or the target changes, before paint.
 	const attachScroller = useCallback(
 		(element: HTMLElement | null) => {
@@ -103,9 +110,7 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 				ref={attachScroller}
 				className={styles.page}
 				tabIndex={-1}
-				onScroll={(event) =>
-					setShowBackToTop(event.currentTarget.scrollTop > 320)
-				}
+				onScroll={(event) => updateBackToTop(event.currentTarget)}
 			>
 				<div className={styles.intro}>
 					<p className={styles.eyebrow}>あなたの本を、あなたの端末で。</p>
