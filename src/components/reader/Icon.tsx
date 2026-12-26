@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react'
 
 const paths: Record<string, ReactNode> = {
+	'arrow-right': (
+		<>
+			<path d="M5 12h14" />
+			<path d="m13 6 6 6-6 6" />
+		</>
+	),
 	up: (
 		<>
 			<path d="M12 19V5" />
