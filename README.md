@@ -4,7 +4,7 @@ EPUB と画像 ZIP を読む、日本語向けの小さな e-reader です。端
 
 ## 開発
 
-必要な環境: [Vite+ CLI](https://viteplus.dev/guide/)（`vp`）と Node.js 26.15.0（`.node-version`）。`vp install` は `packageManager` で指定した pnpm 10.26.1 と `pnpm-lock.yaml` を使います。
+必要な環境: [Vite+ CLI](https://viteplus.dev/guide/)（`vp`）と Node.js 26.15.1（`.node-version`）。`vp install` は `packageManager` で指定した pnpm 12.31.0 と `pnpm-lock.yaml` を使います。
 
 ```bash
 vp install --frozen-lockfile
@@ -105,7 +105,7 @@ Mutation testing は任意の診断で、通常のテストや CI の必須条�
 
 ### reader と server: @mizchi/mutator（Vitest）
 
-`src/lib/reader` の 4 モジュール（`layout.ts`、`progress.ts`、`preferences.ts`、`zip-entries.ts`）と、`src/server` の `access.ts`、`library.ts` を `@mizchi/mutator` 0.5.14 と Vitest（`vite-plus` の同梱版）で診断します。設定は `mutator.config.json`、`vitest.config.ts` にあります。ツールは dev 依存としてインストール済みで、実行時に `npx` で取得しません。
+`src/lib/reader` の 4 モジュール（`layout.ts`、`progress.ts`、`preferences.ts`、`zip-entries.ts`）と、`src/server` の `access.ts`、`library.ts` を `@mizchi/mutator` 0.5.15 と Vitest（`vite-plus` の同梱版）で診断します。設定は `mutator.config.json`、`vitest.config.ts` にあります。ツールは dev 依存としてインストール済みで、実行時に `npx` で取得しません。
 
 ```bash
 vp run test:mutator --include src/server/library.ts
@@ -124,7 +124,7 @@ vp exec mutator --include src/server/library.ts --reporter agent > .mutator/libr
 
 ### Playwright による E2E mutation（実験的・任意）
 
-`@mizchi/mutator` 0.5.14 と `@mizchi/mutator-playwright` 0.5.14 で、ブラウザーの本棚コード（`src/lib/library/bookshelf.ts`）を Playwright の E2E から診断できます。これは実験的な任意の診断で、遅い（mutant ごとに Playwright のブラウザーテストを起動します）ため、CI の必須条件には含めません。
+`@mizchi/mutator` 0.5.15 と `@mizchi/mutator-playwright` 0.5.15 で、ブラウザーの本棚コード（`src/lib/library/bookshelf.ts`）を Playwright の E2E から診断できます。これは実験的な任意の診断で、遅い（mutant ごとに Playwright のブラウザーテストを起動します）ため、CI の必須条件には含めません。
 
 ```bash
 vp run test:mutator:e2e

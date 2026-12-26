@@ -8,6 +8,7 @@ Names for `excludedMutators` / `--exclude-mutator`, disable comments, and the `m
 |---|---|
 | `ArithmeticOperator` | `+` ↔ `-`, `*` ↔ `/`, `%` → `*` |
 | `ArrayDeclaration` | `[a, b]` → `[]`, `[]` → `["Stryker was here!"]` |
+| `ArrayElement` | `[a, b]` → `[b]`, `[a]` (one element at a time, literals up to 16 entries); opt-in (`--enable-mutator ArrayElement`) |
 | `ArrowFunction` | `() => x` → `() => undefined` |
 | `AssignmentOperator` | `+=` ↔ `-=`, `??=` → `&&=`, ... |
 | `BlockStatement` | a function or block body → `{}` |
@@ -17,10 +18,13 @@ Names for `excludedMutators` / `--exclude-mutator`, disable comments, and the `m
 | `EqualityOperator` | `<` ↔ `<=`, `>` ↔ `>=`, `===` ↔ `!==` |
 | `FnValue` | a short function body → `{ return 0; }`, `{ return 1; }`, `{ return ""; }`, `{ return "xyzzy"; }`, ... |
 | `LogicalOperator` | `&&` ↔ `\|\|`, `??` → `&&` |
-| `MethodExpression` | `startsWith` ↔ `endsWith`, `some` ↔ `every`, `toUpperCase` ↔ `toLowerCase`, `.sort()` removed, ... |
+| `MethodExpression` | `startsWith` ↔ `endsWith`, `some` ↔ `every`, `toUpperCase` ↔ `toLowerCase`, `padStart` ↔ `padEnd`, `.sort()` removed, ... |
+| `MissingAwait` | `await p` → `p`. Skipped as equivalent (heuristic): `return await p` outside `try` |
 | `ObjectLiteral` | `{ a: 1 }` → `{}` |
+| `ObjectProperty` | `{ a, b }` → `{ b }`, `{ a }` (one property at a time, spreads and methods included, up to 16); opt-in (`--enable-mutator ObjectProperty`) |
 | `OptionalChaining` | `a?.b` → `a.b` |
 | `Regex` | a regular expression simplified, e.g. `/ab+c/` → `/abc/` |
+| `RegexFlag` | `/a/gi` → `/a/i`, `/a/g` (one flag at a time, only when the pattern stays valid). Removing `g` from a pattern that can match only once (anchored, no `m`, no top-level `\|`) is skipped as equivalent |
 | `StringLiteral` | `"x"` → `""`, `""` → `"Stryker was here!"` |
 | `UnaryOperator` | `-x` → `+x`, ... |
 | `UpdateOperator` | `i++` ↔ `i--` |
@@ -50,7 +54,7 @@ A plugin module's default export is a plugin, a mutator, an ignorer, or an array
 
 ```ts
 // mutators/fallbacks.ts
-import { defineIgnorer, defineMutator, definePlugin } from '@mizchi/mutator-core';
+import { defineIgnorer, defineMutator, definePlugin } from '@mizchi/mutator';
 
 export default definePlugin({
   name: 'fallbacks',

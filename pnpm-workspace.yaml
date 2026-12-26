@@ -1,8 +1,40 @@
 overrides:
-  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.4000
+  vite@*: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vitest@*: 5.1.2
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   '@sitespeed.io/geckodriver>tar': 8.2.1
   '@google-cloud/storage>uuid': 11.1.1
   gaxios>uuid: 11.1.1
   teeny-request>uuid: 11.1.1
+# ビルドスクリプトなしで動くため、実行を許可しない。未記載のものがあると install が失敗する。
+allowBuilds:
+  '@journeyapps/wa-sqlite': false
+  '@serialport/bindings-cpp': false
+  cpu-features: false
+  esbuild: false
+  node-hid: false
+  sitespeed.io: false
+  ssh2: false
+  usb: false
+  workerd: false
+# 公開から24時間未満で採用した版だけを例外にする。24時間を過ぎたら消してよい。
+minimumReleaseAgeExclude:
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
+  - '@mizchi/mutator-bun@0.5.15'
+  - '@mizchi/mutator-core@0.5.15'
+  - '@mizchi/mutator-jest@0.5.15'
+  - '@mizchi/mutator-playwright@0.5.15'
+  - '@mizchi/mutator-typecheck@0.5.15'
+  - '@mizchi/mutator-vitest@0.5.15'
+  - '@mizchi/mutator@0.5.15'
+  - '@mizchi/test-impact@0.5.15'
+  - '@tanstack/query-core@5.108.10'
+  - '@void/deploy-cloudflare@1.21.1'
+  - '@void/deploy-core@1.21.1'
+  - '@void/edge@1.21.1'
+  - '@void/isr@1.21.1'
+  - '@void/platform@1.21.1'
+  - '@zip.js/zip.js@2.29.0'
+  - 'minimatch@11.0.27'
+  - 'seroval@1.9.10'
+  - 'void@1.21.1'
