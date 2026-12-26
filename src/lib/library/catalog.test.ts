@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import { createCatalogStore } from './catalog'
 import { subscribeCatalogDenied } from './catalog-access'
 import { createMemoryCatalogCollection } from './catalog-db'
+import type { StoredBook } from './catalog-db'
 import type { CloudBook } from './types'
 
 const a: CloudBook = {
@@ -228,7 +229,10 @@ describe('catalog store', () => {
 				return createMemoryCatalogCollection(query)
 			},
 		})
-		store.subscribeCatalog(() => undefined)
+		const seen: number[] = []
+		store.subscribeCatalog(() =>
+			seen.push(store.getCatalogSnapshot().books.length),
+		)
 		await vi.waitFor(() =>
 			expect(store.getCatalogSnapshot()).toEqual({
 				books: [b, a],
@@ -239,8 +243,67 @@ describe('catalog store', () => {
 		open()
 		await store.reloadCatalog()
 		expect(store.getCatalogSnapshot().books).toEqual([b, a])
+		// The still-empty storage must not blank the list that is already shown.
+		expect(seen.slice(seen.indexOf(2))).not.toContain(0)
 		// Opening late reuses the request that was already answered.
 		expect(fetcher).toHaveBeenCalledOnce()
+	})
+
+	// Storage opens after the network answered and restores rows saved by an earlier visit.
+	const openWithSaved = async (server: CloudBook[], saved: CloudBook[]) => {
+		let open!: () => void
+		const opened = new Promise<void>((resolve) => {
+			open = resolve
+		})
+		// JSON copies stand in for rows read back from storage, so no array is shared.
+		const restored = JSON.parse(
+			JSON.stringify(saved.map((book, position) => ({ ...book, position }))),
+		) as StoredBook[]
+		let persisted: ReturnType<typeof createMemoryCatalogCollection> | undefined
+		const store = createCatalogStore({
+			fetch: vi.fn(async () => response(server)) as typeof fetch,
+			openPersistence: async () => {
+				await opened
+				persisted = createMemoryCatalogCollection(async () => restored)
+				return persisted
+			},
+		})
+		store.subscribeCatalog(() => undefined)
+		await vi.waitFor(() =>
+			expect(store.getCatalogSnapshot().books).toEqual(server),
+		)
+		open()
+		await store.reloadCatalog()
+		return { store, persisted: persisted! }
+	}
+
+	test('keeps the newer network list when storage restores an older one', async () => {
+		const withAuthors = { ...a, authors: ['著者1', '著者2'] }
+		// One book was added since the last visit.
+		const added = await openWithSaved([b, a], [b])
+		expect(added.store.getCatalogSnapshot().books).toEqual([b, a])
+		// The author list was added to a book since the last visit.
+		const edited = await openWithSaved([withAuthors], [a])
+		expect(edited.store.getCatalogSnapshot().books).toEqual([withAuthors])
+		// A book was renamed since the last visit.
+		const renamed = { ...a, name: 'A改.epub' }
+		const retitled = await openWithSaved([renamed], [a])
+		expect(retitled.store.getCatalogSnapshot().books).toEqual([renamed])
+	})
+
+	test('follows storage once it restores the same list as the network', async () => {
+		const withAuthors = { ...a, authors: ['著者1', '著者2'] }
+		const { store, persisted } = await openWithSaved(
+			[withAuthors],
+			[withAuthors],
+		)
+
+		// Another tab adds a book to the shared storage.
+		await persisted.utils.writeUpsert([{ ...c, position: 1 }])
+
+		await vi.waitFor(() =>
+			expect(store.getCatalogSnapshot().books).toEqual([withAuthors, c]),
+		)
 	})
 
 	test('retries persistence and copies the visible network list without an empty snapshot', async () => {
