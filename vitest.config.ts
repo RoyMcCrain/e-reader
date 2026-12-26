@@ -17,6 +17,7 @@ export default defineConfig({
 			'src/server/read-later-d1.test.ts',
 			'src/server/reading-status-d1.test.ts',
 			'src/server/library-edits-d1.test.ts',
+			'src/server/mcp-d1.test.ts',
 		],
 	},
 })

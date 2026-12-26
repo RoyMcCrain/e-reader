@@ -169,6 +169,22 @@ vp run test:mutator:e2e
 
 `ACCESS_ALLOWED_SERVICE_TOKEN` が未設定の場合は、すべてのサービストークンを拒否します。Cloudflare Access のポリシーには Service Auth のポリシーを作成し、このトークンだけを含めます。CI の readiness 用トークン（`CF_ACCESS_CLIENT_ID`）は使いません。Client ID が一致しないため、書庫 API では拒否されます。
 
+## MCP
+
+MCP サーバーは、書庫の検索、書誌と読書状態の取得、あとで読む一覧の操作を提供します。接続先は `https://reader-mcp.rrrr.dev/mcp` です。提供するのは次の7つの機能です。
+
+- `search_books`: 書籍を検索し、絞り込み、並べ替え、件数指定をする。
+- `get_book`: 書籍の書誌、読書状態、あとで読む、最後に読んだ日時を取得する。
+- `list_recent_books`: 最後に読んだ書籍を新しい順に取得する。
+- `list_read_later`: あとで読む書籍とシリーズを取得する。
+- `set_reading_status`: 書籍の読書状態を設定する。
+- `set_book_read_later`: 書籍をあとで読む一覧に追加または削除する。
+- `set_series_read_later`: シリーズをあとで読む一覧に追加または削除する。
+
+書籍本文、ダウンロード、表紙、読書位置の CFI 値は提供しません。
+
+Grok Bot では、この URL を MCP サーバーとして登録し、OAuth で接続してください。Muse では「Custom Connector を OAuth で作成して」と依頼し、この URL を指定します。書庫の書誌情報と読書状態は xAI または Meta に送信されます。Muse との互換性は未確認です。Cloudflare Access が RFC 8707 の `resource` パラメーターを要求するためです。
+
 ## デプロイ
 
 `main` の CI が成功すると本番へ自動デプロイされます。プルリクエストや他ブランチからはデプロイしません。CI はコミット済みの D1 マイグレーションをローカルで検証します。本番では `void deploy` が Worker の公開前に未適用の D1 マイグレーションを適用し、失敗時は公開を中止します。CI は GitHub の `production` Environment に次の Actions secrets を必要とします。
