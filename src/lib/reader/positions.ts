@@ -1,4 +1,5 @@
 import { startTiming } from '#lib/performance'
+import { knownBookId } from '#lib/reader/book-id'
 export type {
 	RemotePosition,
 	SavedPosition,
@@ -18,6 +19,8 @@ export {
 } from '#lib/reader/position-sync'
 
 export const hashBook = async (file: File): Promise<string> => {
+	const known = knownBookId(file)
+	if (known) return known
 	if (!globalThis.crypto?.subtle) throw new Error('crypto unavailable')
 	const done = startTiming('book.hash')
 	const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())

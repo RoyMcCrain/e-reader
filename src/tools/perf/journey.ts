@@ -55,7 +55,6 @@ const readerSlider = '[role="slider"][aria-label="読書の進捗"]'
 const requiredTimings = [
 	'shiori.catalog.fetch',
 	'shiori.book.download',
-	'shiori.book.hash',
 	'shiori.reader.open',
 	turnName,
 ]
