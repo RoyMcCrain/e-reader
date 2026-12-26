@@ -20,6 +20,7 @@ import { LibraryState } from '#components/library/LibraryState'
 import { useOfflineSaves } from '#components/library/use-offline-saves'
 import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import { useReaderApp } from '#components/providers/ReaderProvider'
+import { Icon } from '#components/reader/Icon'
 import {
 	formatReadAt,
 	selectHistoryEntries,
@@ -56,7 +57,6 @@ const RecentCarousel = ({
 						search={{ name: entry.series, from: '/' }}
 					>
 						<BookCover book={entry.representative} />
-						<span className={styles.previewName}>{entry.series}</span>
 						<span className={styles.previewMeta}>
 							{entry.books.length} 冊 · {formatReadAt(entry.readAt)}
 						</span>
@@ -93,8 +93,13 @@ const RecentBooksPreview = ({
 			<div className={styles.previewHead}>
 				<h2 id="top-recent-heading">最近読んだ本</h2>
 				<span>最大10</span>
-				<Link className={styles.previewMore} to="/history">
-					すべて見る
+				<Link
+					className={styles.previewMore}
+					to="/history"
+					aria-label="すべて見る"
+					title="すべて見る"
+				>
+					<Icon name="arrow-right" />
 				</Link>
 			</div>
 			<RecentCarousel entries={entries} statuses={statuses} />
@@ -312,8 +317,10 @@ function Home() {
 													className={styles.previewMore}
 													to="/bookshelf"
 													search={{ from: undefined }}
+													aria-label="すべて見る"
+													title="すべて見る"
 												>
-													すべて見る
+													<Icon name="arrow-right" />
 												</Link>
 											</div>
 											<ul className={styles.previewGrid}>

@@ -46,14 +46,20 @@
 	white-space: nowrap;
 }
 .previewMore {
-	display: inline-block;
-	padding-block: 0.25rem;
-	margin-block: -0.25rem;
+	flex: none;
+	align-self: center;
+	display: inline-grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
 	margin-left: auto;
+	border: 1px solid var(--border-soft);
+	border-radius: 50%;
 	color: var(--brand);
-	font-size: 13px;
-	font-weight: 600;
-	white-space: nowrap;
+	text-decoration: none;
+}
+.previewMore:hover {
+	background: var(--surface-muted);
 }
 .previewGrid {
 	display: grid;

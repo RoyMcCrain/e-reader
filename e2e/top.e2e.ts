@@ -61,7 +61,10 @@ test('top previews at most ten new books', async ({ page }) => {
 	const showAll = recent.getByRole('link', { name: 'すべて見る' })
 	const showAllBox = await showAll.boundingBox()
 	expect(showAllBox).not.toBeNull()
+	expect(showAllBox!.width).toBeGreaterThanOrEqual(24)
 	expect(showAllBox!.height).toBeGreaterThanOrEqual(24)
+	await expect(showAll).toHaveText(/^$/)
+	await expect(showAll.locator('svg')).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B11\.epub/ })).toBeVisible()
 	await expect(recent.getByRole('link', { name: /B2\.epub/ })).toBeVisible()
 	await expect(
@@ -190,11 +193,11 @@ test('top shows saved sections at once on a later visit while the server is slow
 			name: series,
 		}),
 	).toBeVisible()
-	// The read book belongs to series S0, which is what its recent card shows.
+	// The read book is represented by its file name rather than repeating series S0.
 	await expect(
 		page
 			.getByRole('region', { name: '最近読んだ本' })
-			.getByText('S0', { exact: true }),
+			.getByText('B0.epub', { exact: true }),
 	).toBeVisible()
 	await expect(page.getByText('本を確認しています…')).toHaveCount(0)
 })
@@ -264,7 +267,7 @@ test('top shows the saved series and recent books when the server is unreachable
 		await expect(
 			page
 				.getByRole('region', { name: '最近読んだ本' })
-				.getByText('S0', { exact: true }),
+				.getByText('B0.epub', { exact: true }),
 		).toBeVisible()
 	}).toPass({ timeout: 30_000 })
 })
@@ -350,15 +353,15 @@ test('top shows recently read books in recency order capped at ten', async ({
 	const recent = page.getByRole('region', { name: '最近読んだ本' })
 	await expect(recent).toBeVisible()
 	await expect(recent.locator('li')).toHaveCount(10)
-	await expect(recent.locator('li').first()).toContainText('S11')
+	await expect(recent.locator('li').first()).toContainText('B11.epub')
 	const next = recent.getByRole('button', { name: '最近読んだ本を次へ' })
-	const s2 = recent.getByText('S2', { exact: true })
-	await expect(s2).not.toBeInViewport()
+	const b2 = recent.getByText('B2.epub', { exact: true })
+	await expect(b2).not.toBeInViewport()
 	await next.click()
 	await next.click()
-	await expect(s2).toBeInViewport()
-	await expect(recent.getByText('S1', { exact: true })).toHaveCount(0)
-	await expect(recent.getByText('S0', { exact: true })).toHaveCount(0)
+	await expect(b2).toBeInViewport()
+	await expect(recent.getByText('B1.epub', { exact: true })).toHaveCount(0)
+	await expect(recent.getByText('B0.epub', { exact: true })).toHaveCount(0)
 	await expect(
 		recent.getByRole('link', { name: 'すべて見る' }),
 	).toHaveAttribute('href', '/history')
