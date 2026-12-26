@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 
@@ -895,7 +897,13 @@ describe('handleLibrary', () => {
 		const fixture = bucketFor({
 			'library.json': JSON.stringify({ books: [record] }),
 		})
-		const token = await tokenFor()
+		// 01〜0f のバイトを含むハッシュを選び、先頭の 0 が落ちる不具合を毎回検出する。
+		let token = ''
+		let digest = ''
+		for (let sid = 0; !/^(..)*0[1-9a-f]/.test(digest); sid++) {
+			token = await tokenFor({ sid: String(sid) })
+			digest = createHash('sha256').update(token).digest('hex')
+		}
 		const head = await handleLibrary(
 			new Request('https://reader.example/api/books', {
 				method: 'HEAD',
@@ -906,8 +914,7 @@ describe('handleLibrary', () => {
 		expect(head.status).toBe(200)
 		failureHeaders(head)
 		const stamp = head.headers.get('X-Library-Session')
-		expect(stamp).toMatch(/^[0-9a-f]{64}$/)
-		expect(stamp).not.toContain(token)
+		expect(stamp).toBe(digest)
 		expect(fixture.gets).toEqual([])
 	})
 
