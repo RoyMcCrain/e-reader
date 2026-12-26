@@ -142,7 +142,7 @@ const SeriesShelf = memo(function SeriesShelf({
 	const name = group.series ?? 'シリーズ未設定'
 	return (
 		<section
-			ref={rendered ? undefined : observe}
+			ref={observe}
 			className={`${styles.group} ${styles.seriesGroup}`}
 			data-series-shelf={group.series ?? ''}
 		>
