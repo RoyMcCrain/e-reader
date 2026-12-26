@@ -1,5 +1,5 @@
 import { defaultStringifySearch, useNavigate } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { memo, useCallback, useMemo } from 'react'
 
 import {
 	BookshelfBook,
@@ -122,7 +122,7 @@ const seriesKey = (group: SeriesGroup) =>
 
 // The heading always renders; the carousel waits for the shared observer unless it is eager.
 // Receives only a boolean, so revealing one shelf does not change the props of the others.
-const SeriesShelf = ({
+const SeriesShelf = memo(function SeriesShelf({
 	group,
 	rendered,
 	observeShelf,
@@ -133,7 +133,7 @@ const SeriesShelf = ({
 	rendered: boolean
 	observeShelf: (key: string) => ShelfObserveRef
 	openSeries: (series: string | undefined) => void
-}) => {
+}) {
 	const { busyId, openBook, statuses, savedSeries, onToggleSeries, ...save } =
 		props
 	const key = seriesKey(group)
@@ -143,7 +143,7 @@ const SeriesShelf = ({
 	return (
 		<section
 			ref={observe}
-			className={styles.group}
+			className={`${styles.group} ${styles.seriesGroup}`}
 			data-series-shelf={group.series ?? ''}
 		>
 			<div className={styles.groupHeading}>
@@ -185,16 +185,19 @@ const SeriesShelf = ({
 			)}
 		</section>
 	)
-}
+})
 
 const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 	const { lazy, revealed, observeShelf } = useShelfReveal()
 	const navigate = useNavigate()
-	const openSeries = (series: string | undefined) =>
-		void navigate({
-			to: '/bookshelf/series',
-			search: { name: series, from: '/bookshelf' },
-		})
+	const openSeries = useCallback(
+		(series: string | undefined) =>
+			void navigate({
+				to: '/bookshelf/series',
+				search: { name: series, from: '/bookshelf' },
+			}),
+		[navigate],
+	)
 	return groups.map((group, index) => (
 		<SeriesShelf
 			key={seriesKey(group)}

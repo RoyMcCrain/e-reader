@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
 
 import { useOnDevice } from '#components/library/device-books'
@@ -41,7 +41,6 @@ export const BookCover = ({
 	title?: string
 	status?: BookStatus
 }) => {
-	const [coverLoaded, setCoverLoaded] = useState(false)
 	const onDevice = useOnDevice(book.id)
 	return (
 		<>
@@ -52,14 +51,18 @@ export const BookCover = ({
 					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
 				}}
 			>
+				{/* Hundreds of covers can load while scrolling; avoid one React render per image. */}
 				<img
+					key={book.id}
 					className={styles.coverImage}
 					src={`/api/books/${encodeURIComponent(book.id)}/cover`}
 					alt=""
 					loading="lazy"
 					decoding="async"
-					data-loaded={coverLoaded}
-					onLoad={() => setCoverLoaded(true)}
+					data-loaded="false"
+					onLoad={(event) => {
+						event.currentTarget.dataset.loaded = 'true'
+					}}
 				/>
 				<span className={styles.spine} />
 				{/* The fallback duplicates the title visually; keep it out of the accessibility tree. */}

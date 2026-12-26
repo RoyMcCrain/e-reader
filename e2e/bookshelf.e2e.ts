@@ -707,6 +707,50 @@ test('keeps a long series in one scrollable carousel row at phone width', async 
 	).toBeVisible()
 })
 
+test('keeps carousel scroll position when a filtered shelf becomes eager', async ({
+	page,
+}) => {
+	const fillers = Array.from({ length: 8 }, (_, index) => ({
+		id: (index + 1).toString(16).padStart(64, '0'),
+		name: `filler ${index + 1}.epub`,
+		format: 'epub',
+		size: 10,
+		series: `series-${String(index + 1).padStart(2, '0')}`,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}))
+	const targetSeries = 'series-09'
+	const targetVolumes = Array.from({ length: 8 }, (_, index) => ({
+		id: (index + 101).toString(16).padStart(64, '0'),
+		name: `target ${index + 1}.epub`,
+		format: 'epub',
+		size: 10,
+		series: targetSeries,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}))
+	await mockLibrary(page, [...fillers, ...targetVolumes])
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.emulateMedia({ reducedMotion: 'reduce' })
+	await page.goto('/bookshelf')
+	const row = page.getByRole('list', { name: `${targetSeries}の本` })
+	await expect(row).toHaveCount(0)
+
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('target')
+	await expect(row).toBeVisible()
+	await row.scrollIntoViewIfNeeded()
+	await page.getByRole('button', { name: `${targetSeries}を次へ` }).click()
+	await expect
+		.poll(() => row.evaluate((track) => track.scrollLeft))
+		.toBeGreaterThan(0)
+	const scrollLeft = await row.evaluate((track) => track.scrollLeft)
+
+	await page.getByRole('button', { name: '条件をクリア' }).click()
+	await expect(row).toBeVisible()
+	expect(await row.evaluate((track) => track.scrollLeft)).toBeCloseTo(
+		scrollLeft,
+		0,
+	)
+})
+
 test('series detail keeps exact names, volumes and reader return through direct URLs', async ({
 	page,
 }) => {
