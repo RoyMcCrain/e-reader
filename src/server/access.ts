@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 export interface AccessEnv {
 	ACCESS_TEAM_DOMAIN?: string
 	ACCESS_AUD?: string
+	ACCESS_MCP_AUD?: string
 	ACCESS_ALLOWED_EMAIL?: string
 	ACCESS_ALLOWED_SERVICE_TOKEN?: string
 }

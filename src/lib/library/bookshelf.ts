@@ -1,9 +1,9 @@
-import { parseBookGenre } from './genres'
-import type { GenreFilter } from './genres'
-import { parseAuthorList, parseAuthorName } from './metadata'
-import { statusOf } from './reading-status'
-import type { ReadingStatuses, StatusFilter } from './reading-status'
-import type { CloudBook } from './types'
+import { parseBookGenre } from './genres.ts'
+import type { GenreFilter } from './genres.ts'
+import { parseAuthorList, parseAuthorName } from './metadata.ts'
+import { statusOf } from './reading-status.ts'
+import type { ReadingStatuses, StatusFilter } from './reading-status.ts'
+import type { CloudBook } from './types.ts'
 
 export type BookSort = 'series' | 'newest' | 'title'
 export interface BookFilters {

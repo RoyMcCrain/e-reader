@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BookshelfRouteImport } from './routes/bookshelf'
 import { Route as ConfigRouteImport } from './routes/config'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as ApiBooksRouteImport } from './routes/api.books'
 import { Route as ApiReadLaterRouteImport } from './routes/api.read-later'
 import { Route as ApiReadingPositionsRouteImport } from './routes/api.reading-positions'
@@ -43,6 +44,11 @@ const ConfigRoute = ConfigRouteImport.update({
 const HistoryRoute = HistoryRouteImport.update({
   id: '/history',
   path: '/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBooksRoute = ApiBooksRouteImport.update({
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/bookshelf': typeof BookshelfRoute
   '/config': typeof ConfigRoute
   '/history': typeof HistoryRoute
+  '/mcp': typeof McpRoute
   '/api/books': typeof ApiBooksRouteWithChildren
   '/api/read-later': typeof ApiReadLaterRouteWithChildren
   '/api/reading-positions': typeof ApiReadingPositionsRouteWithChildren
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/bookshelf': typeof BookshelfRoute
   '/config': typeof ConfigRoute
   '/history': typeof HistoryRoute
+  '/mcp': typeof McpRoute
   '/api/books': typeof ApiBooksRouteWithChildren
   '/api/read-later': typeof ApiReadLaterRouteWithChildren
   '/api/reading-positions': typeof ApiReadingPositionsRouteWithChildren
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/bookshelf': typeof BookshelfRoute
   '/config': typeof ConfigRoute
   '/history': typeof HistoryRoute
+  '/mcp': typeof McpRoute
   '/api/books': typeof ApiBooksRouteWithChildren
   '/api/read-later': typeof ApiReadLaterRouteWithChildren
   '/api/reading-positions': typeof ApiReadingPositionsRouteWithChildren
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/bookshelf'
     | '/config'
     | '/history'
+    | '/mcp'
     | '/api/books'
     | '/api/read-later'
     | '/api/reading-positions'
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
     | '/bookshelf'
     | '/config'
     | '/history'
+    | '/mcp'
     | '/api/books'
     | '/api/read-later'
     | '/api/reading-positions'
@@ -194,6 +205,7 @@ export interface FileRouteTypes {
     | '/bookshelf'
     | '/config'
     | '/history'
+    | '/mcp'
     | '/api/books'
     | '/api/read-later'
     | '/api/reading-positions'
@@ -212,6 +224,7 @@ export interface RootRouteChildren {
   BookshelfRoute: typeof BookshelfRoute
   ConfigRoute: typeof ConfigRoute
   HistoryRoute: typeof HistoryRoute
+  McpRoute: typeof McpRoute
   ApiBooksRoute: typeof ApiBooksRouteWithChildren
   ApiReadLaterRoute: typeof ApiReadLaterRouteWithChildren
   ApiReadingPositionsRoute: typeof ApiReadingPositionsRouteWithChildren
@@ -248,6 +261,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/history'
       preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/books': {
@@ -393,6 +413,7 @@ const rootRouteChildren: RootRouteChildren = {
   BookshelfRoute: BookshelfRoute,
   ConfigRoute: ConfigRoute,
   HistoryRoute: HistoryRoute,
+  McpRoute: McpRoute,
   ApiBooksRoute: ApiBooksRouteWithChildren,
   ApiReadLaterRoute: ApiReadLaterRouteWithChildren,
   ApiReadingPositionsRoute: ApiReadingPositionsRouteWithChildren,
@@ -405,10 +426,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
