@@ -353,7 +353,9 @@ test('top shows recently read books in recency order capped at ten', async ({
 	const recent = page.getByRole('region', { name: '最近読んだ本' })
 	await expect(recent).toBeVisible()
 	await expect(recent.locator('li')).toHaveCount(10)
-	await expect(recent.locator('li').first()).toContainText('B11.epub')
+	const firstCard = recent.locator('li').first().getByRole('link').first()
+	await expect(firstCard).toContainText('B11.epub')
+	await expect(firstCard).toHaveAccessibleName(/S11/)
 	const next = recent.getByRole('button', { name: '最近読んだ本を次へ' })
 	const b2 = recent.getByText('B2.epub', { exact: true })
 	await expect(b2).not.toBeInViewport()
@@ -365,7 +367,7 @@ test('top shows recently read books in recency order capped at ten', async ({
 	await expect(
 		recent.getByRole('link', { name: 'すべて見る' }),
 	).toHaveAttribute('href', '/history')
-	await recent.locator('li').first().getByRole('link').first().click()
+	await firstCard.click()
 	await expect(page.getByRole('heading', { name: /S11/ })).toBeVisible()
 	await page.getByRole('link', { name: '戻る' }).click()
 	expect(new URL(page.url()).pathname).toBe('/')

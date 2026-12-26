@@ -56,6 +56,7 @@ const RecentCarousel = ({
 						to="/bookshelf/series"
 						search={{ name: entry.series, from: '/' }}
 					>
+						<span className={styles.srOnly}>{entry.series}</span>
 						<BookCover book={entry.representative} />
 						<span className={styles.previewMeta}>
 							{entry.books.length} 冊 · {formatReadAt(entry.readAt)}
