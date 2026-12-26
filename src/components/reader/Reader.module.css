@@ -51,7 +51,7 @@
 	font: inherit;
 }
 .toolbar button:hover:not(:disabled),
-.tocDialog button:hover {
+.tocDialog button:hover:not(:disabled) {
 	background: var(--reader-hover);
 }
 .toolbar button:disabled {
@@ -175,33 +175,6 @@
 	border-radius: inherit;
 	background: var(--reader-progress);
 	transition: width 160ms ease;
-}
-.progressStart {
-	min-width: 44px;
-	min-height: 44px;
-	flex: none;
-	display: inline-flex;
-	justify-content: center;
-	align-items: center;
-	border: 0;
-	border-radius: 8px;
-	background: transparent;
-	color: var(--reader-accent);
-	cursor: pointer;
-}
-.progressStart:hover:not(:disabled) {
-	background: var(--reader-hover);
-}
-.progressStart:disabled {
-	opacity: 0.35;
-	cursor: default;
-}
-.progressStart:focus-visible {
-	outline: 2px solid var(--brand);
-	outline-offset: 2px;
-}
-.footer[dir='rtl'] .progressStart svg {
-	transform: scaleX(-1);
 }
 .progressLabel {
 	white-space: nowrap;
@@ -363,6 +336,28 @@
 	text-align: left;
 	overflow-wrap: anywhere;
 	padding: 8px;
+}
+.tocJumpBar {
+	display: flex;
+	justify-content: center;
+	gap: 16px;
+	padding: 4px 0 10px;
+	margin-bottom: 4px;
+	border-bottom: 1px solid var(--reader-line);
+}
+.tocDialog nav .tocJumpBar button {
+	flex: none;
+	width: 44px;
+	padding: 0;
+	justify-content: center;
+	border: 1px solid var(--reader-line);
+}
+.tocDialog nav .tocJumpBar button:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.tocJumpBar[dir='rtl'] svg {
+	transform: scaleX(-1);
 }
 .subToc {
 	padding-left: 12px;

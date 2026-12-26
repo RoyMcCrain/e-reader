@@ -127,9 +127,12 @@ const elementTarget = (target: EventTarget | null) => {
 const isEditableTarget = (target: EventTarget | null) =>
 	Boolean(
 		elementTarget(target)?.closest(
-			'input, textarea, select, button, [contenteditable]:not([contenteditable="false"])',
+			'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
 		),
 	)
+
+const isButtonTarget = (target: EventTarget | null) =>
+	Boolean(elementTarget(target)?.closest('button'))
 
 const isIgnoredGestureTarget = (target: EventTarget | null) =>
 	Boolean(
@@ -149,6 +152,8 @@ const isIgnoredKey = (event: KeyboardEvent, doc: Document) =>
 		event.defaultPrevented ||
 		hasKeyModifier(event) ||
 		isEditableTarget(event.target) ||
+		(isButtonTarget(event.target) &&
+			!['PageDown', 'PageUp'].includes(event.key)) ||
 		doc.getSelection()?.toString(),
 	)
 

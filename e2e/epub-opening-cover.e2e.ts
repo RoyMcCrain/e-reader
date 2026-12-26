@@ -23,7 +23,7 @@ const nativePage = (index: number, embedCover: boolean) =>
 			: ''
 	}<h1 id="title-${index}">Native ${index}</h1><p id="text-${index}">Synthetic page ${index}</p></body></html>`
 
-const makeCoverEpub = async (embedCover: boolean) => {
+const makeCoverEpub = async (embedCover: boolean, appendix = false) => {
 	const writer = new ZipWriter(new BlobWriter())
 	const pages = [1, 2, 3]
 	const manifest = [
@@ -32,8 +32,15 @@ const makeCoverEpub = async (embedCover: boolean) => {
 			(index) =>
 				`<item id="n${index}" href="text/native${index}.xhtml" media-type="application/xhtml+xml"/>`,
 		),
+		...(appendix
+			? [
+					'<item id="appendix" href="text/appendix.xhtml" media-type="application/xhtml+xml"/>',
+				]
+			: []),
 	].join('')
-	const spine = pages.map((index) => `<itemref idref="n${index}"/>`).join('')
+	const spine = `${pages.map((index) => `<itemref idref="n${index}"/>`).join('')}${
+		appendix ? '<itemref idref="appendix" linear="no"/>' : ''
+	}`
 	const files: Record<string, string | Uint8Array> = {
 		mimetype: 'application/epub+zip',
 		'META-INF/container.xml':
@@ -46,6 +53,12 @@ const makeCoverEpub = async (embedCover: boolean) => {
 				nativePage(index, embedCover && index === 1),
 			]),
 		),
+		...(appendix
+			? {
+					'text/appendix.xhtml':
+						'<html xmlns="http://www.w3.org/1999/xhtml"><head><meta name="viewport" content="width=600,height=800"/></head><body><h1>Appendix</h1></body></html>',
+				}
+			: {}),
 	}
 	for (const [name, content] of Object.entries(files))
 		await writer.add(
@@ -161,6 +174,18 @@ test('a declared cover outside the spine opens ahead of native page 1', async ({
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
 
 	await revealReader(page)
+	await page.getByRole('button', { name: '目次', exact: true }).click()
+	const toc = page.getByRole('dialog', { name: '目次', exact: true })
+	await toc.getByRole('button', { name: '表紙', exact: true }).click()
+	await expect(toc).not.toBeVisible()
+	await expect(cover).toBeVisible()
+	await page.keyboard.press('PageDown')
+	await expect(cover).toBeHidden()
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 1')
+	await page.keyboard.press('PageDown')
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
+
+	await revealReader(page)
 	await page.getByRole('button', { name: '本を閉じる' }).click()
 	await chooseEpub(page, bytes)
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 2')
@@ -189,6 +214,24 @@ test('a declared cover outside the spine opens ahead of native page 1', async ({
 	})
 	await expect(cover).toBeHidden()
 	await expect.poll(() => shownNativeTitle(page)).toBe('Native 3')
+})
+
+test('the TOC end jump stops at the last linear page before a nonlinear appendix', async ({
+	page,
+}) => {
+	await openCoverEpub(page, await makeCoverEpub(false, true))
+	await expect(
+		page.getByRole('img', { name: '表紙', exact: true }),
+	).toBeVisible()
+	await revealReader(page)
+	await page.getByRole('button', { name: '目次', exact: true }).click()
+	const toc = page.getByRole('dialog', { name: '目次', exact: true })
+	await toc.getByRole('button', { name: '最後に進む', exact: true }).click()
+	await expect(toc).not.toBeVisible()
+	await expect.poll(() => shownNativeTitle(page)).toBe('Native 3')
+	await expect(
+		page.getByRole('img', { name: '表紙', exact: true }),
+	).toHaveCount(0)
 })
 
 test('a fixed-layout second-page resume in a spread does not open the cover', async ({
