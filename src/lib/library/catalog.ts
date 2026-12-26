@@ -89,12 +89,22 @@ const classify = (response: Response): CatalogError | undefined => {
 	if (response.status === 503) return 'unavailable'
 	return response.ok ? undefined : 'offline'
 }
-const fingerprint = (books: CloudBook[]) =>
-	JSON.stringify(
-		books.map((book) =>
-			Object.entries(book).sort(([left], [right]) => left.localeCompare(right)),
-		),
+// Field order may differ between the network and storage, so books are compared field by field.
+const sameValue = (left: unknown, right: unknown) =>
+	left === right || JSON.stringify(left) === JSON.stringify(right)
+const sameBook = (left: CloudBook, right: CloudBook) => {
+	const a = left as unknown as Record<string, unknown>
+	const b = right as unknown as Record<string, unknown>
+	const keys = Object.keys(a)
+	return (
+		keys.length === Object.keys(b).length &&
+		keys.every((key) => key in b && sameValue(a[key], b[key]))
 	)
+}
+// Checks the length first, so an empty store never walks a 5,000-book list.
+const sameBooks = (left: CloudBook[], right: CloudBook[]) =>
+	left.length === right.length &&
+	left.every((book, index) => sameBook(book, right[index]!))
 const plainBook = (stored: StoredBook): CloudBook => {
 	const book = Object.fromEntries(
 		Object.entries(stored).filter(
@@ -158,7 +168,7 @@ export const createCatalogStore = (
 	let fresh: CloudBook[] | undefined
 	const visible = (target: CatalogCollection) => {
 		const stored = rows(target)
-		if (fresh && fingerprint(stored) === fingerprint(fresh)) fresh = undefined
+		if (fresh && sameBooks(stored, fresh)) fresh = undefined
 		return fresh ?? stored
 	}
 	// Row changes (restore, another tab, the network) keep the current error and loading state.
