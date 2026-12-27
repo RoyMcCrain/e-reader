@@ -46,6 +46,7 @@ export const BookCover = ({
 		<>
 			<span
 				className={styles.cover}
+				aria-hidden="true"
 				data-on-device={onDevice || undefined}
 				data-title={fileBaseName(book.name)}
 				style={{
