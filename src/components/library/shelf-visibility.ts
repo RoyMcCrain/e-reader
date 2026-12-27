@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 
 // The first sections render without waiting for the observer, so the first screen is never empty.
-export const EAGER_SHELF_COUNT = 8
+// Keep SSR and hydration small on low-end Android; the observer fills shelves one screen ahead.
+export const EAGER_SHELF_COUNT = 3
 
 // Loads shelves about one screen ahead of the scroller so their cards are ready before they
 // scroll in. Percentages resolve against the root's height for the top and bottom margins.
