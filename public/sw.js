@@ -8,9 +8,9 @@ const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
 const diagnosticsCache = 'shiori-diagnostics-v1'
 // Bump this when the service worker changes.
-const diagnosticsVersion = '2026-12-24.1'
-// Bound device storage; each cover can be up to 512 KB.
-const coverLimit = 500
+const diagnosticsVersion = '2026-12-27.1'
+// Bound device storage. Thumbnails are usually tens of KB, though fallbacks can be larger.
+const coverLimit = 1000
 const diagnosticsKey = '/__diagnostics/shell'
 const coverPattern = /^\/api\/books\/[a-f0-9]{64}\/cover$/
 const staticAssets = [
