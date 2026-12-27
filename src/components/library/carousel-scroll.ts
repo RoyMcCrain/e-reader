@@ -22,19 +22,28 @@ const watchTrack = (
 	element: HTMLElement,
 	onState: (state: ScrollState) => void,
 ) => {
-	const update = () => onState(scrollStateOf(element))
-	element.addEventListener('scroll', update)
+	let current: ScrollState = 'none'
+	const update = () => {
+		const next = scrollStateOf(element)
+		if (next === current) return
+		current = next
+		onState(next)
+	}
 	let frame = 0
 	const schedule = () => {
-		cancelAnimationFrame(frame)
-		frame = requestAnimationFrame(update)
+		if (frame !== 0) return
+		frame = requestAnimationFrame(() => {
+			frame = 0
+			update()
+		})
 	}
+	element.addEventListener('scroll', schedule, { passive: true })
 	const resizes = new ResizeObserver(schedule)
 	resizes.observe(element)
 	const items = new MutationObserver(schedule)
 	items.observe(element, { childList: true })
 	return () => {
-		element.removeEventListener('scroll', update)
+		element.removeEventListener('scroll', schedule)
 		resizes.disconnect()
 		items.disconnect()
 		cancelAnimationFrame(frame)

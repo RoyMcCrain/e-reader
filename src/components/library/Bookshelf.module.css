@@ -322,7 +322,9 @@
 	bottom: 0;
 	border-left: 1px solid var(--cover-edge);
 }
-.coverTitle {
+/* The fallback title is generated content, avoiding one DOM node on every card. */
+.cover::before {
+	content: attr(data-title);
 	font-family: serif;
 	font-size: 0.95rem;
 	line-height: 1.5;
@@ -330,9 +332,6 @@
 	overflow-wrap: anywhere;
 	max-height: 70%;
 	overflow: hidden;
-}
-.coverTitle::after {
-	content: attr(data-title);
 }
 .cover[data-on-device]::after {
 	content: '';
@@ -463,26 +462,8 @@
 		min-width: 0;
 	}
 }
-@media (max-width: 520px) {
-	.intro {
-		margin-top: 1.25rem;
-	}
-	.section {
-		margin-top: 1.5rem;
-	}
-	.section h2 {
-		font-size: 1.15rem;
-	}
-	.sectionHead {
-		column-gap: 0.5rem;
-	}
-	.sectionHead span {
-		padding-inline: 0.4rem;
-	}
-	.footer {
-		padding-right: max(1rem, env(safe-area-inset-right));
-		padding-left: max(1rem, env(safe-area-inset-left));
-	}
+/* Foldable inner screens are wide enough to need the compact footer toggle too. */
+@media (max-width: 820px) {
 	.footerArea .footerToggle {
 		position: absolute;
 		inset-block-end: calc(100% + 0.75rem);
@@ -507,6 +488,28 @@
 	}
 	.footerArea[data-collapsed='true'] :is(.footerToggle, .backToTop) {
 		inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
+	}
+}
+
+@media (max-width: 520px) {
+	.intro {
+		margin-top: 1.25rem;
+	}
+	.section {
+		margin-top: 1.5rem;
+	}
+	.section h2 {
+		font-size: 1.15rem;
+	}
+	.sectionHead {
+		column-gap: 0.5rem;
+	}
+	.sectionHead span {
+		padding-inline: 0.4rem;
+	}
+	.footer {
+		padding-right: max(1rem, env(safe-area-inset-right));
+		padding-left: max(1rem, env(safe-area-inset-left));
 	}
 	.filters .searchField {
 		flex-basis: 100%;

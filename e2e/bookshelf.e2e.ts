@@ -406,7 +406,7 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	await expect
 		.poll(() =>
 			fallbackCoverTitle.evaluate(
-				(element) => getComputedStyle(element, '::after').content,
+				(element) => getComputedStyle(element, '::before').content,
 			),
 		)
 		.toBe('"別作品"')
