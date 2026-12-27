@@ -244,7 +244,7 @@ test('session cover cache expires entries and clears on denial', async ({
 	).toBe(false)
 })
 
-test('the session cover cache keeps at most 500 covers and drops the oldest', async ({
+test('the session cover cache keeps at most 1000 covers and drops the oldest', async ({
 	page,
 	context,
 }) => {
@@ -253,7 +253,7 @@ test('the session cover cache keeps at most 500 covers and drops the oldest', as
 		const now = Math.floor(Date.now() / 1000) + 3600
 		const session = await caches.open('shiori-covers-v1')
 		const pinned = await caches.open('shiori-pinned-covers-v1')
-		const seeded = Array.from({ length: 500 }, (_, index) =>
+		const seeded = Array.from({ length: 1000 }, (_, index) =>
 			index.toString(16).padStart(64, '0'),
 		)
 		for (const id of seeded) {
@@ -298,7 +298,7 @@ test('the session cover cache keeps at most 500 covers and drops the oldest', as
 				[firstSeeded, secondSeeded, newUrl],
 			),
 		)
-		.toEqual([500, false, true, true])
+		.toEqual([1000, false, true, true])
 	expect(
 		await page.evaluate(async () =>
 			Boolean(
