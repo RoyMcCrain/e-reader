@@ -17,11 +17,22 @@ import { overlayEdits, readEditSnapshot } from '#server/library-edits.ts'
 interface StoredObject {
 	body: ReadableStream<Uint8Array> | null
 	size: number
+	etag?: string
+	customMetadata?: Record<string, string>
+}
+
+interface R2PutOptionsLike {
+	customMetadata?: Record<string, string>
 }
 
 interface R2BucketLike {
 	get(key: string): Promise<(StoredObject & { text(): Promise<string> }) | null>
-	put(key: string, value: Uint8Array): Promise<unknown>
+	head(key: string): Promise<Pick<StoredObject, 'size' | 'etag'> | null>
+	put(
+		key: string,
+		value: Uint8Array,
+		options?: R2PutOptionsLike,
+	): Promise<unknown>
 }
 
 export interface LibraryEnv extends AccessEnv {
@@ -40,6 +51,7 @@ const coverSizeLimit = 524_288
 const coverThumbnailWidth = 400
 const coverThumbnailQuality = 80
 const coverThumbnailKey = (id: string) => `cover-thumbnails/${id}.webp`
+const thumbnailSourceEtagMetadata = 'source-etag'
 // Generation reads the whole book into memory, so larger books are not eligible.
 const generationSizeLimit = 33_554_432
 const storedCoverKinds = [
@@ -200,15 +212,28 @@ const coverHeaders = (size: number, contentType: string) => ({
 const validCoverSize = (size: number) =>
 	Number.isSafeInteger(size) && size >= 1 && size <= coverSizeLimit
 
+type CoverObject = StoredObject & { body: ReadableStream<Uint8Array> }
+
 // Reads a cover only when its declared size is in range; otherwise cancels it.
-const readCoverObject = async (bucket: R2BucketLike, key: string) => {
+const coverObject = async (
+	bucket: R2BucketLike,
+	key: string,
+): Promise<CoverObject | undefined> => {
 	const object = await bucket.get(key)
 	if (!object?.body) return undefined
 	if (!validCoverSize(object.size)) {
 		await object.body.cancel().catch(() => undefined)
 		return undefined
 	}
-	return new Uint8Array(await new Response(object.body).arrayBuffer())
+	return object as CoverObject
+}
+
+const readObjectData = async (object: CoverObject) =>
+	new Uint8Array(await new Response(object.body).arrayBuffer())
+
+const readCoverObject = async (bucket: R2BucketLike, key: string) => {
+	const object = await coverObject(bucket, key)
+	return object ? readObjectData(object) : undefined
 }
 
 const ascii = (data: Uint8Array, start: number) =>
@@ -242,6 +267,14 @@ const readBookForCover = async (bucket: R2BucketLike, book: CloudBook) => {
 	return new Uint8Array(await new Response(object.body).arrayBuffer())
 }
 
+const objectEtag = (value: unknown) =>
+	value &&
+	typeof value === 'object' &&
+	'etag' in value &&
+	typeof value.etag === 'string'
+		? value.etag
+		: undefined
+
 // Best-effort save: a failed write must not block serving the extracted cover.
 // The manifest is never rewritten; it is owner-managed configuration.
 const saveGeneratedCover = async (
@@ -249,17 +282,18 @@ const saveGeneratedCover = async (
 	id: string,
 	cover: CoverImage,
 ) => {
-	if (!validCoverSize(cover.data.byteLength)) return
+	if (!validCoverSize(cover.data.byteLength)) return undefined
 	if (cover.ext === 'webp') {
 		// Never overwrite an owner-placed webp, even when it fails the signature check.
 		const existing = await bucket.get(`covers/${id}.webp`)
 		if (existing?.body) {
 			await existing.body.cancel().catch(() => undefined)
-			return
+			return undefined
 		}
 	}
-	await bucket
+	return bucket
 		.put(`covers/${id}.${cover.ext}`, cover.data)
+		.then(objectEtag)
 		.catch(() => undefined)
 }
 
@@ -268,8 +302,8 @@ const generateCover = async (bucket: R2BucketLike, book: CloudBook) => {
 	if (!bytes) return undefined
 	const cover = await extractCover(bytes, book.format)
 	if (!cover) return undefined
-	await saveGeneratedCover(bucket, book.id, cover)
-	return cover
+	const sourceEtag = await saveGeneratedCover(bucket, book.id, cover)
+	return { ...cover, sourceEtag }
 }
 
 const serveCoverImage = (cover: {
@@ -293,21 +327,6 @@ const serveMarkedCover = async (bucket: R2BucketLike, book: CloudBook) => {
 	return response(object.body, 200, coverHeaders(object.size, 'image/webp'))
 }
 
-const readOriginalCover = async (
-	bucket: R2BucketLike,
-	book: CloudBook,
-): Promise<CoverImage | undefined> => {
-	if (book.hasCover === true) {
-		const data = await readCoverObject(bucket, `covers/${book.id}.webp`)
-		return data
-			? { data, contentType: 'image/webp' as const, ext: 'webp' as const }
-			: undefined
-	}
-	return (
-		(await storedCover(bucket, book.id)) ?? (await generateCover(bucket, book))
-	)
-}
-
 const resizeCover = async (images: ImagesBinding, cover: CoverImage) => {
 	try {
 		const body = new Response(cover.data).body
@@ -325,6 +344,70 @@ const resizeCover = async (images: ImagesBinding, cover: CoverImage) => {
 	}
 }
 
+interface CoverSource {
+	key: string
+	contentType: CoverImage['contentType']
+	ext: CoverImage['ext']
+	etag?: string
+	validateWebp: boolean
+}
+
+const readValidThumbnail = async (
+	bucket: R2BucketLike,
+	key: string,
+	sourceEtag: string,
+) => {
+	const object = await coverObject(bucket, key)
+	if (!object) return undefined
+	if (object.customMetadata?.[thumbnailSourceEtagMetadata] !== sourceEtag) {
+		await object.body.cancel().catch(() => undefined)
+		return undefined
+	}
+	const data = await readObjectData(object)
+	return isWebpBytes(data) ? data : undefined
+}
+
+const serveResizedCover = async (
+	env: LibraryEnv,
+	thumbnailKey: string,
+	cover: CoverImage,
+	sourceEtag: string | undefined,
+) => {
+	if (!env.IMAGES || !sourceEtag) return serveCoverImage(cover)
+	const thumbnail = await resizeCover(env.IMAGES, cover)
+	if (!thumbnail) return serveCoverImage(cover)
+	await env.BOOKS.put(thumbnailKey, thumbnail, {
+		customMetadata: { [thumbnailSourceEtagMetadata]: sourceEtag },
+	}).catch(() => undefined)
+	return serveCoverImage({ data: thumbnail, contentType: 'image/webp' })
+}
+
+const serveCoverSource = async (
+	env: LibraryEnv,
+	thumbnailKey: string,
+	source: CoverSource,
+) => {
+	if (source.etag) {
+		const thumbnail = await readValidThumbnail(
+			env.BOOKS,
+			thumbnailKey,
+			source.etag,
+		)
+		if (thumbnail)
+			return serveCoverImage({ data: thumbnail, contentType: 'image/webp' })
+	}
+	const object = await coverObject(env.BOOKS, source.key)
+	if (!object) return undefined
+	const data = await readObjectData(object)
+	if (source.validateWebp && !isWebpBytes(data)) return undefined
+	return serveResizedCover(
+		env,
+		thumbnailKey,
+		{ data, contentType: source.contentType, ext: source.ext },
+		source.etag,
+	)
+}
+
 const serveCover = async (env: LibraryEnv, book: CloudBook) => {
 	if (!env.IMAGES) {
 		if (book.hasCover === true) return serveMarkedCover(env.BOOKS, book)
@@ -334,20 +417,39 @@ const serveCover = async (env: LibraryEnv, book: CloudBook) => {
 		return cover ? serveCoverImage(cover) : response('Not found', 404)
 	}
 
-	const key = coverThumbnailKey(book.id)
-	const storedThumbnail = await readCoverObject(env.BOOKS, key)
-	if (storedThumbnail && isWebpBytes(storedThumbnail))
-		return serveCoverImage({
-			data: storedThumbnail,
+	const thumbnailKey = coverThumbnailKey(book.id)
+	if (book.hasCover === true) {
+		const key = `covers/${book.id}.webp`
+		const metadata = await env.BOOKS.head(key)
+		if (!metadata || !validCoverSize(metadata.size))
+			return response('Not found', 404)
+		const result = await serveCoverSource(env, thumbnailKey, {
+			key,
 			contentType: 'image/webp',
+			ext: 'webp',
+			etag: metadata.etag,
+			validateWebp: false,
 		})
+		return result ?? response('Not found', 404)
+	}
 
-	const cover = await readOriginalCover(env.BOOKS, book)
+	for (const kind of storedCoverKinds) {
+		const key = `covers/${book.id}.${kind.ext}`
+		const metadata = await env.BOOKS.head(key)
+		if (!metadata || !validCoverSize(metadata.size)) continue
+		const result = await serveCoverSource(env, thumbnailKey, {
+			key,
+			contentType: kind.contentType,
+			ext: kind.ext,
+			etag: metadata.etag,
+			validateWebp: kind.ext === 'webp',
+		})
+		if (result) return result
+	}
+
+	const cover = await generateCover(env.BOOKS, book)
 	if (!cover) return response('Not found', 404)
-	const thumbnail = await resizeCover(env.IMAGES, cover)
-	if (!thumbnail) return serveCoverImage(cover)
-	await env.BOOKS.put(key, thumbnail).catch(() => undefined)
-	return serveCoverImage({ data: thumbnail, contentType: 'image/webp' })
+	return serveResizedCover(env, thumbnailKey, cover, cover.sourceEtag)
 }
 
 // The R2 manifest with any D1 edits overlaid; without D1 it is the stored manifest.

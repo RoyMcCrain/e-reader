@@ -14,7 +14,11 @@ import { hostAllowsPath } from '#server/mcp-host.ts'
 import { handleMcp } from '#server/mcp.ts'
 
 const mcpAudience = 'mcp-audience'
-const bookStore = { get: async () => null, put: async () => undefined }
+const bookStore = {
+	get: async () => null,
+	head: async () => null,
+	put: async () => undefined,
+}
 
 const mcpEnv = (overrides: Partial<LibraryEnv> = {}): LibraryEnv => ({
 	...accessEnv({ ACCESS_MCP_AUD: mcpAudience }),

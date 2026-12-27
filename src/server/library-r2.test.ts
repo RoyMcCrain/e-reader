@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import type { ImagesBinding } from '@cloudflare/workers-types'
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { Miniflare } from 'miniflare'
@@ -109,6 +110,56 @@ void test('lists and streams a book from Miniflare R2 with private headers', asy
 			"default-src 'none'; sandbox",
 		)
 		assert.equal(thumbnail.headers.get('Cache-Control'), 'private, no-store')
+
+		const resized = new Uint8Array([...cover, 0])
+		let transformations = 0
+		const transformer = {
+			transform() {
+				return transformer
+			},
+			async output() {
+				transformations++
+				return { response: () => new Response(resized as Uint8Array<ArrayBuffer>) }
+			},
+		}
+		const images = {
+			input() {
+				return transformer
+			},
+		} as unknown as ImagesBinding
+		const resizedEnv = { ...env, IMAGES: images }
+		const firstResize = await handleLibrary(
+			request(`/api/books/${id}/cover`),
+			resizedEnv,
+		)
+		assert.equal(firstResize.status, 200)
+		assert.deepEqual(new Uint8Array(await firstResize.arrayBuffer()), resized)
+		assert.equal(transformations, 1)
+		const sourceHead = await bucket.head(`covers/${id}.webp`)
+		const cached = await bucket.get(`cover-thumbnails/${id}.webp`)
+		assert.equal(cached?.customMetadata?.['source-etag'], sourceHead?.etag)
+		const cachedResize = await handleLibrary(
+			request(`/api/books/${id}/cover`),
+			resizedEnv,
+		)
+		assert.equal(cachedResize.status, 200)
+		assert.equal(transformations, 1)
+
+		const replacement = new Uint8Array([...cover, 1])
+		await bucket.put(`covers/${id}.webp`, replacement)
+		const replacedResize = await handleLibrary(
+			request(`/api/books/${id}/cover`),
+			resizedEnv,
+		)
+		assert.equal(replacedResize.status, 200)
+		assert.equal(transformations, 2)
+		const replacementHead = await bucket.head(`covers/${id}.webp`)
+		const replacedCached = await bucket.get(`cover-thumbnails/${id}.webp`)
+		assert.equal(
+			replacedCached?.customMetadata?.['source-etag'],
+			replacementHead?.etag,
+		)
+
 		const generatedId = 'c'.repeat(64)
 		const png = new Uint8Array([
 			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d,
