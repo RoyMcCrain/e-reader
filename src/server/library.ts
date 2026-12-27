@@ -1,4 +1,4 @@
-import type { D1Database } from '@cloudflare/workers-types'
+import type { D1Database, ImagesBinding } from '@cloudflare/workers-types'
 
 import { filenamePattern } from '#lib/library/file-name.ts'
 import { parseBookGenre } from '#lib/library/genres.ts'
@@ -27,6 +27,7 @@ interface R2BucketLike {
 export interface LibraryEnv extends AccessEnv {
 	BOOKS: R2BucketLike
 	DB?: D1Database
+	IMAGES?: ImagesBinding
 }
 
 const baseHeaders = {
@@ -36,6 +37,9 @@ const baseHeaders = {
 const idPattern = /^[a-f0-9]{64}$/
 const bookAssetPattern = /^\/api\/books\/([a-f0-9]{64})(\/cover)?$/
 const coverSizeLimit = 524_288
+const coverThumbnailWidth = 400
+const coverThumbnailQuality = 80
+const coverThumbnailKey = (id: string) => `cover-thumbnails/${id}.webp`
 // Generation reads the whole book into memory, so larger books are not eligible.
 const generationSizeLimit = 33_554_432
 const storedCoverKinds = [
@@ -219,7 +223,7 @@ const storedCover = async (bucket: R2BucketLike, id: string) => {
 		const data = await readCoverObject(bucket, `covers/${id}.${kind.ext}`)
 		if (!data) continue
 		if (kind.ext !== 'webp' || isWebpBytes(data))
-			return { data, contentType: kind.contentType }
+			return { data, contentType: kind.contentType, ext: kind.ext }
 	}
 	return undefined
 }
@@ -289,11 +293,61 @@ const serveMarkedCover = async (bucket: R2BucketLike, book: CloudBook) => {
 	return response(object.body, 200, coverHeaders(object.size, 'image/webp'))
 }
 
-const serveCover = async (bucket: R2BucketLike, book: CloudBook) => {
-	if (book.hasCover === true) return serveMarkedCover(bucket, book)
-	const cover =
+const readOriginalCover = async (
+	bucket: R2BucketLike,
+	book: CloudBook,
+): Promise<CoverImage | undefined> => {
+	if (book.hasCover === true) {
+		const data = await readCoverObject(bucket, `covers/${book.id}.webp`)
+		return data
+			? { data, contentType: 'image/webp' as const, ext: 'webp' as const }
+			: undefined
+	}
+	return (
 		(await storedCover(bucket, book.id)) ?? (await generateCover(bucket, book))
-	return cover ? serveCoverImage(cover) : response('Not found', 404)
+	)
+}
+
+const resizeCover = async (images: ImagesBinding, cover: CoverImage) => {
+	try {
+		const body = new Response(cover.data).body
+		if (!body) return undefined
+		const transformed = await images
+			// The DOM and Workers stream types differ only in TypeScript's BYOB reader surface.
+			.input(body as unknown as Parameters<ImagesBinding['input']>[0])
+			.transform({ width: coverThumbnailWidth, fit: 'scale-down' })
+			.output({ format: 'image/webp', quality: coverThumbnailQuality })
+		const data = new Uint8Array(await transformed.response().arrayBuffer())
+		if (!validCoverSize(data.byteLength) || !isWebpBytes(data)) return undefined
+		return data
+	} catch {
+		return undefined
+	}
+}
+
+const serveCover = async (env: LibraryEnv, book: CloudBook) => {
+	if (!env.IMAGES) {
+		if (book.hasCover === true) return serveMarkedCover(env.BOOKS, book)
+		const cover =
+			(await storedCover(env.BOOKS, book.id)) ??
+			(await generateCover(env.BOOKS, book))
+		return cover ? serveCoverImage(cover) : response('Not found', 404)
+	}
+
+	const key = coverThumbnailKey(book.id)
+	const storedThumbnail = await readCoverObject(env.BOOKS, key)
+	if (storedThumbnail && isWebpBytes(storedThumbnail))
+		return serveCoverImage({
+			data: storedThumbnail,
+			contentType: 'image/webp',
+		})
+
+	const cover = await readOriginalCover(env.BOOKS, book)
+	if (!cover) return response('Not found', 404)
+	const thumbnail = await resizeCover(env.IMAGES, cover)
+	if (!thumbnail) return serveCoverImage(cover)
+	await env.BOOKS.put(key, thumbnail).catch(() => undefined)
+	return serveCoverImage({ data: thumbnail, contentType: 'image/webp' })
 }
 
 // The R2 manifest with any D1 edits overlaid; without D1 it is the stored manifest.
@@ -318,7 +372,7 @@ const serveBookAsset = async (env: LibraryEnv, pathname: string) => {
 	if (!manifest) return response('Service unavailable', 503)
 	const book = manifest.books.find((entry) => entry.id === match[1])
 	if (!book) return response('Not found', 404)
-	return match[2] ? serveCover(env.BOOKS, book) : downloadBook(env.BOOKS, book)
+	return match[2] ? serveCover(env, book) : downloadBook(env.BOOKS, book)
 }
 
 // The list is the R2 manifest with any D1 edits overlaid; without D1 it is served as stored.

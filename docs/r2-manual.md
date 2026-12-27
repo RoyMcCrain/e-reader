@@ -120,7 +120,13 @@ cf r2 objects put "covers/<id>.webp" --bucket-name e-reader-books \
   --file cover.webp --content-type image/webp
 ```
 
-すべて成功したことを確認してから次に進みます。
+既存の表紙を差し替えたときは、配信用の縮小コピーも削除します。新しい本では存在しないため、削除に失敗しても構いません。
+
+```bash
+cf r2 objects delete "cover-thumbnails/<id>.webp" --bucket-name e-reader-books --force
+```
+
+本体と表紙のアップロードが成功したことを確認してから次に進みます。
 
 ### 6. 書誌を更新する
 
@@ -150,21 +156,22 @@ cf r2 objects put library.json --bucket-name e-reader-books \
 
 ## 本を削除する
 
-本体・表紙・書誌エントリの3か所を消します。`cf r2 objects delete` は確認を求めるため、非対話環境では `--force` が必要です。
+本体・表紙・表紙の縮小コピー・書誌エントリの4か所を消します。`cf r2 objects delete` は確認を求めるため、非対話環境では `--force` が必要です。
 
 ```bash
 cf r2 objects delete "books/<id>.epub" --bucket-name e-reader-books --force
 cf r2 objects delete "covers/<id>.webp" --bucket-name e-reader-books --force
+cf r2 objects delete "cover-thumbnails/<id>.webp" --bucket-name e-reader-books --force
 ```
 
 その後、`library.json` から該当エントリを除き、「6. 書誌を更新する」と同じ手順で反映します。
 
 ## うまくいかないとき
 
-| 症状                            | 確認すること                                                                 |
-| ------------------------------- | ---------------------------------------------------------------------------- |
-| ジャンルで絞り込むと0件になる   | `library.json` の `genre` の件数を数えます。未設定の本は「未分類」に入ります |
-| 表紙が出ない                    | 本が 32 MiB を超えていないか、`covers/<id>.webp` があるかを確認します        |
-| 表紙が違う画像になっている      | 抜き出した画像を目で確認し、正しい表紙で `covers/<id>.webp` を上書きします   |
-| 同じ名前の本が2冊ある           | SHA-256 と OPF の `dc:title` で、別の版か巻数違いかを見分けます              |
-| R2 を直したのに画面が変わらない | アプリ内編集（D1）が優先されています。書庫画面の編集内容を確認します         |
+| 症状                            | 確認すること                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| ジャンルで絞り込むと0件になる   | `library.json` の `genre` の件数を数えます。未設定の本は「未分類」に入ります                                      |
+| 表紙が出ない                    | 本が 32 MiB を超えていないか、`covers/<id>.webp` があるかを確認します                                             |
+| 表紙が違う画像になっている      | 抜き出した画像を目で確認し、正しい表紙で `covers/<id>.webp` を上書きし、`cover-thumbnails/<id>.webp` を削除します |
+| 同じ名前の本が2冊ある           | SHA-256 と OPF の `dc:title` で、別の版か巻数違いかを見分けます                                                   |
+| R2 を直したのに画面が変わらない | アプリ内編集（D1）が優先されています。書庫画面の編集内容を確認します                                              |

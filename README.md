@@ -245,8 +245,8 @@ DRM には対応していません。EPUB の表示はブラウザーの対応�
 表紙が手動で用意されていない本（`hasCover` のない本など）は、初回の表紙要求時に本から表紙を抜き出して自動生成します。
 
 - 対象は EPUB（表紙指定の画像、または `cover-image` の画像、ファイル名が `cover` の画像、最初の画像の順に探索）と、ZIP 内の先頭の画像（画像以外の項目は無視します）です。対応する画像形式は WebP・JPEG・PNG のみで、GIF・AVIF・BMP などは表紙なしとして扱います。
-- 抜き出した画像はリサイズや再エンコードをせず、そのまま `covers/<id>.webp`・`covers/<id>.jpg`・`covers/<id>.png` に保存して以後の配信に使います。保存は失敗しても配信を続けます。
+- 抜き出した画像はリサイズや再エンコードをせず、そのまま `covers/<id>.webp`・`covers/<id>.jpg`・`covers/<id>.png` に保存します。保存は失敗しても配信を続けます。
 - 生成対象は 32 MiB 以下の本、表紙は 512 KiB 以下に限ります。範囲外・抽出失敗の本は仮の表紙のままです。
 - 手動で置いた `covers/<id>.webp` が保存済みの自動生成結果より優先されます。`library.json` は書き換えず、`hasCover` の追加も不要です。
 
-表紙は `GET /api/books/<id>/cover` で同一オリジンから配信され、本の EPUB や ZIP は表紙が保存済みの場合には読みません。Cloudflare Access で保護され、`Cache-Control: private, no-store` で返します。成功した応答には Access セッションの期限を `X-Session-Expires`（Unix 秒）で付け、Service Worker はこの期限までだけ表紙を端末に保存します（[PWA](#pwa) を参照）。表紙を差し替えた場合、保存済みの端末では期限が切れるまで古い表紙が表示されます。既存の本は表紙を後から追加しても、追加しなくても構いません。表紙ファイルが壊れていても画面には仮の表紙を表示します。
+表紙は `GET /api/books/<id>/cover` で同一オリジンから配信され、本の EPUB や ZIP は表紙が保存済みの場合には読みません。初回配信時に Cloudflare Images binding で幅 400px の WebP に変換し、`cover-thumbnails/<id>.webp` に保存して再利用します。変換できない場合は元の表紙を返します。Cloudflare Images Free は月 5,000 件の unique transformations までで、通常は表紙1件につき1回だけ変換します。Cloudflare Access で保護され、`Cache-Control: private, no-store` で返します。成功した応答には Access セッションの期限を `X-Session-Expires`（Unix 秒）で付け、Service Worker はこの期限までだけ表紙を端末に保存します（[PWA](#pwa) を参照）。表紙を差し替える場合は `cover-thumbnails/<id>.webp` も削除します。保存済みの端末では期限が切れるまで古い表紙が表示されます。既存の本は表紙を後から追加しても、追加しなくても構いません。表紙ファイルが壊れていても画面には仮の表紙を表示します。

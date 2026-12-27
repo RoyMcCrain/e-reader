@@ -12,6 +12,7 @@ export default defineConfig({
 			{ pattern: 'reader-mcp.rrrr.dev', custom_domain: true },
 		],
 		r2_buckets: [{ binding: 'BOOKS', bucket_name: 'e-reader-books' }],
+		images: { binding: 'IMAGES' },
 	},
 	inference: { bindings: { storage: 'BOOKS', db: true } },
 	worker: {
