@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 
+import type { ImagesBinding } from '@cloudflare/workers-types'
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 
@@ -24,14 +25,28 @@ const record = { id, name: "O'Brian!(1).zip", format: 'zip', size: 4 }
 
 const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 	const gets: string[] = []
-	const puts: { key: string; value: Uint8Array }[] = []
+	const puts: {
+		key: string
+		value: Uint8Array
+		options?: { customMetadata?: Record<string, string> }
+	}[] = []
+	const customMetadata: Record<string, Record<string, string> | undefined> = {}
+	const bytesFor = (value: string | Uint8Array) =>
+		typeof value === 'string' ? new TextEncoder().encode(value) : value
+	const etagFor = (bytes: Uint8Array) =>
+		createHash('sha256').update(bytes).digest('hex')
+	const objectFor = (key: string) => {
+		const value = objects[key]
+		if (value === undefined) return undefined
+		const bytes = bytesFor(value)
+		return { bytes, etag: etagFor(bytes) }
+	}
 	const bucket = {
 		get: async (key: string) => {
 			gets.push(key)
-			const value = objects[key]
-			if (value === undefined) return null
-			const bytes =
-				typeof value === 'string' ? new TextEncoder().encode(value) : value
+			const object = objectFor(key)
+			if (!object) return null
+			const { bytes } = object
 			return {
 				body: new ReadableStream<Uint8Array>({
 					start(controller) {
@@ -40,12 +55,26 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 					},
 				}),
 				size: bytes.byteLength,
+				etag: object.etag,
+				customMetadata: customMetadata[key],
 				text: async () => new TextDecoder().decode(bytes),
 			}
 		},
-		put: async (key: string, value: Uint8Array) => {
-			puts.push({ key, value })
+		head: async (key: string) => {
+			const object = objectFor(key)
+			return object
+				? { size: object.bytes.byteLength, etag: object.etag }
+				: null
+		},
+		put: async (
+			key: string,
+			value: Uint8Array,
+			options?: { customMetadata?: Record<string, string> },
+		) => {
+			puts.push({ key, value, ...(options ? { options } : {}) })
 			objects[key] = value
+			customMetadata[key] = options?.customMetadata
+			return { etag: etagFor(value) }
 		},
 	}
 	return { bucket, gets, puts }
@@ -55,6 +84,30 @@ const zipOf = async (name: string, bytes: Uint8Array) => {
 	const writer = new ZipWriter(new Uint8ArrayWriter())
 	await writer.add(name, new Uint8ArrayReader(bytes), { level: 0 })
 	return writer.close()
+}
+
+const imagesFor = (output: Uint8Array, fail = false) => {
+	const transforms: unknown[] = []
+	const outputs: unknown[] = []
+	let inputs = 0
+	const transformer = {
+		transform(value: unknown) {
+			transforms.push(value)
+			return transformer
+		},
+		async output(value: unknown) {
+			outputs.push(value)
+			if (fail) throw new Error('transform unavailable')
+			return { response: () => new Response(output as Uint8Array<ArrayBuffer>) }
+		},
+	}
+	const images = {
+		input() {
+			inputs++
+			return transformer
+		},
+	} as unknown as ImagesBinding
+	return { images, transforms, outputs, inputCount: () => inputs }
 }
 
 const envFor = (
@@ -331,6 +384,118 @@ describe('handleLibrary', () => {
 		)
 		failureHeaders(result)
 		expect(fixture.gets).toEqual(['library.json', `covers/${id}.webp`])
+	})
+
+	test('creates a 400px thumbnail once, then serves the cached copy', async () => {
+		const original = new Uint8Array(
+			Buffer.from(
+				'UklGRiwAAABXRUJQVlA4ICAAAABQAQCdASoCAAMAAgA0JQBOgC6gAP7w6MQh1VpbmxIAAA==',
+				'base64',
+			),
+		)
+		const thumbnail = new Uint8Array([...original, 0])
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({
+				books: [{ ...record, hasCover: true }],
+			}),
+			[`covers/${id}.webp`]: original,
+		})
+		const images = imagesFor(thumbnail)
+		const env = envFor(fixture.bucket, { IMAGES: images.images })
+
+		const first = await handleLibrary(
+			await authorized(`/api/books/${id}/cover`),
+			env,
+		)
+		expect(first.status).toBe(200)
+		expect(new Uint8Array(await first.arrayBuffer())).toEqual(thumbnail)
+		expect(first.headers.get('Content-Type')).toBe('image/webp')
+		expect(first.headers.get('Content-Length')).toBe(
+			String(thumbnail.byteLength),
+		)
+		expect(images.transforms).toEqual([{ width: 400, fit: 'scale-down' }])
+		expect(images.outputs).toEqual([{ format: 'image/webp', quality: 80 }])
+		expect(fixture.puts).toEqual([
+			{
+				key: `cover-thumbnails/${id}.webp`,
+				value: thumbnail,
+				options: {
+					customMetadata: {
+						'source-etag': createHash('sha256').update(original).digest('hex'),
+					},
+				},
+			},
+		])
+
+		const second = await handleLibrary(
+			await authorized(`/api/books/${id}/cover`),
+			env,
+		)
+		expect(second.status).toBe(200)
+		expect(new Uint8Array(await second.arrayBuffer())).toEqual(thumbnail)
+		expect(images.inputCount()).toBe(1)
+		expect(
+			fixture.gets.filter((key) => key === `covers/${id}.webp`),
+		).toHaveLength(1)
+	})
+
+	test('retransforms a thumbnail when the source cover changes', async () => {
+		const original = new Uint8Array(
+			Buffer.from(
+				'UklGRiwAAABXRUJQVlA4ICAAAABQAQCdASoCAAMAAgA0JQBOgC6gAP7w6MQh1VpbmxIAAA==',
+				'base64',
+			),
+		)
+		const replacement = new Uint8Array([...original, 1])
+		const thumbnail = new Uint8Array([...original, 0])
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({
+				books: [{ ...record, hasCover: true }],
+			}),
+			[`covers/${id}.webp`]: original,
+		})
+		const images = imagesFor(thumbnail)
+		const env = envFor(fixture.bucket, { IMAGES: images.images })
+
+		await handleLibrary(await authorized(`/api/books/${id}/cover`), env)
+		expect(images.inputCount()).toBe(1)
+		fixture.puts.length = 0
+		await fixture.bucket.put(`covers/${id}.webp`, replacement)
+
+		const second = await handleLibrary(
+			await authorized(`/api/books/${id}/cover`),
+			env,
+		)
+		expect(second.status).toBe(200)
+		expect(new Uint8Array(await second.arrayBuffer())).toEqual(thumbnail)
+		expect(images.inputCount()).toBe(2)
+		expect(fixture.puts.map(({ key }) => key)).toEqual([
+			`covers/${id}.webp`,
+			`cover-thumbnails/${id}.webp`,
+		])
+	})
+
+	test('serves the original cover when thumbnail transformation fails', async () => {
+		const original = new Uint8Array(
+			Buffer.from(
+				'UklGRiwAAABXRUJQVlA4ICAAAABQAQCdASoCAAMAAgA0JQBOgC6gAP7w6MQh1VpbmxIAAA==',
+				'base64',
+			),
+		)
+		const fixture = bucketFor({
+			'library.json': JSON.stringify({
+				books: [{ ...record, hasCover: true }],
+			}),
+			[`covers/${id}.webp`]: original,
+		})
+		const result = await handleLibrary(
+			await authorized(`/api/books/${id}/cover`),
+			envFor(fixture.bucket, { IMAGES: imagesFor(original, true).images }),
+		)
+		expect(result.status).toBe(200)
+		expect(new Uint8Array(await result.arrayBuffer())).toEqual(original)
+		expect(result.headers.get('Content-Type')).toBe('image/webp')
+		expect(fixture.puts).toEqual([])
 	})
 
 	test('withholds covers that are unmarked, unlisted, malformed, or outside the byte limit', async () => {
@@ -662,6 +827,9 @@ describe('handleLibrary', () => {
 			get: async () => {
 				throw new Error(detail)
 			},
+			head: async () => {
+				throw new Error(detail)
+			},
 			put: async () => undefined,
 		}
 		const failed = await handleLibrary(
@@ -814,6 +982,7 @@ describe('handleLibrary', () => {
 					'library.json': JSON.stringify({ books: [record] }),
 				}).bucket.get(key)
 			},
+			head: async () => null,
 			put: async () => undefined,
 		}
 		const result = await handleLibrary(

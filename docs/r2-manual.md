@@ -120,7 +120,7 @@ cf r2 objects put "covers/<id>.webp" --bucket-name e-reader-books \
   --file cover.webp --content-type image/webp
 ```
 
-すべて成功したことを確認してから次に進みます。
+配信用の縮小コピーは、元の表紙の変更を検知して自動で作り直されます。本体と表紙のアップロードが成功したことを確認してから次に進みます。
 
 ### 6. 書誌を更新する
 
@@ -150,11 +150,12 @@ cf r2 objects put library.json --bucket-name e-reader-books \
 
 ## 本を削除する
 
-本体・表紙・書誌エントリの3か所を消します。`cf r2 objects delete` は確認を求めるため、非対話環境では `--force` が必要です。
+本体・表紙・表紙の縮小コピー・書誌エントリの4か所を消します。`cf r2 objects delete` は確認を求めるため、非対話環境では `--force` が必要です。
 
 ```bash
 cf r2 objects delete "books/<id>.epub" --bucket-name e-reader-books --force
 cf r2 objects delete "covers/<id>.webp" --bucket-name e-reader-books --force
+cf r2 objects delete "cover-thumbnails/<id>.webp" --bucket-name e-reader-books --force
 ```
 
 その後、`library.json` から該当エントリを除き、「6. 書誌を更新する」と同じ手順で反映します。
