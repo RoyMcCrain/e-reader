@@ -47,6 +47,7 @@ export const BookCover = ({
 			<span
 				className={styles.cover}
 				data-on-device={onDevice || undefined}
+				data-title={fileBaseName(book.name)}
 				style={{
 					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
 				}}
@@ -65,12 +66,6 @@ export const BookCover = ({
 					}}
 				/>
 				<span className={styles.spine} />
-				{/* The fallback duplicates the title visually; keep it out of the accessibility tree. */}
-				<span
-					className={styles.coverTitle}
-					aria-hidden="true"
-					data-title={fileBaseName(book.name)}
-				/>
 				{status && (
 					<span
 						className={styles.statusBadge}

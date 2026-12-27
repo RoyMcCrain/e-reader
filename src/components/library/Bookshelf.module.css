@@ -322,7 +322,9 @@
 	bottom: 0;
 	border-left: 1px solid var(--cover-edge);
 }
-.coverTitle {
+/* The fallback title is generated content, avoiding one DOM node on every card. */
+.cover::before {
+	content: attr(data-title);
 	font-family: serif;
 	font-size: 0.95rem;
 	line-height: 1.5;
@@ -330,9 +332,6 @@
 	overflow-wrap: anywhere;
 	max-height: 70%;
 	overflow: hidden;
-}
-.coverTitle::after {
-	content: attr(data-title);
 }
 .cover[data-on-device]::after {
 	content: '';
