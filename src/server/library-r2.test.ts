@@ -119,7 +119,9 @@ void test('lists and streams a book from Miniflare R2 with private headers', asy
 			},
 			async output() {
 				transformations++
-				return { response: () => new Response(resized as Uint8Array<ArrayBuffer>) }
+				return {
+					response: () => new Response(resized as Uint8Array<ArrayBuffer>),
+				}
 			},
 		}
 		const images = {
