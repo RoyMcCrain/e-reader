@@ -1,5 +1,11 @@
 import { useHydrated } from '@tanstack/react-router'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import {
+	useCallback,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from 'react'
 
 import type {
 	BookshelfContentProps,
@@ -37,19 +43,36 @@ const scrollToSeriesShelf = (container: HTMLElement, seriesTarget: string) => {
 		container.querySelectorAll<HTMLElement>('[data-series-shelf]'),
 	).find((element) => element.dataset.seriesShelf === seriesTarget)
 	if (!section) return
-	container.scrollTop +=
-		section.getBoundingClientRect().top - container.getBoundingClientRect().top
+	const align = () => {
+		container.scrollTop +=
+			section.getBoundingClientRect().top -
+			container.getBoundingClientRect().top
+	}
+	align()
+	// Lazy shelves can finish layout just after navigation; realign once they settle.
+	requestAnimationFrame(() => requestAnimationFrame(align))
 }
 
 const shelfFooterStorageKey = 'shiori.bookshelf.footer-collapsed.v1'
 
 const readShelfFooterCollapsed = () => {
 	try {
-		return globalThis.localStorage?.getItem(shelfFooterStorageKey) === '1'
+		const stored = globalThis.localStorage?.getItem(shelfFooterStorageKey)
+		return stored === null || stored === undefined ? null : stored === '1'
 	} catch {
-		return false
+		return null
 	}
 }
+
+const compactFooterQuery = '(max-height: 780px) and (pointer: coarse)'
+const subscribeCompactFooter = (onChange: () => void) => {
+	const media = globalThis.matchMedia?.(compactFooterQuery)
+	if (!media) return () => {}
+	media.addEventListener('change', onChange)
+	return () => media.removeEventListener('change', onChange)
+}
+const compactFooterMatches = () =>
+	globalThis.matchMedia?.(compactFooterQuery).matches ?? false
 
 const BookshelfContent = (props: BookshelfContentProps) => {
 	const { books, filtered, seriesTarget, statuses, statusFailed } = props
@@ -62,8 +85,13 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 	const [storedCollapsed, setFooterCollapsed] = useState(
 		readShelfFooterCollapsed,
 	)
+	const compactFooter = useSyncExternalStore(
+		subscribeCompactFooter,
+		compactFooterMatches,
+		() => false,
+	)
 	// Expanded until hydration so the server HTML and the first client render agree.
-	const footerCollapsed = useHydrated() && storedCollapsed
+	const footerCollapsed = useHydrated() && (storedCollapsed ?? compactFooter)
 	const footerToggleLabel = footerCollapsed
 		? '表示設定を開く'
 		: '表示設定を隠す'

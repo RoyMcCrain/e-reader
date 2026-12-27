@@ -1664,6 +1664,32 @@ test('phone shelf footer can be hidden and restored without clearing filters', a
 	await expect(show).toBeHidden()
 })
 
+test.describe('coarse short landscape shelf footer', () => {
+	test.use({
+		hasTouch: true,
+		isMobile: true,
+		viewport: { width: 1280, height: 740 },
+	})
+
+	test('starts hidden and can be opened and hidden again', async ({ page }) => {
+		await mockLibrary(page, books)
+		await page.goto('/bookshelf')
+		const footer = page.getByRole('contentinfo', {
+			name: '本棚の絞り込みと表示設定',
+		})
+		const hide = page.getByRole('button', { name: '表示設定を隠す' })
+		const show = page.getByRole('button', { name: '表示設定を開く' })
+		await expect(footer).toBeHidden()
+		await expect(show).toBeVisible()
+		await show.click()
+		await expect(footer).toBeVisible()
+		await expect(hide).toBeVisible()
+		await hide.click()
+		await expect(footer).toBeHidden()
+		await expect(show).toBeVisible()
+	})
+})
+
 test('shelf footer search and restore stay reachable while the catalog is pending or unavailable', async ({
 	page,
 }) => {
@@ -1706,6 +1732,27 @@ test('shelf footer search and restore stay reachable while the catalog is pendin
 	expect(showBox!.x).toBeLessThan(viewport.width / 2)
 	await show.click()
 	await expect(search).toHaveValue('巻')
+})
+
+test('lazy shelf rendering keeps the scroll height stable', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	await mockLibrary(page, numberedSeries(24))
+	await page.goto('/bookshelf')
+	const scroller = page.getByRole('main')
+	await expect(shelfLink(page, 'シリーズ24')).toBeAttached()
+	const before = await scroller.evaluate((element) => element.scrollHeight)
+	await scroller.evaluate((element) => {
+		element.scrollTop = element.scrollHeight
+	})
+	await expect(page.getByRole('list', { name: 'シリーズ24の本' })).toBeVisible()
+	await expect
+		.poll(() => scroller.evaluate((element) => element.scrollHeight))
+		.toBeLessThanOrEqual(before + 2)
+	expect(
+		await scroller.evaluate((element) => element.scrollHeight),
+	).toBeGreaterThanOrEqual(before - 2)
 })
 
 test('long shelf returns to the top with a back-to-top button at phone width', async ({
