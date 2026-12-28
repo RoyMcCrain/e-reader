@@ -550,17 +550,29 @@ test('bookshelf shows and filters reading status icons', async ({ page }) => {
 	const finished = all.getByRole('button', {
 		name: '巻10.epub、EPUB、完了',
 	})
-	await expect(finished.locator('[data-status="finished"]')).toHaveText('')
-	await expect(finished.locator('[data-status="finished"] svg')).toHaveCount(1)
+	await expect(finished).toHaveAttribute('data-status', 'finished')
+	expect(
+		await finished.evaluate(
+			(element) => getComputedStyle(element, '::after').maskImage,
+		),
+	).toContain('data:image/svg+xml')
 	const reading = all.getByRole('button', { name: '巻2.epub、EPUB、途中' })
-	await expect(reading.locator('[data-status="reading"]')).toHaveText('')
-	await expect(reading.locator('[data-status="reading"] svg')).toHaveCount(1)
+	await expect(reading).toHaveAttribute('data-status', 'reading')
+	expect(
+		await reading.evaluate(
+			(element) => getComputedStyle(element, '::after').maskImage,
+		),
+	).toContain('data:image/svg+xml')
 	const unread = all.getByRole('button', {
 		name: '別作品.zip、ZIP、未読',
 		exact: true,
 	})
-	await expect(unread.locator('[data-status="unread"]')).toHaveText('')
-	await expect(unread.locator('[data-status="unread"] svg')).toHaveCount(1)
+	await expect(unread).toHaveAttribute('data-status', 'unread')
+	expect(
+		await unread.evaluate(
+			(element) => getComputedStyle(element, '::after').maskImage,
+		),
+	).toContain('data:image/svg+xml')
 
 	await page.getByLabel('読書状態').selectOption('unread')
 	const visibleBooks = all.getByRole('button', { name: /、(EPUB|ZIP)/ })
@@ -1025,11 +1037,15 @@ test('bookshelf omits the recently-read shelf and links to the history page', as
 		'/history',
 	)
 	const all = page.getByRole('region', { name: 'すべての本' })
-	await expect(
-		all
-			.getByRole('list', { name: 'シリーズ未設定の本' })
-			.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ }),
-	).toHaveCount(10)
+	const unassigned = all.getByRole('list', { name: 'シリーズ未設定の本' })
+	const unassignedBooks = unassigned.getByRole('button', {
+		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+	})
+	await expect(unassignedBooks).toHaveCount(8)
+	await unassigned.evaluate((element) => {
+		element.scrollLeft = element.scrollWidth
+	})
+	await expect(unassignedBooks).toHaveCount(10)
 })
 
 test('series detail shows the last read volume and resumes it in the reader', async ({
