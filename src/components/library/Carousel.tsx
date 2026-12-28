@@ -10,6 +10,7 @@ interface CarouselProps {
 	className: string
 	trackClassName?: string
 	hideButtonsWhenUnscrollable?: boolean
+	onScroll?: () => void
 }
 
 export const Carousel = ({
@@ -20,6 +21,7 @@ export const Carousel = ({
 	className,
 	trackClassName,
 	hideButtonsWhenUnscrollable = false,
+	onScroll,
 }: CarouselProps) => {
 	const { track, attach, scrollState } = useCarouselTrack()
 	const scroll = (direction: number) =>
@@ -38,7 +40,12 @@ export const Carousel = ({
 					‹
 				</button>
 			)}
-			<ul ref={attach} className={trackClassName} aria-label={listLabel}>
+			<ul
+				ref={attach}
+				className={trackClassName}
+				aria-label={listLabel}
+				onScroll={onScroll}
+			>
 				{children}
 			</ul>
 			{showButtons && (

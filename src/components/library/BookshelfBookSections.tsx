@@ -1,5 +1,5 @@
 import { defaultStringifySearch, useNavigate } from '@tanstack/react-router'
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 
 import {
 	BookshelfBook,
@@ -76,6 +76,8 @@ interface AllBooksProps extends SaveProps, BookActions {
 	sort: BookSort
 }
 
+const INITIAL_CAROUSEL_BOOKS = 8
+
 const SeriesCarousel = ({
 	name,
 	books,
@@ -87,25 +89,38 @@ const SeriesCarousel = ({
 	BookActions & {
 		name: string
 		books: CloudBook[]
-	}) => (
-	<Carousel
-		className={styles.carousel}
-		listLabel={`${name}の本`}
-		prevLabel={`${name}を前へ`}
-		nextLabel={`${name}を次へ`}
-	>
-		{books.map((book) => (
-			<ShelfItem key={book.id} book={book} {...save}>
-				<BookshelfBook
-					book={book}
-					busyId={busyId}
-					openBook={openBook}
-					statuses={statuses}
-				/>
-			</ShelfItem>
-		))}
-	</Carousel>
-)
+	}) => {
+	const [expanded, setExpanded] = useState(false)
+	const visibleCount = expanded
+		? books.length
+		: Math.min(INITIAL_CAROUSEL_BOOKS, books.length)
+	const expand = useCallback(() => setExpanded(true), [])
+	return (
+		<Carousel
+			className={styles.carousel}
+			listLabel={`${name}の本`}
+			prevLabel={`${name}を前へ`}
+			nextLabel={`${name}を次へ`}
+			onScroll={expand}
+		>
+			{books.map((book, index) =>
+				index >= visibleCount ? (
+					<li key={book.id} aria-hidden="true" />
+				) : (
+					<ShelfItem key={book.id} book={book} {...save}>
+						<BookshelfBook
+							book={book}
+							busyId={busyId}
+							openBook={openBook}
+							statuses={statuses}
+							onFocus={index === visibleCount - 1 ? expand : undefined}
+						/>
+					</ShelfItem>
+				),
+			)}
+		</Carousel>
+	)
+}
 
 type SeriesGroup = ReturnType<typeof groupBooks>[number]
 

@@ -51,12 +51,15 @@ const watchTrack = (
 }
 
 // Memoized with no dependencies: the callback re-attaches only when React mounts or unmounts the track.
+const coarsePointer = () =>
+	globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
+
 export const useCarouselTrack = () => {
 	const [scrollState, setScrollState] = useState<ScrollState>('none')
 	const track = useRef<HTMLUListElement | null>(null)
 	const attach = useCallback((element: HTMLUListElement | null) => {
 		track.current = element
-		if (!element) return undefined
+		if (!element || coarsePointer()) return undefined
 		const stop = watchTrack(element, setScrollState)
 		return () => {
 			stop()

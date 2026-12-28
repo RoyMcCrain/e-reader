@@ -3,11 +3,10 @@ import { useId } from 'react'
 import type { ReactNode } from 'react'
 
 import { useOnDevice } from '#components/library/device-books'
-import { Icon } from '#components/reader/Icon'
 import { fileBaseName } from '#lib/library/file-name'
 import type { SavedSeries } from '#lib/library/read-later'
 import { statusLabels, statusOf } from '#lib/library/reading-status'
-import type { BookStatus, ReadingStatuses } from '#lib/library/reading-status'
+import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
@@ -35,11 +34,9 @@ export interface BookActions {
 export const BookCover = ({
 	book,
 	title = book.name,
-	status,
 }: {
 	book: CloudBook
 	title?: string
-	status?: BookStatus
 }) => {
 	const onDevice = useOnDevice(book.id)
 	return (
@@ -66,16 +63,6 @@ export const BookCover = ({
 						event.currentTarget.dataset.loaded = 'true'
 					}}
 				/>
-				<span className={styles.spine} />
-				{status && (
-					<span
-						className={styles.statusBadge}
-						data-status={status}
-						aria-hidden="true"
-					>
-						<Icon name={statusIcons[status]} />
-					</span>
-				)}
 			</span>
 			<span className={styles.cardTitle}>{title}</span>
 		</>
@@ -87,7 +74,8 @@ export const BookshelfBook = ({
 	busyId,
 	openBook,
 	statuses,
-}: BookActions & { book: CloudBook }) => {
+	onFocus,
+}: BookActions & { book: CloudBook; onFocus?: () => void }) => {
 	const onDevice = useOnDevice(book.id)
 	const descriptionId = useId()
 	const status =
@@ -95,12 +83,14 @@ export const BookshelfBook = ({
 	return (
 		<button
 			className={styles.book}
+			data-status={status}
 			aria-label={`${book.name}、${book.format.toUpperCase()}${status ? `、${statusLabels[status]}` : ''}`}
 			aria-describedby={onDevice ? descriptionId : undefined}
 			disabled={Boolean(busyId)}
 			onClick={() => openBook(book)}
+			onFocus={onFocus}
 		>
-			<BookCover book={book} status={status} />
+			<BookCover book={book} />
 			{onDevice && (
 				<span className={styles.srOnly} id={descriptionId}>
 					端末に保存済み
@@ -136,14 +126,12 @@ export const SaveButton = ({
 		data-icon-button
 		className={
 			saved
-				? `${styles.roundIconButton} ${styles.roundIconButtonSaved}`
-				: styles.roundIconButton
+				? `${styles.roundIconButton} ${styles.saveIconButton} ${styles.roundIconButtonSaved}`
+				: `${styles.roundIconButton} ${styles.saveIconButton}`
 		}
 		aria-label={saveName(book, saved)}
 		onClick={() => onToggle(book)}
-	>
-		<Icon name="bookmark" />
-	</button>
+	/>
 )
 
 export const SeriesSaveButton = ({
@@ -160,16 +148,14 @@ export const SeriesSaveButton = ({
 	<button
 		type="button"
 		data-icon-button
-		className={`${saved ? `${styles.roundIconButton} ${styles.roundIconButtonSaved}` : styles.roundIconButton} ${className ?? ''}`}
+		className={`${saved ? `${styles.roundIconButton} ${styles.saveIconButton} ${styles.roundIconButtonSaved}` : `${styles.roundIconButton} ${styles.saveIconButton}`} ${className ?? ''}`}
 		aria-label={
 			saved
 				? `${series}シリーズの保存済みを取り消す`
 				: `${series}シリーズを後で読むために保存`
 		}
 		onClick={() => onToggle(series)}
-	>
-		<Icon name="bookmark" />
-	</button>
+	/>
 )
 
 // The save button is a sibling of the card link/button, never nested inside it.
@@ -207,12 +193,13 @@ export const SeriesBook = ({
 	return (
 		<Link
 			className={styles.book}
+			data-status={status}
 			to="/bookshelf/series"
 			search={{ name: book.series, from }}
 			aria-label={`${book.name}、${book.format.toUpperCase()}${status ? `、${statusLabels[status]}` : ''}`}
 			aria-describedby={onDevice ? descriptionId : undefined}
 		>
-			<BookCover book={book} status={status} />
+			<BookCover book={book} />
 			{onDevice && (
 				<span className={styles.srOnly} id={descriptionId}>
 					端末に保存済み

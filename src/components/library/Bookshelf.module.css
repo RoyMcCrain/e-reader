@@ -267,6 +267,12 @@
 	outline: 3px solid var(--focus);
 	outline-offset: 3px;
 }
+@media (pointer: coarse) {
+	.carousel > button {
+		display: none;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.carousel ul {
 		scroll-behavior: auto;
@@ -279,6 +285,7 @@
 	color: var(--muted);
 }
 .book {
+	position: relative;
 	width: 100%;
 	min-width: 145px;
 	padding: 0;
@@ -346,34 +353,52 @@
 	height: 0.25rem;
 	background: var(--focus);
 }
-.statusBadge {
+.book[data-status]::before,
+.book[data-status]::after {
+	content: '';
 	position: absolute;
-	bottom: 0.55rem;
+	pointer-events: none;
+	z-index: 2;
+}
+.book[data-status]::before {
+	bottom: 3.55rem;
 	left: 0.55rem;
-	display: grid;
-	place-items: center;
 	width: 1.6rem;
 	height: 1.6rem;
-	padding: 0;
 	border-radius: 50%;
 	background: var(--paper-glass);
 	box-shadow: 0 1px 4px var(--cover-shadow-soft);
 }
-.statusBadge svg {
+.book[data-status]::after {
+	bottom: 3.85rem;
+	left: 0.85rem;
 	width: 1rem;
 	height: 1rem;
+	background: currentcolor;
+	mask-position: center;
+	mask-repeat: no-repeat;
+	mask-size: contain;
 }
-.statusBadge[data-status='finished'] {
+.book[data-status='finished']::before {
 	border: 1px solid var(--accent-deep);
+}
+.book[data-status='finished']::after {
 	color: var(--accent-deep);
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
 }
-.statusBadge[data-status='reading'] {
+.book[data-status='reading']::before {
 	border: 1px solid var(--focus);
-	color: var(--focus);
 }
-.statusBadge[data-status='unread'] {
+.book[data-status='reading']::after {
+	color: var(--focus);
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l2.5 2.5'/%3E%3C/svg%3E");
+}
+.book[data-status='unread']::before {
 	border: 1px solid var(--control-border);
+}
+.book[data-status='unread']::after {
 	color: var(--muted);
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3C/svg%3E");
 }
 .srOnly {
 	position: absolute;
@@ -425,6 +450,16 @@
 	display: grid;
 	place-items: center;
 	cursor: pointer;
+}
+.saveIconButton::before {
+	content: '';
+	width: 20px;
+	height: 20px;
+	background: currentcolor;
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+	mask-position: center;
+	mask-repeat: no-repeat;
+	mask-size: contain;
 }
 .roundIconButtonSaved {
 	background: var(--accent);
