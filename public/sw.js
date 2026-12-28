@@ -8,11 +8,12 @@ const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
 const diagnosticsCache = 'shiori-diagnostics-v1'
 // Bump this when the service worker changes.
-const diagnosticsVersion = '2026-12-27.1'
+const diagnosticsVersion = '2026-12-28.1'
 // Bound device storage. Thumbnails are usually tens of KB, though fallbacks can be larger.
 const coverLimit = 1000
 const diagnosticsKey = '/__diagnostics/shell'
 const coverPattern = /^\/api\/books\/[a-f0-9]{64}\/cover$/
+const coverWidthQueryPattern = /^\?width=(320|400)$/
 const staticAssets = [
 	'/manifest.webmanifest',
 	'/icon.svg',
@@ -51,8 +52,20 @@ function isDenied(response) {
 }
 
 /** @param {Request} request */
+function pinnedCoverKey(request) {
+	const url = new URL(request.url)
+	url.search = ''
+	return url.href
+}
+
+/** @param {Request} request */
 async function pinnedResponse(request) {
-	return (await (await caches.open(pinnedCache)).match(request)) ?? null
+	const pinned = await caches.open(pinnedCache)
+	return (
+		(await pinned.match(request)) ??
+		(await pinned.match(pinnedCoverKey(request))) ??
+		null
+	)
 }
 
 /** @param {Request} request @param {Response} response */
@@ -67,7 +80,8 @@ async function storeUsableCover(request, copy, session) {
 	const now = Math.floor(Date.now() / 1000)
 	const pinned = await caches.open(pinnedCache)
 	// Only refreshes a cover the page pinned; never pins a new one.
-	if (await pinned.match(request)) await pinned.put(request, copy.clone())
+	const pinnedKey = pinnedCoverKey(request)
+	if (await pinned.match(pinnedKey)) await pinned.put(pinnedKey, copy.clone())
 	if (expires !== null && expires <= now + 86400) {
 		await session.put(request, copy)
 	}
@@ -440,7 +454,10 @@ worker.addEventListener('fetch', (event) => {
 		event.respondWith(handleNavigation(event))
 		return
 	}
-	if (url.search === '' && coverPattern.test(url.pathname)) {
+	if (
+		(url.search === '' || coverWidthQueryPattern.test(url.search)) &&
+		coverPattern.test(url.pathname)
+	) {
 		event.respondWith(handleCover(event))
 		return
 	}

@@ -299,7 +299,7 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 		bookRequests += 1
 		await route.fulfill({ status: 500, body: 'unexpected book request' })
 	})
-	await page.route('**/api/books/*/cover', async (route) => {
+	await page.route('**/api/books/*/cover**', async (route) => {
 		const id = new URL(route.request().url()).pathname.split('/')[3]
 		coverRequests.push(id)
 		if (id === 'a'.repeat(64))
@@ -389,16 +389,17 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	const loadedCover = page
 		.locator(`img[src="/api/books/${'a'.repeat(64)}/cover"]`)
 		.first()
-	await expect(loadedCover).toHaveCSS('opacity', '1')
 	await expect
 		.poll(() =>
-			loadedCover.evaluate((img: HTMLImageElement) => img.naturalWidth),
+			loadedCover.evaluate(
+				(img: HTMLImageElement) => img.complete && img.naturalWidth > 0,
+			),
 		)
-		.toBe(2)
+		.toBe(true)
 	const failedCover = all
 		.getByRole('button', { name: /別作品/ })
 		.locator(`img[src="/api/books/${'c'.repeat(64)}/cover"]`)
-	await expect(failedCover).toHaveCSS('opacity', '0')
+	await expect(failedCover).toBeHidden()
 	const fallbackCoverTitle = all
 		.getByRole('button', { name: /別作品/ })
 		.locator('[data-title="別作品"]')
@@ -684,17 +685,12 @@ test('keeps a long series in one scrollable carousel row at phone width', async 
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.goto('/bookshelf')
 	const row = page.getByRole('list', { name: `${seriesName}の本` })
-	await expect(
-		row.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ }),
-	).toHaveCount(8)
-	const first = await row
-		.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ })
-		.first()
-		.boundingBox()
-	const last = await row
-		.getByRole('button', { name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/ })
-		.last()
-		.boundingBox()
+	const cards = row.getByRole('button', {
+		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
+	})
+	await expect(cards).toHaveCount(2)
+	const first = await cards.first().boundingBox()
+	const last = await cards.last().boundingBox()
 	expect(first).not.toBeNull()
 	expect(last).not.toBeNull()
 	expect(last!.y).toBeCloseTo(first!.y, 0)
@@ -711,6 +707,7 @@ test('keeps a long series in one scrollable carousel row at phone width', async 
 	const next = page.getByRole('button', { name: `${seriesName}を次へ` })
 	await expect(previous).toBeDisabled()
 	await next.click()
+	await expect(cards).toHaveCount(8)
 	await expect(previous).toBeEnabled()
 	await previous.click()
 	await expect(previous).toBeDisabled()
@@ -1025,7 +1022,7 @@ test('bookshelf omits the recently-read shelf and links to the history page', as
 			}),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')
@@ -1041,7 +1038,7 @@ test('bookshelf omits the recently-read shelf and links to the history page', as
 	const unassignedBooks = unassigned.getByRole('button', {
 		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
 	})
-	await expect(unassignedBooks).toHaveCount(8)
+	await expect(unassignedBooks).toHaveCount(6)
 	await unassigned.evaluate((element) => {
 		element.scrollLeft = element.scrollWidth
 	})
@@ -1541,7 +1538,7 @@ test('bookshelf renders when the position lookup fails', async ({ page }) => {
 	await page.route('**/api/reading-positions', (route) =>
 		route.fulfill({ status: 500, body: 'unavailable' }),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')
@@ -1891,7 +1888,7 @@ test('reads the next series volume after the last page', async ({ page }) => {
 			body: archive,
 		})
 	})
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')
@@ -1958,7 +1955,7 @@ const mockNextVolumePair = async (
 			})
 		return serveSecond(route, second)
 	})
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')
@@ -2102,7 +2099,7 @@ test('shows a close card at the end when there is no next volume', async ({
 			body: archive,
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')

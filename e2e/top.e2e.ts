@@ -29,7 +29,7 @@ const mockBooks = async (
 			body: JSON.stringify({ books: list }),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 }
@@ -240,7 +240,7 @@ test('top shows the saved series and recent books when the server is unreachable
 					}),
 				}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	let settle = 0
@@ -386,7 +386,7 @@ test('top recovers from a failed book fetch after retry', async ({ page }) => {
 			body: JSON.stringify({ books: books.slice(0, 1) }),
 		})
 	})
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/')
@@ -446,7 +446,7 @@ test('top opens a saved book offline from the later-read section', async ({
 			body: archive,
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.route('**/api/read-later', (route) =>
@@ -618,7 +618,7 @@ test('top removes a later-read book from the server and the device', async ({
 			body: JSON.stringify({ books: [saved] }),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.route('**/api/books/*', (route) =>
@@ -870,7 +870,7 @@ test('top keeps the book and shows an error when server deletion fails', async (
 			body: JSON.stringify({ books: [saved] }),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.route('**/api/books/*', (route) =>
