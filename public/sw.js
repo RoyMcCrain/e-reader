@@ -8,7 +8,7 @@ const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
 const diagnosticsCache = 'shiori-diagnostics-v1'
 // Bump this when the service worker changes.
-const diagnosticsVersion = '2026-12-28.1'
+const diagnosticsVersion = '2026-12-28.2'
 // Bound device storage. Thumbnails are usually tens of KB, though fallbacks can be larger.
 const coverLimit = 1000
 const diagnosticsKey = '/__diagnostics/shell'
@@ -56,6 +56,28 @@ function pinnedCoverKey(request) {
 	const url = new URL(request.url)
 	url.search = ''
 	return url.href
+}
+
+/** @param {Request} request */
+function coverVariantKeys(request) {
+	const url = new URL(request.url)
+	const keys = []
+	for (const search of [url.search, '', '?width=400', '?width=320']) {
+		url.search = search
+		if (!keys.includes(url.href)) keys.push(url.href)
+	}
+	return keys
+}
+
+/** @param {Request} request @param {Cache} session */
+async function sessionCoverFallback(request, session) {
+	for (const key of coverVariantKeys(request)) {
+		const cached = await session.match(key)
+		if (!cached) continue
+		if (coverExpiry(cached) !== null) return cached
+		await session.delete(key)
+	}
+	return null
 }
 
 /** @param {Request} request */
@@ -109,7 +131,11 @@ async function handleCover(event) {
 	try {
 		response = await fetch(request)
 	} catch {
-		return (await pinnedResponse(request)) ?? Response.error()
+		return (
+			(await pinnedResponse(request)) ??
+			(await sessionCoverFallback(request, session)) ??
+			Response.error()
+		)
 	}
 	if (isDenied(response)) return handleCoverDenial(request, response)
 	// A failed write (quota, eviction) must not break the image itself.

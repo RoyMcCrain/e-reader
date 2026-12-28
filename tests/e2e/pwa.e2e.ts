@@ -268,6 +268,16 @@ test('width-specific cover URLs use the session cover cache', async ({
 			widthUrl,
 		),
 	).toBe(true)
+
+	await context.route('**/api/books/*/cover**', (route) =>
+		route.abort('internetdisconnected'),
+	)
+	expect(
+		await page.evaluate(
+			async (url) => await (await fetch(url)).text(),
+			coverUrl,
+		),
+	).toBe(imageBody)
 })
 
 test('the session cover cache keeps at most 1000 covers and drops the oldest', async ({
