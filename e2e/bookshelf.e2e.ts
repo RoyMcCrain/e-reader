@@ -1000,7 +1000,7 @@ test('same-author series section lists related series after volumes at phone wid
 test('bookshelf omits the recently-read shelf and links to the history page', async ({
 	page,
 }) => {
-	const recentBooks = Array.from({ length: 10 }, (_, index) => ({
+	const recentBooks = Array.from({ length: 20 }, (_, index) => ({
 		id: index.toString(16).padStart(64, '0'),
 		name: `既読 ${index}.epub`,
 		format: 'epub',
@@ -1045,7 +1045,7 @@ test('bookshelf omits the recently-read shelf and links to the history page', as
 	await unassigned.evaluate((element) => {
 		element.scrollLeft = element.scrollWidth
 	})
-	await expect(unassignedBooks).toHaveCount(10)
+	await expect(unassignedBooks).toHaveCount(20)
 })
 
 test('series detail shows the last read volume and resumes it in the reader', async ({

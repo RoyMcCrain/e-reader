@@ -90,21 +90,11 @@ const SeriesCarousel = ({
 		name: string
 		books: CloudBook[]
 	}) => {
-	const [expandedCount, setExpandedCount] = useState(0)
-	const visibleCount = Math.min(
-		books.length,
-		INITIAL_CAROUSEL_BOOKS + expandedCount,
-	)
-	const expand = useCallback(
-		() =>
-			setExpandedCount((count) =>
-				Math.min(
-					Math.max(0, books.length - INITIAL_CAROUSEL_BOOKS),
-					count + INITIAL_CAROUSEL_BOOKS,
-				),
-			),
-		[books.length],
-	)
+	const [expanded, setExpanded] = useState(false)
+	const visibleCount = expanded
+		? books.length
+		: Math.min(INITIAL_CAROUSEL_BOOKS, books.length)
+	const expand = useCallback(() => setExpanded(true), [])
 	return (
 		<Carousel
 			className={styles.carousel}
