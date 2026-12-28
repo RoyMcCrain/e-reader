@@ -4,6 +4,8 @@
 	--page-inline-start: max(clamp(1rem, 5vw, 5rem), env(safe-area-inset-left));
 	--page-inline-end: max(clamp(1rem, 5vw, 5rem), env(safe-area-inset-right));
 
+	--shelf-card-w: clamp(140px, 18vw, 190px);
+
 	height: 100%;
 	display: flex;
 	flex-direction: column;
@@ -185,7 +187,7 @@
 .seriesGroup {
 	content-visibility: auto;
 	contain-intrinsic-block-size: auto
-		calc(clamp(140px, 18vw, 190px) * 4 / 3 + 6.5rem);
+		calc(var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 7.25rem);
 }
 .group h3 {
 	margin: 0 0 0.75rem;
@@ -224,7 +226,9 @@
 }
 /* Reserves about one card row (3:4 cover plus title) so the scroll height stays close before the carousel renders. */
 .shelfPlaceholder {
-	min-height: calc(clamp(140px, 18vw, 190px) * 4 / 3 + 3rem);
+	min-height: calc(
+		var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 4.25rem
+	);
 }
 .carousel > button {
 	flex: 0 0 2.5rem;
@@ -252,7 +256,7 @@
 	scroll-behavior: smooth;
 }
 .carousel li {
-	flex: 0 0 clamp(140px, 18vw, 190px);
+	flex: 0 0 var(--shelf-card-w, clamp(140px, 18vw, 190px));
 	min-width: 0;
 }
 .carousel .book {
@@ -383,12 +387,16 @@
 	border: 0;
 }
 .cardTitle {
-	display: block;
+	display: -webkit-box;
+	min-height: calc(1.4em * 2);
 	margin-top: 0.55rem;
 	font-size: 0.875rem;
 	line-height: 1.4;
 	color: var(--ink);
+	overflow: hidden;
 	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 .book:focus-visible,
 .filters :focus-visible,
@@ -447,6 +455,7 @@
 	.layout {
 		--page-inline-start: max(1.25rem, env(safe-area-inset-left));
 		--page-inline-end: max(1.25rem, env(safe-area-inset-right));
+		--shelf-card-w: clamp(120px, 12vw, 160px);
 	}
 	.footer {
 		padding-inline: var(--page-inline-start) var(--page-inline-end);
@@ -462,8 +471,29 @@
 		min-width: 0;
 	}
 }
+@media (min-width: 1024px) and (max-width: 1400px) and (pointer: coarse) {
+	.layout {
+		--shelf-card-w: clamp(120px, 12vw, 160px);
+	}
+}
+
+@media (max-height: 780px) {
+	.intro {
+		margin-top: 1rem;
+	}
+	.intro h1 {
+		font-size: clamp(1.8rem, 5vh, 2.4rem);
+	}
+	.section {
+		margin-top: 1.5rem;
+	}
+	.group {
+		margin-top: 1rem;
+	}
+}
+
 /* Foldable inner screens are wide enough to need the compact footer toggle too. */
-@media (max-width: 820px) {
+@media (max-width: 820px), (max-height: 780px) {
 	.footerArea .footerToggle {
 		position: absolute;
 		inset-block-end: calc(100% + 0.75rem);
