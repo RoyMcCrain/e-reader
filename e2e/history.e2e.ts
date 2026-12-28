@@ -81,7 +81,7 @@ test('history combines series and books in recency order with read dates', async
 			}),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.route('**/api/books/*', async (route) => {
@@ -174,7 +174,7 @@ test('history shows the saved reading history when the server is unreachable', a
 					}),
 				}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	let settle = 0
@@ -225,7 +225,7 @@ test('history shows every read book without a limit', async ({ page }) => {
 			}),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/history')
@@ -310,7 +310,7 @@ test('history excludes books with zero recency', async ({ page }) => {
 			}),
 		}),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/history')

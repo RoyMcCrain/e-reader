@@ -39,6 +39,7 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const onDevice = useOnDevice(book.id)
+	const coverUrl = `/api/books/${encodeURIComponent(book.id)}/cover`
 	return (
 		<>
 			<span
@@ -50,17 +51,18 @@ export const BookCover = ({
 					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
 				}}
 			>
-				{/* Hundreds of covers can load while scrolling; avoid one React render per image. */}
+				{/* Hundreds of covers can load while scrolling; hide only failures without one React render per successful image. */}
 				<img
 					key={book.id}
 					className={styles.coverImage}
-					src={`/api/books/${encodeURIComponent(book.id)}/cover`}
+					src={coverUrl}
+					srcSet={`${coverUrl}?width=320 320w, ${coverUrl} 400w`}
+					sizes="(min-width: 1400px) 190px, (min-width: 1024px) 180px, (min-width: 640px) 120px, 140px"
 					alt=""
 					loading="lazy"
 					decoding="async"
-					data-loaded="false"
-					onLoad={(event) => {
-						event.currentTarget.dataset.loaded = 'true'
+					onError={(event) => {
+						event.currentTarget.hidden = true
 					}}
 				/>
 			</span>

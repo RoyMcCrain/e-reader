@@ -48,9 +48,13 @@ const baseHeaders = {
 const idPattern = /^[a-f0-9]{64}$/
 const bookAssetPattern = /^\/api\/books\/([a-f0-9]{64})(\/cover)?$/
 const coverSizeLimit = 524_288
-const coverThumbnailWidth = 400
+const coverThumbnailWidths = [320, 400] as const
+const defaultCoverThumbnailWidth = 400
 const coverThumbnailQuality = 80
-const coverThumbnailKey = (id: string) => `cover-thumbnails/${id}.webp`
+const coverThumbnailKey = (id: string, width: number) =>
+	width === defaultCoverThumbnailWidth
+		? `cover-thumbnails/${id}.webp`
+		: `cover-thumbnails/${width}/${id}.webp`
 const thumbnailSourceEtagMetadata = 'source-etag'
 // Generation reads the whole book into memory, so larger books are not eligible.
 const generationSizeLimit = 33_554_432
@@ -327,14 +331,18 @@ const serveMarkedCover = async (bucket: R2BucketLike, book: CloudBook) => {
 	return response(object.body, 200, coverHeaders(object.size, 'image/webp'))
 }
 
-const resizeCover = async (images: ImagesBinding, cover: CoverImage) => {
+const resizeCover = async (
+	images: ImagesBinding,
+	cover: CoverImage,
+	width: number,
+) => {
 	try {
 		const body = new Response(cover.data).body
 		if (!body) return undefined
 		const transformed = await images
 			// The DOM and Workers stream types differ only in TypeScript's BYOB reader surface.
 			.input(body as unknown as Parameters<ImagesBinding['input']>[0])
-			.transform({ width: coverThumbnailWidth, fit: 'scale-down' })
+			.transform({ width, fit: 'scale-down' })
 			.output({ format: 'image/webp', quality: coverThumbnailQuality })
 		const data = new Uint8Array(await transformed.response().arrayBuffer())
 		if (!validCoverSize(data.byteLength) || !isWebpBytes(data)) return undefined
@@ -372,9 +380,10 @@ const serveResizedCover = async (
 	thumbnailKey: string,
 	cover: CoverImage,
 	sourceEtag: string | undefined,
+	width: number,
 ) => {
 	if (!env.IMAGES || !sourceEtag) return serveCoverImage(cover)
-	const thumbnail = await resizeCover(env.IMAGES, cover)
+	const thumbnail = await resizeCover(env.IMAGES, cover, width)
 	if (!thumbnail) return serveCoverImage(cover)
 	await env.BOOKS.put(thumbnailKey, thumbnail, {
 		customMetadata: { [thumbnailSourceEtagMetadata]: sourceEtag },
@@ -386,6 +395,7 @@ const serveCoverSource = async (
 	env: LibraryEnv,
 	thumbnailKey: string,
 	source: CoverSource,
+	width: number,
 ) => {
 	if (source.etag) {
 		const thumbnail = await readValidThumbnail(
@@ -405,10 +415,18 @@ const serveCoverSource = async (
 		thumbnailKey,
 		{ data, contentType: source.contentType, ext: source.ext },
 		source.etag,
+		width,
 	)
 }
 
-const serveCover = async (env: LibraryEnv, book: CloudBook) => {
+const coverWidth = (request: Request) => {
+	const value = Number(new URL(request.url).searchParams.get('width'))
+	return coverThumbnailWidths.some((width) => width === value)
+		? value
+		: defaultCoverThumbnailWidth
+}
+
+const serveCover = async (env: LibraryEnv, book: CloudBook, width: number) => {
 	if (!env.IMAGES) {
 		if (book.hasCover === true) return serveMarkedCover(env.BOOKS, book)
 		const cover =
@@ -417,19 +435,24 @@ const serveCover = async (env: LibraryEnv, book: CloudBook) => {
 		return cover ? serveCoverImage(cover) : response('Not found', 404)
 	}
 
-	const thumbnailKey = coverThumbnailKey(book.id)
+	const thumbnailKey = coverThumbnailKey(book.id, width)
 	if (book.hasCover === true) {
 		const key = `covers/${book.id}.webp`
 		const metadata = await env.BOOKS.head(key)
 		if (!metadata || !validCoverSize(metadata.size))
 			return response('Not found', 404)
-		const result = await serveCoverSource(env, thumbnailKey, {
-			key,
-			contentType: 'image/webp',
-			ext: 'webp',
-			etag: metadata.etag,
-			validateWebp: false,
-		})
+		const result = await serveCoverSource(
+			env,
+			thumbnailKey,
+			{
+				key,
+				contentType: 'image/webp',
+				ext: 'webp',
+				etag: metadata.etag,
+				validateWebp: false,
+			},
+			width,
+		)
 		return result ?? response('Not found', 404)
 	}
 
@@ -437,19 +460,24 @@ const serveCover = async (env: LibraryEnv, book: CloudBook) => {
 		const key = `covers/${book.id}.${kind.ext}`
 		const metadata = await env.BOOKS.head(key)
 		if (!metadata || !validCoverSize(metadata.size)) continue
-		const result = await serveCoverSource(env, thumbnailKey, {
-			key,
-			contentType: kind.contentType,
-			ext: kind.ext,
-			etag: metadata.etag,
-			validateWebp: kind.ext === 'webp',
-		})
+		const result = await serveCoverSource(
+			env,
+			thumbnailKey,
+			{
+				key,
+				contentType: kind.contentType,
+				ext: kind.ext,
+				etag: metadata.etag,
+				validateWebp: kind.ext === 'webp',
+			},
+			width,
+		)
 		if (result) return result
 	}
 
 	const cover = await generateCover(env.BOOKS, book)
 	if (!cover) return response('Not found', 404)
-	return serveResizedCover(env, thumbnailKey, cover, cover.sourceEtag)
+	return serveResizedCover(env, thumbnailKey, cover, cover.sourceEtag, width)
 }
 
 // The R2 manifest with any D1 edits overlaid; without D1 it is the stored manifest.
@@ -465,7 +493,8 @@ const readDownloadLibrary = (env: LibraryEnv) =>
 
 // Downloads use the edited file name; the R2 object key stays the stored id and format.
 // Covers skip the D1 read because many load at once and never use the name.
-const serveBookAsset = async (env: LibraryEnv, pathname: string) => {
+const serveBookAsset = async (env: LibraryEnv, request: Request) => {
+	const { pathname } = new URL(request.url)
 	const match = bookAssetPattern.exec(pathname)
 	if (!match) return response('Not found', 404)
 	const manifest = match[2]
@@ -474,7 +503,9 @@ const serveBookAsset = async (env: LibraryEnv, pathname: string) => {
 	if (!manifest) return response('Service unavailable', 503)
 	const book = manifest.books.find((entry) => entry.id === match[1])
 	if (!book) return response('Not found', 404)
-	return match[2] ? serveCover(env, book) : downloadBook(env.BOOKS, book)
+	return match[2]
+		? serveCover(env, book, coverWidth(request))
+		: downloadBook(env.BOOKS, book)
 }
 
 // The list is the R2 manifest with any D1 edits overlaid; without D1 it is served as stored.
@@ -523,7 +554,7 @@ const serveLibrary = async (
 		}
 		if (request.method !== 'GET')
 			return response('Method not allowed', 405, { Allow: 'GET' })
-		return await serveBookAsset(env, pathname)
+		return await serveBookAsset(env, request)
 	} catch {
 		return response('Service unavailable', 503)
 	}

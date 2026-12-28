@@ -1,5 +1,11 @@
 import { defaultStringifySearch, useNavigate } from '@tanstack/react-router'
-import { memo, useCallback, useMemo, useState } from 'react'
+import {
+	memo,
+	useCallback,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+} from 'react'
 
 import {
 	BookshelfBook,
@@ -76,11 +82,46 @@ interface AllBooksProps extends SaveProps, BookActions {
 	sort: BookSort
 }
 
-const INITIAL_CAROUSEL_BOOKS = 8
+const SSR_INITIAL_CAROUSEL_BOOKS = 8
+
+const clamp = (min: number, value: number, max: number) =>
+	Math.min(Math.max(value, min), max)
+
+// Keeps the partially visible next card without paying for the rest of the row.
+// The sizes mirror --shelf-card-w, the page padding and the carousel gap in the CSS.
+const carouselInitialCount = () => {
+	const width = globalThis.innerWidth
+	const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
+	const compact = width < 1024 || (coarse && width <= 1400)
+	const margin =
+		width < 640
+			? clamp(16, width * 0.05, 80)
+			: width < 1024
+				? 20
+				: clamp(16, width * 0.05, 80)
+	const card =
+		width >= 640 && compact
+			? clamp(120, width * 0.12, 160)
+			: clamp(140, width * 0.18, 190)
+	const controls = coarse ? 0 : 96
+	const track = Math.min(width - margin * 2, 1240) - controls
+	return Math.max(1, Math.ceil((track + 17.6) / (card + 17.6)))
+}
+
+const subscribeCarouselWidth = (callback: () => void) => {
+	const pointer = globalThis.matchMedia?.('(pointer: coarse)')
+	globalThis.addEventListener('resize', callback)
+	pointer?.addEventListener('change', callback)
+	return () => {
+		globalThis.removeEventListener('resize', callback)
+		pointer?.removeEventListener('change', callback)
+	}
+}
 
 const SeriesCarousel = ({
 	name,
 	books,
+	initialVisibleCount,
 	busyId,
 	openBook,
 	statuses,
@@ -89,11 +130,12 @@ const SeriesCarousel = ({
 	BookActions & {
 		name: string
 		books: CloudBook[]
+		initialVisibleCount: number
 	}) => {
 	const [expanded, setExpanded] = useState(false)
 	const visibleCount = expanded
 		? books.length
-		: Math.min(INITIAL_CAROUSEL_BOOKS, books.length)
+		: Math.min(initialVisibleCount, books.length)
 	const expand = useCallback(() => setExpanded(true), [])
 	return (
 		<Carousel
@@ -148,9 +190,17 @@ const SeriesShelf = memo(function SeriesShelf({
 	rendered: boolean
 	observeShelf: (key: string) => ShelfObserveRef
 	openSeries: (series: string | undefined) => void
+	initialVisibleCount: number
 }) {
-	const { busyId, openBook, statuses, savedSeries, onToggleSeries, ...save } =
-		props
+	const {
+		busyId,
+		openBook,
+		statuses,
+		savedSeries,
+		onToggleSeries,
+		initialVisibleCount,
+		...save
+	} = props
 	const key = seriesKey(group)
 	const observe = useMemo(() => observeShelf(key), [observeShelf, key])
 	const saveSeries = parseReadLaterSeriesName(group.series)
@@ -190,6 +240,7 @@ const SeriesShelf = memo(function SeriesShelf({
 				<SeriesCarousel
 					name={name}
 					books={group.books}
+					initialVisibleCount={initialVisibleCount}
 					busyId={busyId}
 					openBook={openBook}
 					statuses={statuses}
@@ -204,6 +255,11 @@ const SeriesShelf = memo(function SeriesShelf({
 
 const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 	const { lazy, revealed, observeShelf } = useShelfReveal()
+	const initialVisibleCount = useSyncExternalStore(
+		subscribeCarouselWidth,
+		carouselInitialCount,
+		() => SSR_INITIAL_CAROUSEL_BOOKS,
+	)
 	const navigate = useNavigate()
 	const openSeries = useCallback(
 		(series: string | undefined) =>
@@ -225,6 +281,7 @@ const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 			})}
 			observeShelf={observeShelf}
 			openSeries={openSeries}
+			initialVisibleCount={initialVisibleCount}
 			{...props}
 		/>
 	))

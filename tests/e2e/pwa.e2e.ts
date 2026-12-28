@@ -244,6 +244,42 @@ test('session cover cache expires entries and clears on denial', async ({
 	).toBe(false)
 })
 
+test('width-specific cover URLs use the session cover cache', async ({
+	page,
+	context,
+}) => {
+	await controlled(page)
+	const widthUrl = `${coverUrl}?width=320`
+	let hits = 0
+	await context.route(/\/api\/books\/b+\/cover\?width=320$/, async (route) => {
+		hits += 1
+		await fulfillCover(route, Math.floor(Date.now() / 1000) + 3600)
+	})
+	const readCover = () =>
+		page.evaluate(async (url) => (await fetch(url)).status, widthUrl)
+	expect(await readCover()).toBe(200)
+	expect(await readCover()).toBe(200)
+	expect(hits).toBe(1)
+	expect(
+		await page.evaluate(
+			async (url) =>
+				(await (await caches.open('shiori-covers-v1')).match(url)) !==
+				undefined,
+			widthUrl,
+		),
+	).toBe(true)
+
+	await context.route('**/api/books/*/cover**', (route) =>
+		route.abort('internetdisconnected'),
+	)
+	expect(
+		await page.evaluate(
+			async (url) => await (await fetch(url)).text(),
+			coverUrl,
+		),
+	).toBe(imageBody)
+})
+
 test('the session cover cache keeps at most 1000 covers and drops the oldest', async ({
 	page,
 	context,
@@ -325,13 +361,19 @@ test('pinned covers work offline and survive Access denial', async ({
 			),
 		pinnedUrl,
 	)
-	await context.route('**/api/books/**/cover', (route) =>
+	await context.route('**/api/books/**/cover**', (route) =>
 		route.abort('internetdisconnected'),
 	)
 	expect(
 		await page.evaluate(
 			async (url) => await (await fetch(url)).text(),
 			pinnedUrl,
+		),
+	).toBe('pinned')
+	expect(
+		await page.evaluate(
+			async (url) => await (await fetch(url)).text(),
+			`${pinnedUrl}?width=320`,
 		),
 	).toBe('pinned')
 	const missing = `/api/books/${'e'.repeat(64)}/cover`
@@ -345,7 +387,7 @@ test('pinned covers work offline and survive Access denial', async ({
 			}
 		}, missing),
 	).toBe(true)
-	await context.unroute('**/api/books/**/cover')
+	await context.unroute('**/api/books/**/cover**')
 	await context.route(`**${pinnedUrl}`, (route) =>
 		route.fulfill({ status: 403, body: 'denied' }),
 	)
@@ -392,7 +434,7 @@ test('the saved book list is shown on an offline launch without caching API data
 	await context.route('**/api/reading-positions', (route) =>
 		route.fulfill(json({ positions: [] })),
 	)
-	await context.route('**/api/books/*/cover', (route) =>
+	await context.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: '' }),
 	)
 	// Registered last, so it runs first: one switch takes the whole network away.
@@ -502,7 +544,7 @@ test('the book list is saved once another tab releases the storage', async ({
 	await context.route('**/api/reading-positions', (route) =>
 		route.fulfill(json({ positions: [] })),
 	)
-	await context.route('**/api/books/*/cover', (route) =>
+	await context.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: '' }),
 	)
 	let offline = false
@@ -739,7 +781,7 @@ test('the stored shelf view and footer state apply to the server-rendered shelf'
 	await page.route('**/api/reading-positions', (route) =>
 		route.fulfill(json({ positions: [] })),
 	)
-	await page.route('**/api/books/*/cover', (route) =>
+	await page.route('**/api/books/*/cover**', (route) =>
 		route.fulfill({ status: 404, body: '' }),
 	)
 	await page.addInitScript(() => {
