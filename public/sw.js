@@ -8,12 +8,12 @@ const pinnedCache = 'shiori-pinned-covers-v1'
 const shellCache = 'shiori-shell-v1'
 const diagnosticsCache = 'shiori-diagnostics-v1'
 // Bump this when the service worker changes.
-const diagnosticsVersion = '2026-12-28.2'
+const diagnosticsVersion = '2026-12-29.1'
 // Bound device storage. Thumbnails are usually tens of KB, though fallbacks can be larger.
 const coverLimit = 1000
 const diagnosticsKey = '/__diagnostics/shell'
 const coverPattern = /^\/api\/books\/[a-f0-9]{64}\/cover$/
-const coverWidthQueryPattern = /^\?width=(320|400)$/
+const coverWidthQueryPattern = /^\?width=(240|320|400)$/
 const staticAssets = [
 	'/manifest.webmanifest',
 	'/icon.svg',
@@ -62,7 +62,13 @@ function pinnedCoverKey(request) {
 function coverVariantKeys(request) {
 	const url = new URL(request.url)
 	const keys = []
-	for (const search of [url.search, '', '?width=400', '?width=320']) {
+	for (const search of [
+		url.search,
+		'',
+		'?width=400',
+		'?width=320',
+		'?width=240',
+	]) {
 		url.search = search
 		if (!keys.includes(url.href)) keys.push(url.href)
 	}
