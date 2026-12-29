@@ -14,7 +14,17 @@ const mcpEnvFor = (env: LibraryEnv): LibraryEnv => ({
 	...env,
 	ACCESS_AUD: env.ACCESS_MCP_AUD,
 	ACCESS_ALLOWED_SERVICE_TOKEN: undefined,
+	accessMode: 'mcp',
 })
+
+const deniedResponse = (reason: string, lifetime?: number) => {
+	console.warn({
+		event: 'mcp_access_denied',
+		reason,
+		...(reason === 'lifetime_exceeded' ? { lifetime } : {}),
+	})
+	return reply({ error: 'unauthorized' }, 401)
+}
 
 const createServer = (context: McpContext) => {
 	const server = new McpServer({ name: 'e-reader', version: '1.0.0' })
@@ -30,6 +40,7 @@ export const handleMcp = async (request: Request, env: LibraryEnv) => {
 		return reply({ error: 'invalid origin' }, 403)
 	const mcpEnv = mcpEnvFor(env)
 	const auth = await verifiedSubject(request, mcpEnv)
+	if (auth.status === 401) return deniedResponse(auth.reason, auth.lifetime)
 	if (auth.status !== 200) return reply({ error: 'unauthorized' }, auth.status)
 	const assertion = request.headers.get(accessHeader) ?? ''
 	const handler = createMcpHandler(() =>

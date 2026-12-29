@@ -128,7 +128,7 @@ const env = (): LibraryEnv => ({
 	ACCESS_ALLOWED_EMAIL: owner,
 })
 
-const token = async (aud: string) => {
+const token = async (aud: string, lifetime = 300) => {
 	const now = Math.floor(Date.now() / 1000)
 	return new SignJWT({ email: owner })
 		.setProtectedHeader({ alg: 'RS256', kid: 'mcp-d1-key' })
@@ -136,7 +136,7 @@ const token = async (aud: string) => {
 		.setAudience(aud)
 		.setSubject(subject)
 		.setIssuedAt(now)
-		.setExpirationTime(now + 300)
+		.setExpirationTime(now + lifetime)
 		.sign(privateKey)
 }
 
@@ -148,7 +148,7 @@ const rpc = async (method: string, params: Record<string, unknown> = {}) => {
 			headers: {
 				'Content-Type': 'application/json',
 				Accept: 'application/json, text/event-stream',
-				'Cf-Access-Jwt-Assertion': await token(mcpAudience),
+				'Cf-Access-Jwt-Assertion': await token(mcpAudience, 14 * 86_400),
 			},
 			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
 		}),

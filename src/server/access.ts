@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
 
 export interface AccessEnv {
 	ACCESS_TEAM_DOMAIN?: string
@@ -6,6 +6,7 @@ export interface AccessEnv {
 	ACCESS_MCP_AUD?: string
 	ACCESS_ALLOWED_EMAIL?: string
 	ACCESS_ALLOWED_SERVICE_TOKEN?: string
+	accessMode?: 'mcp'
 }
 
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
@@ -41,18 +42,26 @@ const accessSettings = (env: AccessEnv) => {
 	}
 }
 
-const validClaims = (
+const claimFailure = (
 	payload: Awaited<ReturnType<typeof jwtVerify>>['payload'],
+	maxLifetime: number,
 ) => {
 	const now = Math.floor(Date.now() / 1000)
-	return (
-		typeof payload.exp === 'number' &&
-		typeof payload.iat === 'number' &&
-		typeof payload.sub === 'string' &&
-		payload.iat <= now + 60 &&
-		payload.exp > now &&
-		payload.exp - payload.iat <= 86_400
-	)
+	if (typeof payload.iat !== 'number') return { reason: 'iat_invalid' }
+	if (typeof payload.exp !== 'number') return { reason: 'exp_invalid' }
+	if (typeof payload.sub !== 'string') return { reason: 'sub_invalid' }
+	if (payload.iat > now + 60) return { reason: 'iat_future' }
+	if (payload.exp <= now) return { reason: 'expired' }
+	if (payload.exp - payload.iat > maxLifetime)
+		return { reason: 'lifetime_exceeded', lifetime: payload.exp - payload.iat }
+	return undefined
+}
+
+const verificationReason = (error: unknown) => {
+	if (error instanceof errors.JWTClaimValidationFailed)
+		return `claim_invalid:${error.claim}`
+	if (error instanceof errors.JOSEError) return error.code
+	return 'verification_failed'
 }
 
 const serviceSubject = (
@@ -70,22 +79,27 @@ export const verifiedSubject = async (request: Request, env: AccessEnv) => {
 	const settings = accessSettings(env)
 	if (!settings) return { status: 503 as const }
 	const token = request.headers.get(accessHeader)
-	if (!token) return { status: 401 as const }
+	if (!token) return { status: 401 as const, reason: 'assertion_missing' }
 	try {
 		const { payload } = await jwtVerify(token, getKeySet(settings.issuer), {
 			issuer: settings.issuer,
 			audience: settings.audience,
 			algorithms: ['RS256'],
 		})
-		if (!validClaims(payload)) return { status: 401 as const }
+		// Match the MCP OAuth grant period without assuming it is the JWT lifetime.
+		const invalid = claimFailure(
+			payload,
+			env.accessMode === 'mcp' ? 14 * 86_400 : 86_400,
+		)
+		if (invalid) return { status: 401 as const, ...invalid }
 		const expiresAt = Math.floor(payload.exp as number)
 		if (payload.email === settings.email)
 			return { status: 200 as const, subject: payload.sub as string, expiresAt }
 		const subject = serviceSubject(payload, settings.serviceToken)
 		if (subject) return { status: 200 as const, subject, expiresAt }
 		return { status: 403 as const }
-	} catch {
-		return { status: 401 as const }
+	} catch (error) {
+		return { status: 401 as const, reason: verificationReason(error) }
 	}
 }
 
