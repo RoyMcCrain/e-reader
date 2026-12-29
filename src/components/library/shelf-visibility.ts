@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { startTransition, useCallback, useRef, useState } from 'react'
 
 // The first sections render without waiting for the observer, so the first screen is never empty.
-export const EAGER_SHELF_COUNT = 8
+export const EAGER_SHELF_COUNT = 3
 
 // Loads shelves about one screen ahead of the scroller so their cards are ready before they
 // scroll in. Percentages resolve against the root's height for the top and bottom margins.
@@ -55,7 +55,9 @@ export const useShelfReveal = () => {
 					if (key !== undefined) visible.push(key)
 				}
 				if (visible.length > 0)
-					setRevealed((prev) => addRevealed(prev, visible))
+					startTransition(() => {
+						setRevealed((prev) => addRevealed(prev, visible))
+					})
 				if (keys.current.size === 0) {
 					shared.disconnect()
 					observer.current = null

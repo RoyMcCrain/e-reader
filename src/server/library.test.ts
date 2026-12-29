@@ -439,40 +439,42 @@ describe('handleLibrary', () => {
 		).toHaveLength(1)
 	})
 
-	test('creates and caches a width-specific thumbnail', async () => {
-		const original = new Uint8Array(
-			Buffer.from(
-				'UklGRiwAAABXRUJQVlA4ICAAAABQAQCdASoCAAMAAgA0JQBOgC6gAP7w6MQh1VpbmxIAAA==',
-				'base64',
-			),
-		)
-		const thumbnail = new Uint8Array([...original, 0])
-		const fixture = bucketFor({
-			'library.json': JSON.stringify({
-				books: [{ ...record, hasCover: true }],
-			}),
-			[`covers/${id}.webp`]: original,
-		})
-		const images = imagesFor(thumbnail)
-		const env = envFor(fixture.bucket, { IMAGES: images.images })
+	test('creates and caches width-specific thumbnails', async () => {
+		for (const width of [240, 320] as const) {
+			const original = new Uint8Array(
+				Buffer.from(
+					'UklGRiwAAABXRUJQVlA4ICAAAABQAQCdASoCAAMAAgA0JQBOgC6gAP7w6MQh1VpbmxIAAA==',
+					'base64',
+				),
+			)
+			const thumbnail = new Uint8Array([...original, 0])
+			const fixture = bucketFor({
+				'library.json': JSON.stringify({
+					books: [{ ...record, hasCover: true }],
+				}),
+				[`covers/${id}.webp`]: original,
+			})
+			const images = imagesFor(thumbnail)
+			const env = envFor(fixture.bucket, { IMAGES: images.images })
 
-		const first = await handleLibrary(
-			await authorized(`/api/books/${id}/cover?width=320`),
-			env,
-		)
-		expect(first.status).toBe(200)
-		expect(images.transforms).toEqual([{ width: 320, fit: 'scale-down' }])
-		expect(fixture.puts.map(({ key }) => key)).toEqual([
-			`cover-thumbnails/320/${id}.webp`,
-		])
+			const first = await handleLibrary(
+				await authorized(`/api/books/${id}/cover?width=${width}`),
+				env,
+			)
+			expect(first.status).toBe(200)
+			expect(images.transforms).toEqual([{ width, fit: 'scale-down' }])
+			expect(fixture.puts.map(({ key }) => key)).toEqual([
+				`cover-thumbnails/${width}/${id}.webp`,
+			])
 
-		const second = await handleLibrary(
-			await authorized(`/api/books/${id}/cover?width=320`),
-			env,
-		)
-		expect(second.status).toBe(200)
-		expect(new Uint8Array(await second.arrayBuffer())).toEqual(thumbnail)
-		expect(images.inputCount()).toBe(1)
+			const second = await handleLibrary(
+				await authorized(`/api/books/${id}/cover?width=${width}`),
+				env,
+			)
+			expect(second.status).toBe(200)
+			expect(new Uint8Array(await second.arrayBuffer())).toEqual(thumbnail)
+			expect(images.inputCount()).toBe(1)
+		}
 	})
 
 	test('retransforms a thumbnail when the source cover changes', async () => {

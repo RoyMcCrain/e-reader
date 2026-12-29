@@ -48,7 +48,7 @@ const baseHeaders = {
 const idPattern = /^[a-f0-9]{64}$/
 const bookAssetPattern = /^\/api\/books\/([a-f0-9]{64})(\/cover)?$/
 const coverSizeLimit = 524_288
-const coverThumbnailWidths = [320, 400] as const
+const coverThumbnailWidths = [240, 320, 400] as const
 const defaultCoverThumbnailWidth = 400
 const coverThumbnailQuality = 80
 const coverThumbnailKey = (id: string, width: number) =>
