@@ -136,6 +136,8 @@ const SeriesCarousel = ({
 	const visibleCount = expanded
 		? books.length
 		: Math.min(initialVisibleCount, books.length)
+	const hiddenCount = books.length - visibleCount
+	const hiddenBasis = `calc(${hiddenCount} * (var(--shelf-card-w, clamp(140px, 18vw, 190px)) + 1.1rem) - 1.1rem)`
 	const expand = useCallback(() => setExpanded(true), [])
 	return (
 		<Carousel
@@ -145,20 +147,22 @@ const SeriesCarousel = ({
 			nextLabel={`${name}を次へ`}
 			onScroll={expand}
 		>
-			{books.map((book, index) =>
-				index >= visibleCount ? (
-					<li key={book.id} aria-hidden="true" />
-				) : (
-					<ShelfItem key={book.id} book={book} {...save}>
-						<BookshelfBook
-							book={book}
-							busyId={busyId}
-							openBook={openBook}
-							statuses={statuses}
-							onFocus={index === visibleCount - 1 ? expand : undefined}
-						/>
-					</ShelfItem>
-				),
+			{books.slice(0, visibleCount).map((book, index) => (
+				<ShelfItem key={book.id} book={book} {...save}>
+					<BookshelfBook
+						book={book}
+						busyId={busyId}
+						openBook={openBook}
+						statuses={statuses}
+						onFocus={index === visibleCount - 1 ? expand : undefined}
+					/>
+				</ShelfItem>
+			))}
+			{hiddenCount > 0 && (
+				<li
+					aria-hidden="true"
+					style={{ flexBasis: hiddenBasis, width: hiddenBasis }}
+				/>
 			)}
 		</Carousel>
 	)
