@@ -107,7 +107,11 @@ export const useShelfReveal = () => {
 						continue
 					}
 					pending.current.delete(entry.target)
-					if (!expanded.current.has(observed.key)) observed.setVisible(false)
+					if (
+						!expanded.current.has(observed.key) &&
+						!entry.target.contains(document.activeElement)
+					)
+						observed.setVisible(false)
 				}
 			},
 			{ root, rootMargin: ROOT_MARGIN },

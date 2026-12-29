@@ -716,6 +716,61 @@ test('keeps a long series in one scrollable carousel row at phone width', async 
 	).toBeVisible()
 })
 
+test('keeps focus in a shelf that scrolls offscreen', async ({ page }) => {
+	const fillerSeries = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12]
+	const fillers = fillerSeries.map((seriesNumber, index) => ({
+		id: (index + 1).toString(16).padStart(64, '0'),
+		name: `filler ${seriesNumber}.epub`,
+		format: 'epub',
+		size: 10,
+		series: `series-${String(seriesNumber).padStart(2, '0')}`,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}))
+	const targetSeries = 'series-04'
+	const targets = Array.from({ length: 8 }, (_, index) => ({
+		id: `f${index}`.padEnd(64, '0'),
+		name: `target ${index + 1}.epub`,
+		format: 'epub',
+		size: 10,
+		series: targetSeries,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}))
+	await mockLibrary(page, [...fillers, ...targets])
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.goto('/bookshelf')
+	await page
+		.getByRole('heading', { name: `${targetSeries} 8 冊` })
+		.scrollIntoViewIfNeeded()
+	const adjacentCard = page
+		.locator('[data-series-shelf="series-05"]')
+		.getByRole('button', { name: 'filler 5.epub、EPUB、未読' })
+	await page
+		.getByRole('heading', { name: 'series-05 1 冊' })
+		.scrollIntoViewIfNeeded()
+	await expect(adjacentCard).toBeVisible()
+	const card = page
+		.locator('[data-series-shelf="series-04"]')
+		.getByRole('button', { name: 'target 1.epub、EPUB、未読' })
+	await expect(card).toBeVisible()
+	await card.focus()
+
+	await page.evaluate(() => {
+		const scroller = document.querySelector('main')
+		if (scroller)
+			scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' })
+	})
+	await expect(
+		page.getByRole('button', { name: 'filler 12.epub、EPUB、未読' }),
+	).toBeVisible()
+	await expect(adjacentCard).toHaveCount(0)
+	await expect(card).toBeFocused()
+	await page.evaluate(() => {
+		const scroller = document.querySelector('main')
+		if (scroller) scroller.scrollTo({ top: 0, behavior: 'instant' })
+	})
+	await expect(card).toBeFocused()
+})
+
 test('keeps carousel scroll position when a filtered shelf becomes eager', async ({
 	page,
 }) => {
