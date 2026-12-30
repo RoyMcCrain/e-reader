@@ -1439,6 +1439,50 @@ test('bookshelf saves a named series without downloading volumes and removes onl
 	expect(state.saves).toEqual([separateBook])
 })
 
+test('series detail keeps an orphaned saved series when pressing save', async ({
+	page,
+}) => {
+	const seriesName = '失われたシリーズ'
+	const state = {
+		saves: [] as object[],
+		seriesSaves: [{ series: seriesName, savedAt: 1_999_999_999 }],
+	}
+	await mockLibrary(
+		page,
+		[
+			{
+				id: 'a'.repeat(64),
+				name: '別の本.epub',
+				format: 'epub',
+				size: 10,
+				series: '別のシリーズ',
+			},
+		],
+		undefined,
+		[],
+		state,
+	)
+	const writes: string[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'PUT' || request.method() === 'DELETE')
+			writes.push(`${request.method()} ${new URL(request.url()).pathname}`)
+	})
+	await page.goto(`/bookshelf/series?name=${encodeURIComponent(seriesName)}`)
+	await expect(page.getByText('0 冊')).toBeVisible()
+	await page
+		.getByRole('button', {
+			name: `${seriesName}シリーズを後で読むために保存`,
+			exact: true,
+		})
+		.click()
+	await expect
+		.poll(() => writes)
+		.toEqual([`PUT /api/read-later-series/${encodeURIComponent(seriesName)}`])
+	expect(state.seriesSaves).toEqual([
+		{ series: seriesName, savedAt: 2_000_000_000 },
+	])
+})
+
 test('series detail toggles the series and saves a volume as a book, preserving failed series removal', async ({
 	page,
 }) => {

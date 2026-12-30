@@ -73,8 +73,9 @@ export const useOfflineSaves = (
 			const series = parseReadLaterSeriesName(name)
 			if (series === undefined) return
 			const remote = readLaterStore.getSnapshot().sources?.remote
-			const saved =
-				remote?.series.some((entry) => entry.series === series) ?? false
+			const saved = mergeSavedSeries(books, remote?.series ?? []).some(
+				(entry) => entry.series === series,
+			)
 			settleSeries(
 				saved
 					? () => readLaterStore.removeSeries(series)
@@ -82,7 +83,7 @@ export const useOfflineSaves = (
 				saved ? seriesRemoveFailed : seriesSaveFailed,
 			)
 		},
-		[settleSeries],
+		[books, settleSeries],
 	)
 	const removeSeries = useCallback(
 		(name: string) => {
