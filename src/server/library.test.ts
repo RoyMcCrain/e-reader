@@ -31,6 +31,7 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 		options?: { customMetadata?: Record<string, string> }
 	}[] = []
 	const customMetadata: Record<string, Record<string, string> | undefined> = {}
+	let manifestTextReads = 0
 	const bytesFor = (value: string | Uint8Array) =>
 		typeof value === 'string' ? new TextEncoder().encode(value) : value
 	const etagFor = (bytes: Uint8Array) =>
@@ -57,7 +58,10 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 				size: bytes.byteLength,
 				etag: object.etag,
 				customMetadata: customMetadata[key],
-				text: async () => new TextDecoder().decode(bytes),
+				text: async () => {
+					if (key === 'library.json') manifestTextReads += 1
+					return new TextDecoder().decode(bytes)
+				},
 			}
 		},
 		head: async (key: string) => {
@@ -77,7 +81,7 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 			return { etag: etagFor(value) }
 		},
 	}
-	return { bucket, gets, puts }
+	return { bucket, gets, puts, manifestTextReads: () => manifestTextReads }
 }
 
 const zipOf = async (name: string, bytes: Uint8Array) => {
@@ -194,6 +198,92 @@ describe('handleLibrary', () => {
 			),
 		)
 		expect(await legacy.json()).toEqual({ books: [record] })
+	})
+
+	test('reuses a parsed manifest only while the R2 object version is unchanged', async () => {
+		const cachedBook = {
+			...record,
+			id: 'f'.repeat(64),
+			name: 'cached.zip',
+		}
+		const objects = {
+			'library.json': JSON.stringify({ books: [cachedBook] }),
+		}
+		const fixture = bucketFor(objects)
+		for (let request = 0; request < 2; request++) {
+			const listed = await handleLibrary(
+				await authorized('/api/books'),
+				envFor(fixture.bucket),
+			)
+			expect(listed.status).toBe(200)
+		}
+		expect(fixture.manifestTextReads()).toBe(1)
+
+		const changedBook = { ...cachedBook, name: 'changed.zip' }
+		objects['library.json'] = JSON.stringify({ books: [changedBook] })
+		const changed = await handleLibrary(
+			await authorized('/api/books'),
+			envFor(fixture.bucket),
+		)
+		expect(fixture.manifestTextReads()).toBe(2)
+		expect(await changed.json()).toEqual({ books: [changedBook] })
+	})
+
+	test('keeps the matched manifest version when cancellation interleaves', async () => {
+		const beforeBook = {
+			...record,
+			id: '1'.repeat(64),
+			name: 'before.zip',
+		}
+		const afterBook = { ...beforeBook, name: 'after.zip' }
+		let currentText = JSON.stringify({ books: [beforeBook] })
+		let currentEtag = 'before-manifest'
+		let releaseCancel!: () => void
+		const cancelGate = new Promise<void>((resolve) => {
+			releaseCancel = resolve
+		})
+		let cancelStarted!: () => void
+		const cancellation = new Promise<void>((resolve) => {
+			cancelStarted = resolve
+		})
+		const objectFor = (text: string, etag: string) => {
+			const bytes = new TextEncoder().encode(text)
+			const body = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.close()
+				},
+			})
+			const cancel = body.cancel.bind(body)
+			body.cancel = () => {
+				cancelStarted()
+				return cancelGate.then(() => cancel())
+			}
+			return {
+				body,
+				size: bytes.byteLength,
+				etag,
+				text: async () => text,
+			}
+		}
+		const bucket = {
+			get: async (key: string) =>
+				key === 'library.json' ? objectFor(currentText, currentEtag) : null,
+			head: async () => null,
+			put: async () => ({}),
+		} as LibraryEnv['BOOKS']
+		const env = envFor(bucket)
+		const first = await handleLibrary(await authorized('/api/books'), env)
+		expect(first.status).toBe(200)
+
+		const stalePromise = handleLibrary(await authorized('/api/books'), env)
+		await cancellation
+		currentText = JSON.stringify({ books: [afterBook] })
+		currentEtag = 'after-manifest'
+		const fresh = await handleLibrary(await authorized('/api/books'), env)
+		expect(await fresh.json()).toEqual({ books: [afterBook] })
+		releaseCancel()
+		const stale = await stalePromise
+		expect(await stale.json()).toEqual({ books: [beforeBook] })
 	})
 
 	test('lists valid unique authors beside the legacy author and omits an unusable list', async () => {

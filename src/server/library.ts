@@ -175,6 +175,10 @@ const parseManifest = (text: string): LibraryResponse | null => {
 		: null
 }
 
+// Workers commonly serve many covers and downloads from one isolate; keep only the
+// latest R2 object version, keyed by the validator R2 already provides.
+let manifestCache: { key: string; manifest: LibraryResponse | null } | undefined
+
 const readManifest = async (
 	bucket: R2BucketLike,
 ): Promise<LibraryResponse | null> => {
@@ -182,8 +186,16 @@ const readManifest = async (
 	if (!object) return { books: [] }
 	if (!Number.isSafeInteger(object.size) || object.size > 4 * 1024 * 1024)
 		return null
+	const cacheKey = object.etag ? `${object.etag}:${object.size}` : undefined
+	if (cacheKey !== undefined && manifestCache?.key === cacheKey) {
+		const cached = manifestCache.manifest
+		await object.body?.cancel().catch(() => undefined)
+		return cached
+	}
 	try {
-		return parseManifest(await object.text())
+		const manifest = parseManifest(await object.text())
+		if (cacheKey !== undefined) manifestCache = { key: cacheKey, manifest }
+		return manifest
 	} catch {
 		return null
 	}

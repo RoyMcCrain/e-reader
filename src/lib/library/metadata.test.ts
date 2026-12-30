@@ -4,6 +4,7 @@ import {
 	parseAuthorName,
 	parseReadLaterSeriesName,
 	parseSeriesName,
+	validBookMetadata,
 } from './metadata'
 
 describe('parseSeriesName', () => {
@@ -41,5 +42,33 @@ describe('parseAuthorName', () => {
 		expect(parseAuthorName('星野\n文')).toBeUndefined()
 		expect(parseAuthorName('星野 文\n')).toBeUndefined()
 		expect(parseAuthorName('あ'.repeat(241))).toBeUndefined()
+	})
+})
+
+describe('validBookMetadata uploadedAt', () => {
+	test('accepts exact UTC timestamps at calendar boundaries', () => {
+		for (const uploadedAt of [
+			'2024-02-29T23:59:59.999Z',
+			'2000-02-29T00:00:00Z',
+			'0000-02-29T00:00:00.1Z',
+			'2025-03-04T05:06:07.08Z',
+		])
+			expect(validBookMetadata({ uploadedAt })).toBe(true)
+	})
+
+	test('rejects impossible dates and times', () => {
+		for (const uploadedAt of [
+			'2023-02-29T00:00:00Z',
+			'1900-02-29T00:00:00Z',
+			'2025-04-31T00:00:00Z',
+			'2025-00-01T00:00:00Z',
+			'2025-13-01T00:00:00Z',
+			'2025-01-00T00:00:00Z',
+			'2025-01-32T00:00:00Z',
+			'2025-01-01T24:00:00Z',
+			'2025-01-01T23:60:00Z',
+			'2025-01-01T23:59:60Z',
+		])
+			expect(validBookMetadata({ uploadedAt })).toBe(false)
 	})
 })
