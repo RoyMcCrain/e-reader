@@ -1,4 +1,5 @@
 import { startTiming } from '#lib/performance'
+import { isRecord } from '#lib/record.ts'
 
 import { notifyCatalogDenied } from './catalog-access'
 import {
@@ -47,9 +48,6 @@ type Dependencies = {
 	) => Promise<CatalogCollection>
 	schedule: (run: () => void, delayMs: number) => () => void
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
 export const booksFromResponse = (value: unknown): CloudBook[] => {
 	if (!isRecord(value) || !Array.isArray(value.books))

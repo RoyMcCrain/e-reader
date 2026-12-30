@@ -1,3 +1,5 @@
+import { isRecord } from '#lib/record.ts'
+
 export type StoredStatus = 'reading' | 'finished'
 export type BookStatus = 'unread' | StoredStatus
 export type ReadingStatuses = Readonly<Record<string, StoredStatus>>
@@ -15,9 +17,6 @@ export const statusFilterOptions = [
 	{ value: 'finished', label: '完了' },
 ] as const
 export type StatusFilter = (typeof statusFilterOptions)[number]['value']
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const validBookId = (value: unknown): value is string =>
 	typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)

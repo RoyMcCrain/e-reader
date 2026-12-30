@@ -1,3 +1,5 @@
+import { isRecord } from '#lib/record.ts'
+
 export const reply = (
 	body: unknown,
 	status = 200,
@@ -24,9 +26,6 @@ export const isJsonRequest = (request: Request) =>
 		?.split(';', 1)[0]
 		?.trim()
 		.toLowerCase() === 'application/json'
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
 
 // null: the request has no body. undefined: the body exceeded `limit` bytes.
 export const readCappedBody = async (

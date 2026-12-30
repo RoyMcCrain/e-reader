@@ -1,5 +1,4 @@
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
+import { isRecord } from '#lib/record.ts'
 
 const bookIdPattern = /^[a-f0-9]{64}$/u
 

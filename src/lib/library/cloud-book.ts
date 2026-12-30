@@ -1,8 +1,7 @@
+import { isRecord } from '#lib/record.ts'
+
 import { validBookMetadata } from './metadata'
 import type { CloudBook } from './types'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
 export const validCloudBook = (value: unknown): value is CloudBook => {
 	if (!isRecord(value)) return false

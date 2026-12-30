@@ -3,6 +3,7 @@ import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { listOfflineSaves } from '#lib/library/offline-books'
 import type { OfflineSave } from '#lib/library/offline-books'
 import type { CloudBook } from '#lib/library/types'
+import { isRecord } from '#lib/record.ts'
 
 export interface ReadLaterEntry {
 	bookId: string
@@ -70,9 +71,6 @@ export const readLaterMetadata = ({
 	...(author === undefined ? {} : { author }),
 	...(authors === undefined ? {} : { authors }),
 })
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const validId = (value: unknown): value is string =>
 	typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)

@@ -1,7 +1,7 @@
+import { isRecord } from '#lib/record.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
 	isJsonRequest,
-	isRecord,
 	reply,
 	readJsonObject,
 	sameOrigin,
