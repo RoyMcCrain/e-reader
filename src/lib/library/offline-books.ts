@@ -1,5 +1,6 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { DBSchema } from 'idb'
 
+import { cachedDatabase } from '#lib/indexed-db'
 import { bookMimeType } from '#lib/library/book-format'
 import { parseBookGenre } from '#lib/library/genres'
 import {
@@ -26,7 +27,6 @@ interface OfflineBookDatabase extends DBSchema {
 	books: { key: string; value: OfflineSave }
 }
 
-let connection: Promise<IDBPDatabase<OfflineBookDatabase>> | undefined
 const validId = (value: unknown): value is string =>
 	typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
 const validFormat = (value: unknown): value is OfflineSave['format'] =>
@@ -77,27 +77,14 @@ const parseSave = (value: unknown): OfflineSave | undefined => {
 	}
 }
 
-const database = () => {
-	if (typeof indexedDB === 'undefined')
-		return Promise.reject(new Error('IndexedDB unavailable'))
-	connection ??= openDB<OfflineBookDatabase>('reader-offline-books', 1, {
-		upgrade(db) {
-			if (!db.objectStoreNames.contains('books'))
-				db.createObjectStore('books', { keyPath: 'bookId' })
-		},
-		blocking() {
-			void connection?.then((db) => db.close())
-			connection = undefined
-		},
-		terminated() {
-			connection = undefined
-		},
-	}).catch((error: unknown) => {
-		connection = undefined
-		throw error
-	})
-	return connection
-}
+const database = cachedDatabase<OfflineBookDatabase>(
+	'reader-offline-books',
+	1,
+	(db) => {
+		if (!db.objectStoreNames.contains('books'))
+			db.createObjectStore('books', { keyPath: 'bookId' })
+	},
+)
 
 export const listOfflineSaves = async (): Promise<OfflineSave[]> => {
 	const db = await database()

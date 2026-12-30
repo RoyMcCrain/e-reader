@@ -55,3 +55,17 @@ export const readCappedBody = async (
 	}
 	return new TextDecoder().decode(bytes)
 }
+
+export const readJsonObject = async (
+	request: Request,
+	limit: number,
+): Promise<Record<string, unknown> | 400 | 413> => {
+	const raw = await readCappedBody(request, limit)
+	if (raw === undefined) return 413
+	try {
+		const body: unknown = JSON.parse(raw ?? '')
+		return isRecord(body) ? body : 400
+	} catch {
+		return 400
+	}
+}

@@ -3,9 +3,8 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
 	isJsonRequest,
-	isRecord,
 	reply,
-	readCappedBody,
+	readJsonObject,
 	sameOrigin,
 	validBookId,
 } from '#server/http.ts'
@@ -24,17 +23,6 @@ const nowSeconds = () => Math.floor(Date.now() / 1000)
 
 const validReportedAt = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
-const readJson = async (request: Request) => {
-	const raw = await readCappedBody(request, 1024)
-	if (raw === undefined) return 413
-	try {
-		const body: unknown = JSON.parse(raw ?? '')
-		return isRecord(body) ? body : 400
-	} catch {
-		return 400
-	}
-}
 
 const selectStatus = (db: D1Database, userId: string, bookId: string) =>
 	db
@@ -151,7 +139,7 @@ const writeReadingStatus = async (
 ) => {
 	if (request.method === 'DELETE') return deleteStatus(db, userId, bookId)
 	if (!isJsonRequest(request)) return reply({ error: 'json required' }, 415)
-	const body = await readJson(request)
+	const body = await readJsonObject(request, 1024)
 	if (typeof body === 'number') return reply({ error: 'invalid payload' }, body)
 	if (request.method === 'POST')
 		return writeStartStatus(db, userId, bookId, body)

@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test'
 import { subscribeCatalogDenied } from './catalog-access'
 import { saveOfflineBook, removeOfflineBook } from './offline-books'
 import {
-	listReadLater,
 	listReadLaterState,
 	listLocalReadLater,
 	mergeReadLater,
@@ -170,10 +169,14 @@ describe('mergeSavedSeries', () => {
 })
 
 describe('listReadLaterState', () => {
-	test('parses book and series saves and skips malformed series rows', async () => {
+	test('parses book and series saves and skips malformed rows', async () => {
 		globalThis.fetch = (async () =>
 			jsonResponse(200, {
-				saves: [{ bookId: id(1), savedAt: 10 }],
+				saves: [
+					{ bookId: id(1), savedAt: 10 },
+					{ bookId: 'bad', savedAt: 10 },
+					{ bookId: id(2), savedAt: 0 },
+				],
 				seriesSaves: [
 					{ series: 'Saga/Part 1', savedAt: 20 },
 					{ series: '', savedAt: 20 },
@@ -211,6 +214,11 @@ describe('listReadLaterState', () => {
 		globalThis.fetch = (async () =>
 			jsonResponse(200, { seriesSaves: [] })) as typeof fetch
 		expect(await listReadLaterState()).toBeUndefined()
+
+		globalThis.fetch = (async () => {
+			throw new TypeError('offline')
+		}) as typeof fetch
+		expect(await listReadLaterState()).toBeUndefined()
 	})
 
 	test('announces catalog denial when access is rejected', async () => {
@@ -224,36 +232,6 @@ describe('listReadLaterState', () => {
 		expect(await listReadLaterState()).toBeUndefined()
 		expect(denials).toBe(1)
 		stop()
-	})
-})
-
-describe('listReadLater', () => {
-	test('returns parsed server entries and skips malformed rows', async () => {
-		globalThis.fetch = (async () =>
-			jsonResponse(200, {
-				saves: [
-					{ bookId: id(1), savedAt: 10 },
-					{ bookId: 'bad', savedAt: 10 },
-					{ bookId: id(2), savedAt: 0 },
-				],
-			})) as typeof fetch
-
-		expect(await listReadLater()).toEqual([{ bookId: id(1), savedAt: 10 }])
-	})
-
-	test('returns undefined for a non-ok response, a malformed body, or a network failure', async () => {
-		globalThis.fetch = (async () =>
-			jsonResponse(503, { error: 'x' })) as typeof fetch
-		expect(await listReadLater()).toBeUndefined()
-
-		globalThis.fetch = (async () =>
-			jsonResponse(200, { nope: 1 })) as typeof fetch
-		expect(await listReadLater()).toBeUndefined()
-
-		globalThis.fetch = (async () => {
-			throw new TypeError('offline')
-		}) as typeof fetch
-		expect(await listReadLater()).toBeUndefined()
 	})
 })
 
