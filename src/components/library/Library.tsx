@@ -51,11 +51,10 @@ export const Library = ({
 		() => new Set(savedBooks.map((save) => save.bookId)),
 		[savedBooks],
 	)
+	const deviceBookIds = useMemo(() => deviceBookIdsOf(savedBooks), [savedBooks])
 	// Every card below can tell whether its file is on this device.
 	const onDevice = (screen: ReactNode) => (
-		<DeviceBooksProvider bookIds={deviceBookIdsOf(savedBooks)}>
-			{screen}
-		</DeviceBooksProvider>
+		<DeviceBooksProvider bookIds={deviceBookIds}>{screen}</DeviceBooksProvider>
 	)
 
 	const openBook = useCallback(
