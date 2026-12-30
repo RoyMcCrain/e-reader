@@ -15,8 +15,7 @@ export interface BookFilters {
 }
 
 let titleCollator: Intl.Collator | undefined
-const normalize = (value: string) =>
-	value.normalize('NFKC').toLocaleLowerCase('ja')
+const normalize = (value: string) => value.normalize('NFKC').toLowerCase()
 // Reading order uses the kana when set; the display name only breaks equal readings.
 const titleKey = (book: CloudBook) => book.nameKana ?? book.name
 const compareSeries = (left: string, right: string) => {
@@ -68,8 +67,39 @@ const bookAuthors = (book: CloudBook) => {
 	]
 }
 
+const searchFieldCache = new WeakMap<CloudBook, readonly string[]>()
+const searchFields = (
+	book: CloudBook,
+	normalizeField: (value: string) => string,
+) => {
+	let fields = searchFieldCache.get(book)
+	if (fields === undefined) {
+		fields = [
+			book.name,
+			book.nameKana ?? '',
+			book.series ?? '',
+			book.seriesKana ?? '',
+			...bookAuthors(book),
+		].map(normalizeField)
+		searchFieldCache.set(book, fields)
+	}
+	return fields
+}
+
 export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
-	const terms = normalize(filters.query).trim().split(/\s+/u).filter(Boolean)
+	const normalizations = new Map<string, string>()
+	const normalizeOnce = (value: string) => {
+		let normalized = normalizations.get(value)
+		if (normalized === undefined) {
+			normalized = normalize(value)
+			normalizations.set(value, normalized)
+		}
+		return normalized
+	}
+	const terms = normalizeOnce(filters.query)
+		.trim()
+		.split(/\s+/u)
+		.filter(Boolean)
 	return books.filter((book) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
 		if (!matchesGenre(book, filters.genre)) return false
@@ -81,14 +111,9 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 		)
 			return false
 		if (terms.length === 0) return true
-		const fields = [
-			book.name,
-			book.nameKana ?? '',
-			book.series ?? '',
-			book.seriesKana ?? '',
-			...bookAuthors(book),
-		].map(normalize)
-		return terms.every((term) => fields.some((field) => field.includes(term)))
+		return terms.every((term) =>
+			searchFields(book, normalizeOnce).some((field) => field.includes(term)),
+		)
 	})
 }
 
