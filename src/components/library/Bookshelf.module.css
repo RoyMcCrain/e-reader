@@ -291,7 +291,6 @@
 }
 .book {
 	position: relative;
-	display: grid;
 	width: 100%;
 	min-width: 145px;
 	padding: 0;
@@ -302,10 +301,13 @@
 	text-decoration: none;
 	cursor: pointer;
 }
-.book > .cover {
+.book[data-status] {
+	display: grid;
+}
+.book[data-status] > .cover {
 	grid-area: 1 / 1;
 }
-.book > .cardTitle {
+.book[data-status] > .cardTitle {
 	grid-area: 2 / 1;
 }
 .cover {
