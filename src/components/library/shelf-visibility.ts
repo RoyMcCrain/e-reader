@@ -1,95 +1,159 @@
-import { startTransition, useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 
 // The first sections render without waiting for the observer, so the first screen is never empty.
 export const EAGER_SHELF_COUNT = 3
 
-// Loads shelves about one screen ahead of the scroller so their cards are ready before they
-// scroll in. Percentages resolve against the root's height for the top and bottom margins.
-const ROOT_MARGIN = '100% 0px'
+// Render a little ahead downward, but do not spend frames on shelves a fast fling only passes through.
+const ROOT_MARGIN = '0px 0px 25% 0px'
+const REVEAL_BATCH_MS = 50
+const SCROLL_SETTLE_MS = 120
+const FAST_SCROLL_PX_PER_MS = 4
 
 export const shouldRenderShelfBody = ({
 	lazy,
 	index,
-	key,
 	revealed,
 }: {
 	lazy: boolean
 	index: number
-	key: string
-	revealed: ReadonlySet<string>
-}) => !lazy || index < EAGER_SHELF_COUNT || revealed.has(key)
-
-// Returns the same set when nothing is new, so React state does not update.
-export const addRevealed = (
-	revealed: ReadonlySet<string>,
-	keys: readonly string[],
-) => {
-	const fresh = keys.filter((key) => !revealed.has(key))
-	if (fresh.length === 0) return revealed
-	return new Set([...revealed, ...fresh])
-}
+	revealed: boolean
+}) => !lazy || index < EAGER_SHELF_COUNT || revealed
 
 export type ShelfObserveRef = (
 	element: HTMLElement | null,
 ) => (() => void) | undefined
 
 // One observer per list, rooted at the enclosing `main` scroller and created by the first section.
-// `lazy` is true wherever IntersectionObserver exists (and on the server), so server HTML,
-// hydration and later renders show the same eager shelves and never drop built carousels.
-// `observeShelf(key)` returns a callback ref that reveals that shelf once it nears the scroller.
+// Each shelf owns its render state, so visibility changes never reconcile every other shelf.
+// During a fast fling, rendering waits until the scroll slows or settles; offscreen shelves still unmount.
 export const useShelfReveal = () => {
-	const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set())
 	const observer = useRef<IntersectionObserver | null>(null)
-	const keys = useRef(new Map<Element, string>())
+	const callbacks = useRef(
+		new Map<Element, { key: string; setVisible: (visible: boolean) => void }>(),
+	)
+	// Horizontally expanded carousels keep their scroll position, so they are never virtualized away.
+	const expanded = useRef(new Set<string>())
+	const intersecting = useRef(new Map<Element, boolean>())
+	const pending = useRef(new Set<Element>())
+	const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+		undefined,
+	)
+	const stopObserver = useRef<() => void>(() => {})
 	const ensureObserver = useCallback((element: Element) => {
 		if (observer.current) return observer.current
 		const root = element.closest<HTMLElement>('main')
+		let velocity = 0
+		let fast = false
+		let lastTime = performance.now()
+		let lastTop = root?.scrollTop ?? 0
+		let settleTimer: ReturnType<typeof setTimeout> | undefined
+		const flushPending = () => {
+			flushTimer.current = undefined
+			for (const element of [...pending.current]) {
+				pending.current.delete(element)
+				callbacks.current.get(element)?.setVisible(true)
+			}
+		}
+		const scheduleFlush = () => {
+			if (flushTimer.current !== undefined) return
+			flushTimer.current = setTimeout(flushPending, REVEAL_BATCH_MS)
+		}
+		const stopFlush = () => {
+			if (flushTimer.current === undefined) return
+			clearTimeout(flushTimer.current)
+			flushTimer.current = undefined
+		}
+		const flushVisible = () => {
+			for (const [element, visible] of intersecting.current) {
+				if (visible) callbacks.current.get(element)?.setVisible(true)
+			}
+			pending.current.clear()
+		}
+		const settleScroll = () => {
+			settleTimer = undefined
+			velocity = 0
+			fast = false
+			flushVisible()
+		}
+		const onScroll = () => {
+			if (!root) return
+			const now = performance.now()
+			const elapsed = now - lastTime
+			const top = root.scrollTop
+			if (elapsed > 0) {
+				const instantaneous = Math.abs(top - lastTop) / elapsed
+				velocity =
+					velocity === 0 ? instantaneous : velocity * 0.6 + instantaneous * 0.4
+			}
+			lastTime = now
+			lastTop = top
+			const nextFast = velocity > FAST_SCROLL_PX_PER_MS
+			if (fast && !nextFast) flushVisible()
+			fast = nextFast
+			if (settleTimer !== undefined) clearTimeout(settleTimer)
+			settleTimer = setTimeout(settleScroll, SCROLL_SETTLE_MS)
+		}
 		const shared = new IntersectionObserver(
 			(entries) => {
-				const visible: string[] = []
 				for (const entry of entries) {
-					if (!entry.isIntersecting) continue
-					const key = keys.current.get(entry.target)
-					shared.unobserve(entry.target)
-					keys.current.delete(entry.target)
-					if (key !== undefined) visible.push(key)
-				}
-				if (visible.length > 0)
-					startTransition(() => {
-						setRevealed((prev) => addRevealed(prev, visible))
-					})
-				if (keys.current.size === 0) {
-					shared.disconnect()
-					observer.current = null
+					const observed = callbacks.current.get(entry.target)
+					if (!observed) continue
+					intersecting.current.set(entry.target, entry.isIntersecting)
+					if (entry.isIntersecting) {
+						if (!fast) {
+							pending.current.add(entry.target)
+							scheduleFlush()
+						}
+						continue
+					}
+					pending.current.delete(entry.target)
+					if (
+						!expanded.current.has(observed.key) &&
+						!entry.target.contains(document.activeElement)
+					)
+						observed.setVisible(false)
 				}
 			},
 			{ root, rootMargin: ROOT_MARGIN },
 		)
+		const stop = () => {
+			if (settleTimer !== undefined) clearTimeout(settleTimer)
+			stopFlush()
+			pending.current.clear()
+			intersecting.current.clear()
+			root?.removeEventListener('scroll', onScroll)
+			shared.disconnect()
+			observer.current = null
+		}
+		root?.addEventListener('scroll', onScroll, { passive: true })
+		stopObserver.current = stop
 		observer.current = shared
 		return shared
 	}, [])
 	const observeShelf = useCallback(
-		(key: string): ShelfObserveRef =>
+		(key: string, setVisible: (visible: boolean) => void): ShelfObserveRef =>
 			(element) => {
 				if (!element || typeof IntersectionObserver === 'undefined')
 					return undefined
 				const shared = ensureObserver(element)
-				keys.current.set(element, key)
+				callbacks.current.set(element, { key, setVisible })
 				shared.observe(element)
 				return () => {
+					pending.current.delete(element)
+					intersecting.current.delete(element)
 					shared.unobserve(element)
-					keys.current.delete(element)
-					if (keys.current.size === 0) {
-						shared.disconnect()
-						observer.current = null
-					}
+					callbacks.current.delete(element)
+					if (callbacks.current.size === 0) stopObserver.current()
 				}
 			},
 		[ensureObserver],
 	)
+	const markShelfExpanded = useCallback((key: string) => {
+		expanded.current.add(key)
+	}, [])
 	return {
 		lazy: typeof window === 'undefined' || 'IntersectionObserver' in window,
-		revealed,
 		observeShelf,
+		markShelfExpanded,
 	}
 }

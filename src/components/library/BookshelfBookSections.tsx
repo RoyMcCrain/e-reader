@@ -1,6 +1,7 @@
 import { defaultStringifySearch, useNavigate } from '@tanstack/react-router'
 import {
 	memo,
+	startTransition,
 	useCallback,
 	useMemo,
 	useState,
@@ -16,6 +17,7 @@ import type { BookActions, SaveProps } from '#components/library/BookCard'
 import { Carousel } from '#components/library/Carousel'
 import { isPlainClick } from '#components/library/plain-click'
 import {
+	EAGER_SHELF_COUNT,
 	shouldRenderShelfBody,
 	useShelfReveal,
 } from '#components/library/shelf-visibility'
@@ -125,12 +127,14 @@ const SeriesCarousel = ({
 	busyId,
 	openBook,
 	statuses,
+	onExpanded,
 	...save
 }: SaveProps &
 	BookActions & {
 		name: string
 		books: CloudBook[]
 		initialVisibleCount: number
+		onExpanded?: () => void
 	}) => {
 	const [expanded, setExpanded] = useState(false)
 	const visibleCount = expanded
@@ -138,7 +142,10 @@ const SeriesCarousel = ({
 		: Math.min(initialVisibleCount, books.length)
 	const hiddenCount = books.length - visibleCount
 	const hiddenBasis = `calc(${hiddenCount} * (var(--shelf-card-w, clamp(140px, 18vw, 190px)) + 1.1rem) - 1.1rem)`
-	const expand = useCallback(() => setExpanded(true), [])
+	const expand = useCallback(() => {
+		setExpanded(true)
+		onExpanded?.()
+	}, [onExpanded])
 	return (
 		<Carousel
 			className={styles.carousel}
@@ -182,17 +189,24 @@ const seriesKey = (group: SeriesGroup) =>
 	group.series === undefined ? 'unassigned' : `series:${group.series}`
 
 // The heading always renders; the carousel waits for the shared observer unless it is eager.
-// Receives only a boolean, so revealing one shelf does not change the props of the others.
+// Each shelf owns its reveal state, so revealing one shelf does not reconcile the others.
 const SeriesShelf = memo(function SeriesShelf({
 	group,
-	rendered,
+	lazy,
+	index,
 	observeShelf,
+	markShelfExpanded,
 	openSeries,
 	...props
 }: Omit<SeriesShelvesProps, 'groups'> & {
 	group: SeriesGroup
-	rendered: boolean
-	observeShelf: (key: string) => ShelfObserveRef
+	lazy: boolean
+	index: number
+	observeShelf: (
+		key: string,
+		setVisible: (visible: boolean) => void,
+	) => ShelfObserveRef
+	markShelfExpanded: (key: string) => void
 	openSeries: (series: string | undefined) => void
 	initialVisibleCount: number
 }) {
@@ -205,8 +219,25 @@ const SeriesShelf = memo(function SeriesShelf({
 		initialVisibleCount,
 		...save
 	} = props
+	const [revealed, setRevealed] = useState(false)
+	const setShelfVisible = useCallback((visible: boolean) => {
+		startTransition(() => {
+			setRevealed(visible)
+		})
+	}, [])
 	const key = seriesKey(group)
-	const observe = useMemo(() => observeShelf(key), [observeShelf, key])
+	const markExpanded = useCallback(() => {
+		markShelfExpanded(key)
+		setShelfVisible(true)
+	}, [key, markShelfExpanded, setShelfVisible])
+	const observe = useMemo(
+		() =>
+			lazy && index >= EAGER_SHELF_COUNT
+				? observeShelf(key, setShelfVisible)
+				: undefined,
+		[lazy, index, key, observeShelf, setShelfVisible],
+	)
+	const rendered = shouldRenderShelfBody({ lazy, index, revealed })
 	const saveSeries = parseReadLaterSeriesName(group.series)
 	const name = group.series ?? 'シリーズ未設定'
 	return (
@@ -248,6 +279,7 @@ const SeriesShelf = memo(function SeriesShelf({
 					busyId={busyId}
 					openBook={openBook}
 					statuses={statuses}
+					onExpanded={markExpanded}
 					{...save}
 				/>
 			) : (
@@ -258,7 +290,7 @@ const SeriesShelf = memo(function SeriesShelf({
 })
 
 const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
-	const { lazy, revealed, observeShelf } = useShelfReveal()
+	const { lazy, observeShelf, markShelfExpanded } = useShelfReveal()
 	const initialVisibleCount = useSyncExternalStore(
 		subscribeCarouselWidth,
 		carouselInitialCount,
@@ -277,13 +309,10 @@ const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 		<SeriesShelf
 			key={seriesKey(group)}
 			group={group}
-			rendered={shouldRenderShelfBody({
-				lazy,
-				index,
-				key: seriesKey(group),
-				revealed,
-			})}
+			lazy={lazy}
+			index={index}
 			observeShelf={observeShelf}
+			markShelfExpanded={markShelfExpanded}
 			openSeries={openSeries}
 			initialVisibleCount={initialVisibleCount}
 			{...props}
