@@ -34,6 +34,36 @@ const mockBooks = async (
 	)
 }
 
+// Pseudo-elements have no boundingClientRect, so read their box through CDP.
+const pseudoBorderBox = async (
+	page: import('@playwright/test').Page,
+	locator: import('@playwright/test').Locator,
+	pseudoType: 'before' | 'after',
+) => {
+	await locator.evaluate((element) =>
+		element.setAttribute('data-pseudo-target', ''),
+	)
+	const cdp = await page.context().newCDPSession(page)
+	await cdp.send('DOM.enable')
+	const { root } = await cdp.send('DOM.getDocument', {
+		depth: 0,
+		pierce: true,
+	})
+	const { nodeId } = await cdp.send('DOM.querySelector', {
+		nodeId: root.nodeId,
+		selector: '[data-pseudo-target]',
+	})
+	const { node } = await cdp.send('DOM.describeNode', { nodeId })
+	const pseudo = node.pseudoElements?.find(
+		(candidate: { pseudoType?: string }) => candidate.pseudoType === pseudoType,
+	)
+	if (!pseudo) throw new Error(`missing ::${pseudoType}`)
+	const { model } = await cdp.send('DOM.getBoxModel', { nodeId: pseudo.nodeId })
+	const xs = model.border.filter((_: number, index: number) => index % 2 === 0)
+	const ys = model.border.filter((_: number, index: number) => index % 2 === 1)
+	return { left: Math.min(...xs), bottom: Math.max(...ys) }
+}
+
 test('top previews at most ten new books', async ({ page }) => {
 	await mockBooks(page, books)
 	await page.route('**/api/reading-status', (route) =>
@@ -82,6 +112,57 @@ test('top previews at most ten new books', async ({ page }) => {
 	await expect(page.getByRole('link', { name: '本棚を開く' })).toHaveCount(0)
 	await expect(page.getByText('ランダムピックアップ')).toHaveCount(0)
 	await expect(page.getByText(/物語の中へ/)).toHaveCount(0)
+})
+
+test('top keeps the finished icon inside a recent book cover', async ({
+	page,
+}) => {
+	const read = {
+		id: 'd'.repeat(64),
+		name: '単独.epub',
+		format: 'epub',
+		size: 10,
+		uploadedAt: '2024-01-01T00:00:00Z',
+	}
+	await mockBooks(page, [read])
+	await page.route('**/api/reading-positions', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				positions: [{ bookId: read.id, updatedAt: 1_800_000_000 }],
+			}),
+		}),
+	)
+	await page.route('**/api/reading-status', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				statuses: [{ bookId: read.id, status: 'finished' }],
+			}),
+		}),
+	)
+	await page.goto('/')
+	const recent = page.getByRole('region', { name: '最近読んだ本' })
+	const finished = recent.getByRole('link', {
+		name: '単独.epub、EPUB、完了',
+	})
+	await expect(finished).toBeVisible()
+	const coverBox = await finished
+		.locator('span[aria-hidden="true"]')
+		.first()
+		.boundingBox()
+	const badgeBox = await pseudoBorderBox(page, finished, 'before')
+	const rootFontSize = await page.evaluate(() =>
+		Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+	)
+	const inset = rootFontSize * 0.55
+	expect(coverBox).not.toBeNull()
+	expect(
+		Math.abs(coverBox!.y + coverBox!.height - badgeBox.bottom - inset),
+	).toBeLessThan(1)
+	expect(Math.abs(badgeBox.left - coverBox!.x - inset)).toBeLessThan(1)
 })
 
 test('top keeps preview sections in the skeleton until recency settles', async ({

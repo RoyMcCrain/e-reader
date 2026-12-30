@@ -267,7 +267,6 @@
 }
 .carousel .book {
 	min-width: 0;
-	display: block;
 }
 .layout :is(button, a, select, input):focus-visible {
 	outline: 3px solid var(--focus);
@@ -301,6 +300,15 @@
 	text-align: left;
 	text-decoration: none;
 	cursor: pointer;
+}
+.book[data-status] {
+	display: grid;
+}
+.book[data-status] > .cover {
+	grid-area: 1 / 1;
+}
+.book[data-status] > .cardTitle {
+	grid-area: 2 / 1;
 }
 .cover {
 	position: relative;
@@ -358,24 +366,24 @@
 .book[data-status]::before,
 .book[data-status]::after {
 	content: '';
-	position: absolute;
+	grid-area: 1 / 1;
+	align-self: end;
+	justify-self: start;
 	pointer-events: none;
 	z-index: 2;
 }
 .book[data-status]::before {
-	bottom: 3.55rem;
-	left: 0.55rem;
 	width: 1.6rem;
 	height: 1.6rem;
+	margin: 0 0 0.55rem 0.55rem;
 	border-radius: 50%;
 	background: var(--paper-glass);
 	box-shadow: 0 1px 4px var(--cover-shadow-soft);
 }
 .book[data-status]::after {
-	bottom: 3.85rem;
-	left: 0.85rem;
 	width: 1rem;
 	height: 1rem;
+	margin: 0 0 0.85rem 0.85rem;
 	background: currentcolor;
 	mask-position: center;
 	mask-repeat: no-repeat;
