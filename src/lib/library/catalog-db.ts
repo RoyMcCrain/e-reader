@@ -1,7 +1,11 @@
 import type { DBSchema } from 'idb'
 
 import { cachedDatabase } from '#lib/indexed-db'
-import { validBookMetadata } from '#lib/library/metadata'
+import {
+	sameBook,
+	sameBooksInOrder,
+	validCloudBook,
+} from '#lib/library/cloud-book'
 import type { CloudBook } from '#lib/library/types'
 
 export type StoredBook = CloudBook & { position: number }
@@ -58,39 +62,11 @@ type CatalogStorage = {
 	) => () => void
 }
 
-const validId = (id: unknown) =>
-	typeof id === 'string' && /^[a-f\d]{64}$/i.test(id)
-const validFormat = (format: unknown) => format === 'epub' || format === 'zip'
-const validSize = (size: unknown) =>
-	typeof size === 'number' && Number.isFinite(size) && size >= 0
 const validStoredBook = (value: unknown): value is StoredBook => {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-	const row = value as Record<string, unknown>
-	return (
-		validId(row.id) &&
-		typeof row.name === 'string' &&
-		validFormat(row.format) &&
-		validSize(row.size) &&
-		validBookMetadata(row) &&
-		typeof row.position === 'number' &&
-		Number.isFinite(row.position)
-	)
+	if (!validCloudBook(value)) return false
+	const position = (value as StoredBook).position
+	return typeof position === 'number' && Number.isFinite(position)
 }
-
-const sameValue = (left: unknown, right: unknown) =>
-	left === right || JSON.stringify(left) === JSON.stringify(right)
-const sameRow = (left: StoredBook, right: StoredBook) => {
-	const a = left as unknown as Record<string, unknown>
-	const b = right as unknown as Record<string, unknown>
-	const keys = Object.keys(a)
-	return (
-		keys.length === Object.keys(b).length &&
-		keys.every((key) => key in b && sameValue(a[key], b[key]))
-	)
-}
-const sameRows = (next: StoredBook[], current: StoredBook[]) =>
-	next.length === current.length &&
-	next.every((row, index) => sameRow(row, current[index]!))
 
 const createCatalogCollection = (
 	queryFn: (signal: AbortSignal) => Promise<StoredBook[]>,
@@ -136,7 +112,7 @@ const createCatalogCollection = (
 		return writeChain
 	}
 	const replaceRows = (rows: StoredBook[]) => {
-		if (sameRows(rows, sortedRows())) return false
+		if (sameBooksInOrder(rows, sortedRows())) return false
 		state.clear()
 		for (const row of rows) state.set(row.id, row)
 		revision += 1
@@ -236,7 +212,7 @@ const createCatalogCollection = (
 				mutate(() => {
 					for (const book of books) {
 						const current = state.get(book.id)
-						if (!current || !sameRow(current, book)) revision += 1
+						if (!current || !sameBook(current, book)) revision += 1
 						state.set(book.id, book)
 					}
 				}),
