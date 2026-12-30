@@ -37,16 +37,6 @@ describe('buildLargeLibrary', () => {
 		).toHaveLength(1)
 	})
 
-	test('includes the initial shelf probe in the first series', async () => {
-		const library = await buildLargeLibrary({ count: 12, epub: smallEpub })
-		const probe = library.books.filter(
-			(book) => book.name === perfTargets.large.shelfName,
-		)
-
-		expect(probe).toHaveLength(1)
-		expect(probe[0]!.series).toBe('シリーズ1')
-	})
-
 	test('finds only the target with the search text the journey types', async () => {
 		const library = await buildLargeLibrary({ count: 5000, epub: smallEpub })
 

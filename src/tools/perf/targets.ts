@@ -2,15 +2,12 @@
 export const perfTargets = {
 	sample: {
 		name: '海辺の図書館.epub',
-		shelfName: '海辺の図書館.epub',
 		search: '海辺',
 		turns: 3,
 		timeout: 15000,
 	},
 	large: {
 		name: '大容量サンプル.epub',
-		// The open target is deep in the shelf; this first-series card measures initial shelf rendering.
-		shelfName: '01_シリーズ1.epub',
 		search: '大容量サンプル',
 		turns: 10,
 		timeout: 60000,
