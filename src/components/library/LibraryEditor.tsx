@@ -1,8 +1,8 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useRef, useState } from 'react'
 
+import { useBookEditSubmit } from '#components/library/use-book-edit-submit'
 import { Icon } from '#components/reader/Icon'
-import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import {
 	checkedBooksChange,
 	draftFor,
@@ -165,10 +165,7 @@ const BookPicker = ({
 export const LibraryEditor = ({ books }: LibraryEditorProps) => {
 	const dialog = useRef<HTMLDialogElement>(null)
 	const [selected, setSelected] = useState<Set<string>>(new Set())
-	const [saving, setSaving] = useState(false)
-	const [error, setError] = useState('')
-	// A ref closes the gap between two rapid submits before the state update lands.
-	const inFlight = useRef(false)
+	const { saving, error, setError, inFlight, submitEdit } = useBookEditSubmit()
 	const single = selected.size === 1
 	const singleBook = single
 		? books.find((book) => selected.has(book.id))
@@ -178,24 +175,11 @@ export const LibraryEditor = ({ books }: LibraryEditorProps) => {
 		onSubmit: async ({ value }) => {
 			const request = checkedBooksChange([...selected], value, singleBook)
 			if (inFlight.current || !request) return
-			inFlight.current = true
-			setSaving(true)
-			setError('')
-			try {
-				const result = await saveBookEdit(request)
-				if (!result.ok) {
-					setError(editFailureMessage(result.status))
-					return
-				}
+			await submitEdit(request, () => {
 				setSelected(new Set())
 				// The catalog store already holds the committed list.
 				form.reset(emptyEditForm)
-			} catch {
-				setError(editFailureMessage(0))
-			} finally {
-				inFlight.current = false
-				setSaving(false)
-			}
+			})
 		},
 	})
 	const values = useStore(form.store, (state) => state.values)

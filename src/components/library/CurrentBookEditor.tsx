@@ -1,10 +1,11 @@
 import { useForm, useStore } from '@tanstack/react-form'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { statusIcons } from '#components/library/BookCard'
+import { useBookEditSubmit } from '#components/library/use-book-edit-submit'
 import { useReadingStatuses } from '#components/library/use-reading-statuses'
 import { Icon } from '#components/reader/Icon'
-import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
+import { editFailureMessage } from '#lib/library/book-edit-client'
 import {
 	buildCurrentBookChange,
 	currentBookValues,
@@ -116,26 +117,15 @@ const CurrentBookForm = ({
 	book: CloudBook
 	onSaved: (book: CloudBook) => void
 }) => {
-	const [saving, setSaving] = useState(false)
-	const [error, setError] = useState('')
+	const { saving, error, setError, inFlight, submitEdit } = useBookEditSubmit()
 	const [saved, setSaved] = useState(false)
-	// A ref closes the gap between two rapid submits before the state update lands.
-	const inFlight = useRef(false)
 	const form = useForm({
 		defaultValues: currentBookValues(book),
 		onSubmit: async ({ value }: { value: CurrentBookValues }) => {
 			const request = buildCurrentBookChange(book, value)
 			if (inFlight.current || !request) return
-			inFlight.current = true
-			setSaving(true)
-			setError('')
 			setSaved(false)
-			try {
-				const result = await saveBookEdit(request)
-				if (!result.ok) {
-					setError(editFailureMessage(result.status))
-					return
-				}
+			await submitEdit(request, (result) => {
 				const committed = result.books.find((entry) => entry.id === book.id)
 				if (!committed) {
 					setError(editFailureMessage(0))
@@ -144,12 +134,7 @@ const CurrentBookForm = ({
 				form.reset(currentBookValues(committed))
 				setSaved(true)
 				onSaved(committed)
-			} catch {
-				setError(editFailureMessage(0))
-			} finally {
-				inFlight.current = false
-				setSaving(false)
-			}
+			})
 		},
 	})
 	const values = useStore(form.store, (state) => state.values)
