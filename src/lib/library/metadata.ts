@@ -1,6 +1,7 @@
 const singleLinePattern = /^[^\p{Cc}]{1,240}$/u
 const timestampPattern =
-	/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z$/
+	/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/
+const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
 const validSingleLine = (value: unknown): value is string =>
 	typeof value === 'string' &&
@@ -37,11 +38,22 @@ const validUploadedAt = (value: unknown) => {
 	if (typeof value !== 'string') return false
 	const match = timestampPattern.exec(value)
 	if (!match) return false
-	const milliseconds = (match[2] ?? '').padEnd(3, '0')
-	const date = new Date(value)
+	const year = Number(match[1])
+	const month = Number(match[2])
+	const day = Number(match[3])
+	const hour = Number(match[4])
+	const minute = Number(match[5])
+	const second = Number(match[6])
+	const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+	const maxDay = month === 2 && leap ? 29 : (monthDays[month - 1] ?? Number.NaN)
 	return (
-		Number.isFinite(date.getTime()) &&
-		date.toISOString() === `${match[1]}.${milliseconds}Z`
+		month >= 1 &&
+		month <= 12 &&
+		day >= 1 &&
+		day <= maxDay &&
+		hour < 24 &&
+		minute < 60 &&
+		second < 60
 	)
 }
 

@@ -31,6 +31,7 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 		options?: { customMetadata?: Record<string, string> }
 	}[] = []
 	const customMetadata: Record<string, Record<string, string> | undefined> = {}
+	let manifestTextReads = 0
 	const bytesFor = (value: string | Uint8Array) =>
 		typeof value === 'string' ? new TextEncoder().encode(value) : value
 	const etagFor = (bytes: Uint8Array) =>
@@ -57,7 +58,10 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 				size: bytes.byteLength,
 				etag: object.etag,
 				customMetadata: customMetadata[key],
-				text: async () => new TextDecoder().decode(bytes),
+				text: async () => {
+					if (key === 'library.json') manifestTextReads += 1
+					return new TextDecoder().decode(bytes)
+				},
 			}
 		},
 		head: async (key: string) => {
@@ -77,7 +81,7 @@ const bucketFor = (objects: Record<string, string | Uint8Array> = {}) => {
 			return { etag: etagFor(value) }
 		},
 	}
-	return { bucket, gets, puts }
+	return { bucket, gets, puts, manifestTextReads: () => manifestTextReads }
 }
 
 const zipOf = async (name: string, bytes: Uint8Array) => {
@@ -194,6 +198,35 @@ describe('handleLibrary', () => {
 			),
 		)
 		expect(await legacy.json()).toEqual({ books: [record] })
+	})
+
+	test('reuses a parsed manifest only while the R2 object version is unchanged', async () => {
+		const cachedBook = {
+			...record,
+			id: 'f'.repeat(64),
+			name: 'cached.zip',
+		}
+		const objects = {
+			'library.json': JSON.stringify({ books: [cachedBook] }),
+		}
+		const fixture = bucketFor(objects)
+		for (let request = 0; request < 2; request++) {
+			const listed = await handleLibrary(
+				await authorized('/api/books'),
+				envFor(fixture.bucket),
+			)
+			expect(listed.status).toBe(200)
+		}
+		expect(fixture.manifestTextReads()).toBe(1)
+
+		const changedBook = { ...cachedBook, name: 'changed.zip' }
+		objects['library.json'] = JSON.stringify({ books: [changedBook] })
+		const changed = await handleLibrary(
+			await authorized('/api/books'),
+			envFor(fixture.bucket),
+		)
+		expect(fixture.manifestTextReads()).toBe(2)
+		expect(await changed.json()).toEqual({ books: [changedBook] })
 	})
 
 	test('lists valid unique authors beside the legacy author and omits an unusable list', async () => {
