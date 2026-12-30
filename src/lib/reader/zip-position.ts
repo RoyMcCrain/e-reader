@@ -1,6 +1,10 @@
-export const ZIP_POSITIONS_KEY = 'shiori.reader.zip-positions.v1'
+import {
+	readLocalBookRecords,
+	validBookId,
+	writeLocalBookRecords,
+} from '#lib/reader/local-book-records'
 
-const MAX_BOOKS = 200
+export const ZIP_POSITIONS_KEY = 'shiori.reader.zip-positions.v1'
 
 interface ZipPosition {
 	lead: number
@@ -8,8 +12,6 @@ interface ZipPosition {
 }
 type ZipPositions = Record<string, ZipPosition>
 
-const validBookId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
 const validIndex = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) >= 0
 
@@ -19,36 +21,8 @@ const validPosition = (value: unknown): value is ZipPosition =>
 	validIndex((value as ZipPosition).lead) &&
 	Number.isFinite((value as ZipPosition).updatedAt)
 
-const readAll = (): ZipPositions => {
-	try {
-		const stored = globalThis.localStorage?.getItem(ZIP_POSITIONS_KEY)
-		const parsed: unknown = stored ? JSON.parse(stored) : {}
-		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-			return {}
-		return Object.fromEntries(
-			Object.entries(parsed).filter(
-				([key, value]) => validBookId(key) && validPosition(value),
-			),
-		)
-	} catch {
-		return {}
-	}
-}
-
-// Oldest first; ties keep insertion order, so the book just written survives.
-const writeAll = (positions: ZipPositions) => {
-	const entries = Object.entries(positions).sort(
-		([, left], [, right]) => left.updatedAt - right.updatedAt,
-	)
-	try {
-		globalThis.localStorage?.setItem(
-			ZIP_POSITIONS_KEY,
-			JSON.stringify(Object.fromEntries(entries.slice(-MAX_BOOKS))),
-		)
-	} catch {
-		// Storage can be disabled or full; the reader still opens from page one.
-	}
-}
+const readAll = (): ZipPositions =>
+	readLocalBookRecords(ZIP_POSITIONS_KEY, validPosition)
 
 export const loadZipLead = (
 	bookId: string,
@@ -65,5 +39,5 @@ export const saveZipLead = (bookId: string, lead: number): void => {
 	const positions = readAll()
 	delete positions[bookId]
 	positions[bookId] = { lead, updatedAt: Date.now() }
-	writeAll(positions)
+	writeLocalBookRecords(ZIP_POSITIONS_KEY, positions)
 }
