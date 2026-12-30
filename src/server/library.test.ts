@@ -229,6 +229,63 @@ describe('handleLibrary', () => {
 		expect(await changed.json()).toEqual({ books: [changedBook] })
 	})
 
+	test('keeps the matched manifest version when cancellation interleaves', async () => {
+		const beforeBook = {
+			...record,
+			id: '1'.repeat(64),
+			name: 'before.zip',
+		}
+		const afterBook = { ...beforeBook, name: 'after.zip' }
+		let currentText = JSON.stringify({ books: [beforeBook] })
+		let currentEtag = 'before-manifest'
+		let releaseCancel!: () => void
+		const cancelGate = new Promise<void>((resolve) => {
+			releaseCancel = resolve
+		})
+		let cancelStarted!: () => void
+		const cancellation = new Promise<void>((resolve) => {
+			cancelStarted = resolve
+		})
+		const objectFor = (text: string, etag: string) => {
+			const bytes = new TextEncoder().encode(text)
+			const body = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.close()
+				},
+			})
+			const cancel = body.cancel.bind(body)
+			body.cancel = () => {
+				cancelStarted()
+				return cancelGate.then(() => cancel())
+			}
+			return {
+				body,
+				size: bytes.byteLength,
+				etag,
+				text: async () => text,
+			}
+		}
+		const bucket = {
+			get: async (key: string) =>
+				key === 'library.json' ? objectFor(currentText, currentEtag) : null,
+			head: async () => null,
+			put: async () => ({}),
+		} as LibraryEnv['BOOKS']
+		const env = envFor(bucket)
+		const first = await handleLibrary(await authorized('/api/books'), env)
+		expect(first.status).toBe(200)
+
+		const stalePromise = handleLibrary(await authorized('/api/books'), env)
+		await cancellation
+		currentText = JSON.stringify({ books: [afterBook] })
+		currentEtag = 'after-manifest'
+		const fresh = await handleLibrary(await authorized('/api/books'), env)
+		expect(await fresh.json()).toEqual({ books: [afterBook] })
+		releaseCancel()
+		const stale = await stalePromise
+		expect(await stale.json()).toEqual({ books: [beforeBook] })
+	})
+
 	test('lists valid unique authors beside the legacy author and omits an unusable list', async () => {
 		const coauthored = {
 			...record,

@@ -188,8 +188,9 @@ const readManifest = async (
 		return null
 	const cacheKey = object.etag ? `${object.etag}:${object.size}` : undefined
 	if (cacheKey !== undefined && manifestCache?.key === cacheKey) {
+		const cached = manifestCache.manifest
 		await object.body?.cancel().catch(() => undefined)
-		return manifestCache.manifest
+		return cached
 	}
 	try {
 		const manifest = parseManifest(await object.text())
