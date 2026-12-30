@@ -29,12 +29,8 @@
 		"typecheck": "vp exec tsc --noEmit"
 	},
 	"dependencies": {
-		"@journeyapps/wa-sqlite": "1.7.2",
 		"@modelcontextprotocol/server": "2.6.0",
-		"@tanstack/browser-db-sqlite-persistence": "1.0.0-rc.1.10",
-		"@tanstack/db": "1.0.0-rc.1.10",
 		"@tanstack/query-core": "^5.108.10",
-		"@tanstack/query-db-collection": "1.5.5",
 		"@tanstack/react-form": "1.33.6",
 		"@tanstack/react-router": "^1.172.1",
 		"@tanstack/react-start": "^1.170.3",

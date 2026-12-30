@@ -19,7 +19,6 @@ export interface OfflineReport {
 	manualStatus: string
 	cacheStorage: string[]
 	storage: string[]
-	opfs: string[]
 	catalog: string[]
 	connection: string[]
 }
@@ -167,19 +166,6 @@ async function storageStep() {
 	}
 }
 
-async function opfsStep() {
-	try {
-		if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory)
-			return ['OPFS: 非対応']
-		const root = await navigator.storage.getDirectory()
-		const names: string[] = []
-		for await (const [name] of root.entries()) names.push(name)
-		return [`OPFS: ${names.length ? names.join(', ') : '空'}`]
-	} catch (error) {
-		return [`OPFS: ${shortError(error)}`]
-	}
-}
-
 async function loadCatalogForDiagnostics() {
 	let unanswered = false
 	try {
@@ -209,7 +195,7 @@ function storageLines(
 ) {
 	if (!storage) return ['  保存方式: 未確認（保存領域を開いていません）']
 	const lines = [
-		`  保存方式: ${storage.mode === 'persisted' ? 'SQLite（端末に保存）' : 'メモリのみ（保存されません）'}`,
+		`  保存方式: ${storage.mode === 'persisted' ? 'IndexedDB（端末に保存）' : 'メモリのみ（保存されません）'}`,
 		`  開くのにかかった時間: ${storage.openMs} ms`,
 	]
 	if (storage.mode === 'memory' && storage.reason)
@@ -303,7 +289,6 @@ export async function gatherOfflineReport(): Promise<OfflineReport> {
 		manualStatus: manual.status,
 		cacheStorage: await cacheStep(),
 		storage: await storageStep(),
-		opfs: await opfsStep(),
 		catalog: await catalogStep(),
 		connection: await connectionStep(),
 	}
@@ -336,7 +321,6 @@ export function formatOfflineReport(report: OfflineReport): string {
 		...manual,
 		...report.cacheStorage,
 		...report.storage,
-		...report.opfs,
 		...report.catalog,
 		...report.connection,
 	].join('\n')
