@@ -239,6 +239,32 @@ const metadataOf = (
 const newestSavedAt = (local?: LocalSave, remote?: number) =>
 	Math.max(local?.savedAt ?? 0, remote ?? 0)
 
+const bookIdIndexes = new WeakMap<CloudBook[], Map<string, CloudBook>>()
+const bookIdIndex = (books: CloudBook[]) => {
+	let index = bookIdIndexes.get(books)
+	if (index === undefined) {
+		index = new Map(books.map((book) => [book.id, book]))
+		bookIdIndexes.set(books, index)
+	}
+	return index
+}
+
+const seriesIndexes = new WeakMap<CloudBook[], Map<string, CloudBook[]>>()
+const seriesIndex = (books: CloudBook[]) => {
+	let index = seriesIndexes.get(books)
+	if (index === undefined) {
+		index = new Map<string, CloudBook[]>()
+		for (const book of books) {
+			if (book.series === undefined) continue
+			const current = index.get(book.series)
+			if (current) current.push(book)
+			else index.set(book.series, [book])
+		}
+		seriesIndexes.set(books, index)
+	}
+	return index
+}
+
 // Union of server and device saves. Metadata prefers the book list, then the
 // device copy; ids without either are dropped. savedAt is milliseconds.
 export const mergeSavedBooks = (
@@ -246,7 +272,7 @@ export const mergeSavedBooks = (
 	local: LocalSave[],
 	remote: ReadLaterEntry[] | undefined,
 ): SavedBook[] => {
-	const bookById = new Map(books.map((book) => [book.id, book]))
+	const bookById = bookIdIndex(books)
 	const localById = new Map(local.map((save) => [save.bookId, save]))
 	const remoteAt = new Map(
 		(remote ?? []).map((entry) => [entry.bookId, entry.savedAt * 1000]),
@@ -285,13 +311,7 @@ export const mergeSavedSeries = (
 	books: CloudBook[],
 	remote: ReadLaterSeriesEntry[],
 ): SavedSeries[] => {
-	const booksBySeries = new Map<string, CloudBook[]>()
-	for (const book of books) {
-		if (book.series === undefined) continue
-		const current = booksBySeries.get(book.series)
-		if (current) current.push(book)
-		else booksBySeries.set(book.series, [book])
-	}
+	const booksBySeries = seriesIndex(books)
 	return remote
 		.flatMap((entry) => {
 			const current = booksBySeries.get(entry.series)

@@ -99,6 +99,10 @@ describe('bookshelf helpers', () => {
 		])
 	})
 
+	test('keeps the input array when no filter excludes a book', () => {
+		expect(filterBooks(books, { query: ' ', format: 'all' })).toBe(books)
+	})
+
 	test('filters with normalized AND search terms across title and series combined with format', () => {
 		expect(filterBooks(books, { query: '  星   ２ ', format: 'epub' })).toEqual(
 			[books[1]],

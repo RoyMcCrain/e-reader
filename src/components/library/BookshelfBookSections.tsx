@@ -42,7 +42,7 @@ export const RecentBooks = ({
 	statuses,
 	...save
 }: BookActions & SaveProps & { books: CloudBook[] }) => {
-	const recent = selectNewestBooks(books, 8)
+	const recent = useMemo(() => selectNewestBooks(books, 8), [books])
 	return (
 		<section
 			className={`${styles.section} ${styles.recentSection}`}
@@ -179,6 +179,20 @@ interface SeriesShelvesProps extends SaveProps, BookActions {
 	groups: SeriesGroup[]
 }
 
+type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
+	group: SeriesGroup
+	lazy: boolean
+	index: number
+	seriesSaved: boolean
+	observeShelf: (
+		key: string,
+		setVisible: (visible: boolean) => void,
+	) => ShelfObserveRef
+	markShelfExpanded: (key: string) => void
+	openSeries: (series: string | undefined) => void
+	initialVisibleCount: number
+}
+
 // A plain anchor costs far less than Link on a 700+ shelf page. The href matches Link's output.
 const seriesHref = (series: string | undefined) =>
 	`/bookshelf/series${defaultStringifySearch({ name: series, from: '/bookshelf' })}`
@@ -196,24 +210,13 @@ const SeriesShelf = memo(function SeriesShelf({
 	markShelfExpanded,
 	openSeries,
 	...props
-}: Omit<SeriesShelvesProps, 'groups'> & {
-	group: SeriesGroup
-	lazy: boolean
-	index: number
-	observeShelf: (
-		key: string,
-		setVisible: (visible: boolean) => void,
-	) => ShelfObserveRef
-	markShelfExpanded: (key: string) => void
-	openSeries: (series: string | undefined) => void
-	initialVisibleCount: number
-}) {
+}: SeriesShelfProps) {
 	const {
 		busyId,
 		openBook,
 		statuses,
-		savedSeries,
 		onToggleSeries,
+		seriesSaved,
 		initialVisibleCount,
 		...save
 	} = props
@@ -262,9 +265,7 @@ const SeriesShelf = memo(function SeriesShelf({
 				{saveSeries !== undefined && onToggleSeries && (
 					<SeriesSaveButton
 						series={saveSeries}
-						saved={
-							savedSeries?.some((entry) => entry.series === saveSeries) ?? false
-						}
+						saved={seriesSaved}
 						onToggle={onToggleSeries}
 					/>
 				)}
@@ -287,8 +288,16 @@ const SeriesShelf = memo(function SeriesShelf({
 	)
 })
 
-const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
+const SeriesShelves = ({
+	groups,
+	savedSeries,
+	...props
+}: SeriesShelvesProps) => {
 	const { lazy, observeShelf, markShelfExpanded } = useShelfReveal()
+	const savedSeriesNames = useMemo(
+		() => new Set(savedSeries?.map((entry) => entry.series)),
+		[savedSeries],
+	)
 	const initialVisibleCount = useSyncExternalStore(
 		subscribeCarouselWidth,
 		carouselInitialCount,
@@ -303,19 +312,25 @@ const SeriesShelves = ({ groups, ...props }: SeriesShelvesProps) => {
 			}),
 		[navigate],
 	)
-	return groups.map((group, index) => (
-		<SeriesShelf
-			key={seriesKey(group)}
-			group={group}
-			lazy={lazy}
-			index={index}
-			observeShelf={observeShelf}
-			markShelfExpanded={markShelfExpanded}
-			openSeries={openSeries}
-			initialVisibleCount={initialVisibleCount}
-			{...props}
-		/>
-	))
+	return groups.map((group, index) => {
+		const saveSeries = parseReadLaterSeriesName(group.series)
+		return (
+			<SeriesShelf
+				key={seriesKey(group)}
+				group={group}
+				lazy={lazy}
+				index={index}
+				seriesSaved={
+					saveSeries !== undefined && savedSeriesNames.has(saveSeries)
+				}
+				observeShelf={observeShelf}
+				markShelfExpanded={markShelfExpanded}
+				openSeries={openSeries}
+				initialVisibleCount={initialVisibleCount}
+				{...props}
+			/>
+		)
+	})
 }
 
 const AllBooksContent = ({
@@ -327,11 +342,23 @@ const AllBooksContent = ({
 	statuses,
 	...save
 }: AllBooksProps) => {
+	const uploadGroups = useMemo(
+		() => (sort === 'newest' ? groupBooksByUploadDate(filtered) : []),
+		[filtered, sort],
+	)
+	const sorted = useMemo(
+		() => (sort === 'title' ? sortBooks(filtered, sort) : []),
+		[filtered, sort],
+	)
+	const seriesGroups = useMemo(
+		() => (sort === 'series' ? groupBooks(filtered) : []),
+		[filtered, sort],
+	)
 	if (books.length === 0) return <p>本はありません。</p>
 	if (filtered.length === 0) return <p>条件に合う本はありません。</p>
 
 	if (sort === 'newest') {
-		return groupBooksByUploadDate(filtered).map((group) => {
+		return uploadGroups.map((group) => {
 			const label =
 				group.date === undefined
 					? 'アップロード日未登録'
@@ -363,7 +390,6 @@ const AllBooksContent = ({
 	}
 
 	if (sort !== 'series') {
-		const sorted = sortBooks(filtered, sort)
 		return (
 			<ul className={styles.grid} aria-label="すべての本の一覧">
 				{sorted.map((book) => (
@@ -382,7 +408,7 @@ const AllBooksContent = ({
 
 	return (
 		<SeriesShelves
-			groups={groupBooks(filtered)}
+			groups={seriesGroups}
 			busyId={busyId}
 			openBook={openBook}
 			statuses={statuses}
