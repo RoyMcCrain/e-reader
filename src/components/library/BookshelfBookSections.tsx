@@ -1,4 +1,4 @@
-import { defaultStringifySearch, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import {
 	memo,
 	startTransition,
@@ -193,9 +193,12 @@ type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
 	initialVisibleCount: number
 }
 
-// A plain anchor costs far less than Link on a 700+ shelf page. The href matches Link's output.
+// A plain anchor costs far less than Link on a 700+ shelf page. Direct encoding
+// avoids building a URLSearchParams object for every shelf heading.
 const seriesHref = (series: string | undefined) =>
-	`/bookshelf/series${defaultStringifySearch({ name: series, from: '/bookshelf' })}`
+	series === undefined
+		? '/bookshelf/series?from=%2Fbookshelf'
+		: `/bookshelf/series?name=${encodeURIComponent(series)}&from=%2Fbookshelf`
 
 const seriesKey = (group: SeriesGroup) =>
 	group.series === undefined ? 'unassigned' : `series:${group.series}`
