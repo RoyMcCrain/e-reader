@@ -535,6 +535,21 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	expect(mainBox!.y + mainBox!.height).toBeLessThanOrEqual(footerBox!.y + 1)
 })
 
+test('reverse keyboard navigation reaches recently uploaded books', async ({
+	page,
+}) => {
+	await mockLibrary(page, books)
+	await page.goto('/bookshelf')
+	await page.getByRole('button', { name: '表示設定を隠す' }).focus()
+	await page.keyboard.press('Shift+Tab')
+	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
+	await expect
+		.poll(() =>
+			recent.evaluate((element) => element.contains(document.activeElement)),
+		)
+		.toBe(true)
+})
+
 test('bookshelf shows and filters reading status icons', async ({ page }) => {
 	const shelf = books.slice(0, 3)
 	await mockLibrary(page, shelf)

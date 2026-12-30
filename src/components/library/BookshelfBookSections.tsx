@@ -44,7 +44,10 @@ export const RecentBooks = ({
 }: BookActions & SaveProps & { books: CloudBook[] }) => {
 	const recent = selectNewestBooks(books, 8)
 	return (
-		<section className={styles.section} aria-labelledby="recent-heading">
+		<section
+			className={`${styles.section} ${styles.recentSection}`}
+			aria-labelledby="recent-heading"
+		>
 			<div className={styles.sectionHead}>
 				<h2 id="recent-heading">最近アップロードされた本</h2>
 				<span>最大8冊</span>
