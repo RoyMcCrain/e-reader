@@ -107,6 +107,7 @@ const createCatalogCollection = (
 	let batching = 0
 	let batched = false
 	let revision = 0
+	let persistDirty = false
 	const sortedRows = () =>
 		[...state.values()].sort((left, right) => left.position - right.position)
 	const notify = () => {
@@ -123,7 +124,15 @@ const createCatalogCollection = (
 		const rows = sortedRows()
 		writeChain = writeChain
 			.catch(() => undefined)
-			.then(() => storage.save(rows))
+			.then(async () => {
+				try {
+					await storage.save(rows)
+					persistDirty = false
+				} catch (error) {
+					persistDirty = true
+					throw error
+				}
+			})
 		return writeChain
 	}
 	const replaceRows = (rows: StoredBook[]) => {
@@ -139,7 +148,8 @@ const createCatalogCollection = (
 			const startedRevision = revision
 			const rows = await queryFn(new AbortController().signal)
 			if (startedRevision !== revision) return sortedRows()
-			if (replaceRows(rows)) await persist()
+			const changed = replaceRows(rows)
+			if (changed || persistDirty) await persist()
 			return rows
 		})().finally(() => {
 			refetchPromise = undefined

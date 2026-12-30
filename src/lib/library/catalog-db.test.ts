@@ -152,6 +152,23 @@ describe('catalog snapshot persistence', () => {
 		await writer.cleanup()
 	})
 
+	test('rewrites the current rows after a snapshot save failure', async () => {
+		const put = vi
+			.spyOn(IDBObjectStore.prototype, 'put')
+			.mockImplementationOnce(() => {
+				throw new Error('quota')
+			})
+		const collection = await openPersisted(async () => [a, b])
+		await collection.preload().catch(() => undefined)
+		expect(await savedBooks()).toEqual([])
+
+		put.mockRestore()
+		await collection.utils.refetch({ throwOnError: true })
+
+		expect(positions(await savedBooks())).toEqual([a.id, b.id])
+		await collection.cleanup()
+	})
+
 	test('ignores malformed rows in a stored snapshot', async () => {
 		const raw = await openDB('reader-catalog', 1)
 		await raw.put('catalog', {
