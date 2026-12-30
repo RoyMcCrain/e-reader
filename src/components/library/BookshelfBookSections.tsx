@@ -193,12 +193,32 @@ type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
 	initialVisibleCount: number
 }
 
-// A plain anchor costs far less than Link on a 700+ shelf page. Direct encoding
-// avoids building a URLSearchParams object for every shelf heading.
-const seriesHref = (series: string | undefined) =>
-	series === undefined
-		? '/bookshelf/series?from=%2Fbookshelf'
-		: `/bookshelf/series?name=${encodeURIComponent(series)}&from=%2Fbookshelf`
+const jsonStart = /^(?:\s|[["{\d-]|fa|nu|tr)/
+
+// URLSearchParams percent-encodes lone surrogates as U+FFFD instead of throwing.
+const encodeQueryValue = (value: string) => {
+	try {
+		return encodeURIComponent(value)
+	} catch {
+		return new URLSearchParams([['', value]]).toString().slice(1)
+	}
+}
+
+// A plain anchor costs far less than Link on a 700+ shelf page. JSON-parseable
+// strings stay quoted so the router does not read them as numbers or booleans.
+export const seriesHref = (series: string | undefined) => {
+	if (series === undefined) return '/bookshelf/series?from=%2Fbookshelf'
+	let value = series
+	if (jsonStart.test(series)) {
+		try {
+			JSON.parse(series)
+			value = JSON.stringify(series)
+		} catch {
+			// Plain strings are used as-is.
+		}
+	}
+	return `/bookshelf/series?name=${encodeQueryValue(value)}&from=%2Fbookshelf`
+}
 
 const seriesKey = (group: SeriesGroup) =>
 	group.series === undefined ? 'unassigned' : `series:${group.series}`
