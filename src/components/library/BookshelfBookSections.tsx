@@ -42,14 +42,37 @@ export const RecentBooks = ({
 	statuses,
 	...save
 }: BookActions & SaveProps & { books: CloudBook[] }) => {
-	const recent = selectNewestBooks(books, 8)
+	const { lazy, observeShelf } = useShelfReveal()
+	const [revealed, setRevealed] = useState(false)
+	const reveal = useCallback((visible: boolean) => {
+		// Eight cards are cheap once shown; keep them mounted so horizontal scrolling is not lost.
+		if (!visible) return
+		startTransition(() => {
+			setRevealed(true)
+		})
+	}, [])
+	const observe = useMemo(
+		() => (lazy ? observeShelf('recent-books', reveal) : undefined),
+		[lazy, observeShelf, reveal],
+	)
+	const rendered = !lazy || revealed
+	const recent = useMemo(
+		() => (rendered ? selectNewestBooks(books, 8) : []),
+		[books, rendered],
+	)
 	return (
-		<section className={styles.section} aria-labelledby="recent-heading">
+		<section
+			ref={observe}
+			className={styles.section}
+			aria-labelledby="recent-heading"
+		>
 			<div className={styles.sectionHead}>
 				<h2 id="recent-heading">最近アップロードされた本</h2>
 				<span>最大8冊</span>
 			</div>
-			{recent.length ? (
+			{!rendered ? (
+				<div className={styles.shelfPlaceholder} aria-hidden="true" />
+			) : recent.length ? (
 				<Carousel
 					className={styles.carousel}
 					listLabel="最近アップロードされた本の一覧"

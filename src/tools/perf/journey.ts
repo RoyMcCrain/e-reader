@@ -50,6 +50,7 @@ const timeout = target.timeout
 const turnCount = target.turns
 const turnName = 'shiori.reader.turn.epub'
 const sampleButton = `button[aria-label^="${target.name}、EPUB"]`
+const shelfButton = `button[aria-label^="${target.shelfName}、EPUB"]`
 const searchInput = '#bookshelf-footer input[type="search"]'
 const readerSlider = '[role="slider"][aria-label="読書の進捗"]'
 const requiredTimings = [
@@ -81,7 +82,7 @@ new PerformanceObserver((list) => {
 	for (const entry of list.getEntries()) window.__shioriLongTasks.push(Math.round(entry.duration))
 }).observe({ type: 'longtask', buffered: true })
 const shelfWatcher = new MutationObserver(() => {
-	if (!document.querySelector(${JSON.stringify(sampleButton)})) return
+	if (!document.querySelector(${JSON.stringify(shelfButton)})) return
 	window.__shioriShelfReady = Math.round(performance.now() * 10) / 10
 	shelfWatcher.disconnect()
 })

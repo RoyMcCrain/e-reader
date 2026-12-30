@@ -44,7 +44,7 @@ export const useShelfReveal = () => {
 		const root = element.closest<HTMLElement>('main')
 		let velocity = 0
 		let fast = false
-		let lastTime = performance.now()
+		let lastTime: number | undefined
 		let lastTop = root?.scrollTop ?? 0
 		let settleTimer: ReturnType<typeof setTimeout> | undefined
 		const flushPending = () => {
@@ -73,12 +73,15 @@ export const useShelfReveal = () => {
 			settleTimer = undefined
 			velocity = 0
 			fast = false
+			lastTime = undefined
 			flushVisible()
 		}
 		const onScroll = () => {
 			if (!root) return
 			const now = performance.now()
-			const elapsed = now - lastTime
+			// After an idle pause there is no previous frame to compare with; use one frame
+			// rather than the whole idle period, which would hide the start of a fast fling.
+			const elapsed = lastTime === undefined ? 1000 / 60 : now - lastTime
 			const top = root.scrollTop
 			if (elapsed > 0) {
 				const instantaneous = Math.abs(top - lastTop) / elapsed
@@ -88,6 +91,11 @@ export const useShelfReveal = () => {
 			lastTime = now
 			lastTop = top
 			const nextFast = velocity > FAST_SCROLL_PX_PER_MS
+			if (!fast && nextFast) {
+				// Entries found just before the fling was detected must not render midway through it.
+				pending.current.clear()
+				stopFlush()
+			}
 			if (fast && !nextFast) flushVisible()
 			fast = nextFast
 			if (settleTimer !== undefined) clearTimeout(settleTimer)

@@ -376,6 +376,7 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	])
 
 	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
+	await recent.scrollIntoViewIfNeeded()
 	const recentBooks = recent.getByRole('button', {
 		name: /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/,
 	})
@@ -1947,10 +1948,9 @@ test('reads the next series volume after the last page', async ({ page }) => {
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')
-	await page
-		.getByRole('region', { name: '最近アップロードされた本' })
-		.getByRole('button', { name: '01_星の旅.zip、ZIP' })
-		.click()
+	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
+	await recent.scrollIntoViewIfNeeded()
+	await recent.getByRole('button', { name: '01_星の旅.zip、ZIP' }).click()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
 	const nextCard = page.getByRole('region', { name: '次の巻', exact: true })
 	await expect(nextCard).toBeVisible()
@@ -2014,10 +2014,9 @@ const mockNextVolumePair = async (
 		route.fulfill({ status: 404, body: 'Not found' }),
 	)
 	await page.goto('/bookshelf')
-	await page
-		.getByRole('region', { name: '最近アップロードされた本' })
-		.getByRole('button', { name: '01_星の旅.zip、ZIP' })
-		.click()
+	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
+	await recent.scrollIntoViewIfNeeded()
+	await recent.getByRole('button', { name: '01_星の旅.zip、ZIP' }).click()
 	await expect(
 		page.getByRole('img', { name: `画像 1 / ${firstPages}` }),
 	).toBeVisible()
@@ -2275,6 +2274,7 @@ test('genre filter narrows shelves and saved books at phone width', async ({
 	const search = footer.getByLabel('タイトル・シリーズ・著者で検索')
 	const all = page.getByRole('region', { name: 'すべての本' })
 	const recent = page.getByRole('region', { name: '最近アップロードされた本' })
+	await recent.scrollIntoViewIfNeeded()
 	const saved = page.getByRole('region', { name: '後で読む' })
 	const savedSeries = saved.getByRole('link', { name: '混在シリーズ' })
 	await expect(savedSeries).toBeVisible()
