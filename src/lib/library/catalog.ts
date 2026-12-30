@@ -84,6 +84,11 @@ const plainBook = (stored: StoredBook): CloudBook => {
 	plainBooks.set(stored, book)
 	return book
 }
+const withPosition = (book: CloudBook, position: number): StoredBook => {
+	const stored = { ...book, position }
+	plainBooks.set(stored, book)
+	return stored
+}
 
 // Unsupported browsers and a missing module do not change while the page lives.
 const retryable = (error: unknown) => {
@@ -216,13 +221,13 @@ export const createCatalogStore = (
 		// A commit landed while this request was in flight; its list wins.
 		if (startedRevision !== revision)
 			return (
-				currentCommit()?.map((book, position) => ({ ...book, position })) ??
+				currentCommit()?.map(withPosition) ??
 				(collection ? [...collection.state.values()] : [])
 			)
 		fresh = books
 		outcome = ''
 		publish({ books, loading: false, error: '' })
-		return books.map((book, position) => ({ ...book, position }))
+		return books.map(withPosition)
 	}
 	// The first request starts while storage is still opening, so opening never delays the network.
 	let early: Promise<StoredBook[]> | undefined
@@ -233,10 +238,7 @@ export const createCatalogStore = (
 	}
 	const query = (signal: AbortSignal): Promise<StoredBook[]> => {
 		const queuedBooks = currentCommit()
-		if (queuedBooks)
-			return Promise.resolve(
-				queuedBooks.map((book, position) => ({ ...book, position })),
-			)
+		if (queuedBooks) return Promise.resolve(queuedBooks.map(withPosition))
 		const started = early
 		early = undefined
 		return started ?? request(signal)
@@ -262,9 +264,7 @@ export const createCatalogStore = (
 				if (retained.length) {
 					void replacement.utils
 						.writeBatch(() => {
-							void replacement.utils.writeUpsert(
-								retained.map((book, position) => ({ ...book, position })),
-							)
+							void replacement.utils.writeUpsert(retained.map(withPosition))
 						})
 						.catch(() => undefined)
 				}
@@ -290,10 +290,7 @@ export const createCatalogStore = (
 		const stale = [...target.state.keys()].filter((id) => !kept.has(id))
 		await target.utils.writeBatch(() => {
 			if (stale.length) void target.utils.writeDelete(stale)
-			if (books.length)
-				void target.utils.writeUpsert(
-					books.map((book, position) => ({ ...book, position })),
-				)
+			if (books.length) void target.utils.writeUpsert(books.map(withPosition))
 		})
 	}
 	// Storage opened late: the list already on screen moves into it, so nothing flickers
