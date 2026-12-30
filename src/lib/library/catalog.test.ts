@@ -272,9 +272,10 @@ describe('catalog store', () => {
 		await vi.waitFor(() =>
 			expect(store.getCatalogSnapshot().books).toEqual(server),
 		)
+		const networkBooks = store.getCatalogSnapshot().books
 		open()
 		await store.reloadCatalog()
-		return { store, persisted: persisted! }
+		return { store, persisted: persisted!, networkBooks }
 	}
 
 	test('keeps the newer network list when storage restores an older one', async () => {
@@ -304,6 +305,11 @@ describe('catalog store', () => {
 		await vi.waitFor(() =>
 			expect(store.getCatalogSnapshot().books).toEqual([withAuthors, c]),
 		)
+	})
+
+	test('keeps the books array when storage restores the network list', async () => {
+		const { store, networkBooks } = await openWithSaved([b, a], [b, a])
+		expect(store.getCatalogSnapshot().books).toBe(networkBooks)
 	})
 
 	test('retries persistence and copies the visible network list without an empty snapshot', async () => {

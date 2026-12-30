@@ -72,13 +72,17 @@ const classify = (response: Response): CatalogError | undefined => {
 	if (response.status === 503) return 'unavailable'
 	return response.ok ? undefined : 'offline'
 }
+const plainBooks = new WeakMap<StoredBook, CloudBook>()
 const plainBook = (stored: StoredBook): CloudBook => {
+	const cached = plainBooks.get(stored)
+	if (cached) return cached
 	const book = Object.fromEntries(
 		Object.entries(stored).filter(
 			([key]) => !key.startsWith('$') && key !== 'position',
 		),
-	)
-	return book as CloudBook
+	) as CloudBook
+	plainBooks.set(stored, book)
+	return book
 }
 
 // Unsupported browsers and a missing module do not change while the page lives.
@@ -119,6 +123,12 @@ export const createCatalogStore = (
 	let retrying = false
 	const listeners = new Set<() => void>()
 	const publish = (next: CatalogSnapshot) => {
+		if (
+			snapshot.books === next.books &&
+			snapshot.loading === next.loading &&
+			snapshot.error === next.error
+		)
+			return
 		snapshot = next
 		for (const listener of listeners) listener()
 	}
@@ -127,16 +137,28 @@ export const createCatalogStore = (
 		persistenceWarned = true
 		console.warn('Catalog persistence unavailable', error)
 	}
-	const rows = (target: CatalogCollection): CloudBook[] =>
-		[...target.state.values()]
+	const rowsCache = new WeakMap<
+		CatalogCollection,
+		{ revision: number; books: CloudBook[] }
+	>()
+	const rows = (target: CatalogCollection): CloudBook[] => {
+		const revision = target.revision
+		const cached = rowsCache.get(target)
+		if (cached?.revision === revision) return cached.books
+		const books = [...target.state.values()]
 			.sort((left, right) => left.position - right.position)
 			.map(plainBook)
+		rowsCache.set(target, { revision, books })
+		return books
+	}
 	// The newest server list is shown at once; storage catches up after it has opened and restored.
 	let fresh: CloudBook[] | undefined
 	const visible = (target: CatalogCollection) => {
 		const stored = rows(target)
 		if (fresh && sameBooksInOrder(stored, fresh)) fresh = undefined
-		return fresh ?? stored
+		const next = fresh ?? stored
+		const current = snapshot.books
+		return next !== current && sameBooksInOrder(next, current) ? current : next
 	}
 	// Row changes (restore, another tab, the network) keep the current error and loading state.
 	const syncSnapshot = () => {

@@ -41,6 +41,7 @@ const finishStorageState = (
 export interface CatalogCollection {
 	state: Map<string, StoredBook>
 	status: string
+	revision: number
 	onFirstReady: (callback: () => void) => () => void
 	preload: () => Promise<void>
 	subscribeChanges: (callback: () => void) => { unsubscribe: () => void }
@@ -149,6 +150,9 @@ const createCatalogCollection = (
 		state,
 		get status() {
 			return status
+		},
+		get revision() {
+			return revision
 		},
 		onFirstReady: (callback) => {
 			if (firstReady) queueMicrotask(callback)
