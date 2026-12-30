@@ -1,10 +1,10 @@
 import { useForm } from '@tanstack/react-form'
 import { useNavigate } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 
 import type { SeriesFrom } from '#components/library/library-types'
+import { useBookEditSubmit } from '#components/library/use-book-edit-submit'
 import { Icon } from '#components/reader/Icon'
-import { editFailureMessage, saveBookEdit } from '#lib/library/book-edit-client'
 import { parseSeriesRenameRequest } from '#lib/library/book-edits'
 
 import bookshelfStyles from '#components/library/Bookshelf.module.css'
@@ -26,10 +26,7 @@ export const SeriesRename = ({
 }) => {
 	const navigate = useNavigate()
 	const dialog = useRef<HTMLDialogElement>(null)
-	const [saving, setSaving] = useState(false)
-	const [error, setError] = useState('')
-	// A ref closes the gap between two rapid submits before the state update lands.
-	const inFlight = useRef(false)
+	const { saving, error, setError, inFlight, submitEdit } = useBookEditSubmit()
 	const form = useForm({
 		defaultValues: { name: series },
 		onSubmit: async ({ value }) => {
@@ -39,15 +36,7 @@ export const SeriesRename = ({
 				setError('新しいシリーズ名を入力してください。')
 				return
 			}
-			inFlight.current = true
-			setSaving(true)
-			setError('')
-			try {
-				const result = await saveBookEdit(request)
-				if (!result.ok) {
-					setError(editFailureMessage(result.status))
-					return
-				}
+			await submitEdit(request, () => {
 				// The catalog store already contains the committed books.
 				onRenamed()
 				dialog.current?.close()
@@ -56,12 +45,7 @@ export const SeriesRename = ({
 					search: { name: request.to, from },
 					replace: true,
 				})
-			} catch {
-				setError(editFailureMessage(0))
-			} finally {
-				inFlight.current = false
-				setSaving(false)
-			}
+			})
 		},
 	})
 	const open = () => {
