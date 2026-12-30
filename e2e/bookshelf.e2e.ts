@@ -535,6 +535,61 @@ test('bookshelf filters, groups, orders and fits mobile width', async ({
 	expect(mainBox!.y + mainBox!.height).toBeLessThanOrEqual(footerBox!.y + 1)
 })
 
+test('restores the bookshelf catalog after a reload without the list API', async ({
+	page,
+}) => {
+	await mockLibrary(page, books)
+	await page.goto('/bookshelf')
+	const card = page
+		.getByRole('button', { name: '巻10.epub、EPUB、未読' })
+		.first()
+	await expect(card).toBeVisible()
+	const snapshotRows = () =>
+		page.evaluate(async () => {
+			const databases = await indexedDB.databases()
+			if (!databases.some((database) => database.name === 'reader-catalog'))
+				return 0
+			return new Promise<number>((resolve) => {
+				const request = indexedDB.open('reader-catalog')
+				request.onsuccess = () => {
+					const db = request.result
+					if (!db.objectStoreNames.contains('catalog')) {
+						db.close()
+						resolve(0)
+						return
+					}
+					const read = db
+						.transaction('catalog')
+						.objectStore('catalog')
+						.get('books')
+					read.onsuccess = () => {
+						db.close()
+						try {
+							const result = read.result as { json?: unknown } | undefined
+							const snapshot = JSON.parse(
+								typeof result?.json === 'string' ? result.json : '{}',
+							) as { books?: unknown }
+							resolve(Array.isArray(snapshot.books) ? snapshot.books.length : 0)
+						} catch {
+							resolve(0)
+						}
+					}
+					read.onerror = () => {
+						db.close()
+						resolve(0)
+					}
+				}
+				request.onerror = () => resolve(0)
+			})
+		})
+	await expect.poll(snapshotRows).toBe(books.length)
+
+	await page.route('**/api/books', (route) => route.abort())
+	await page.reload()
+
+	await expect(card).toBeVisible()
+})
+
 test('reverse keyboard navigation reaches recently uploaded books', async ({
 	page,
 }) => {

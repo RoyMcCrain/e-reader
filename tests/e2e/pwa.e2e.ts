@@ -22,6 +22,46 @@ async function hasApiCache(page: import('@playwright/test').Page) {
 	})
 }
 
+async function catalogSnapshotRows(page: import('@playwright/test').Page) {
+	return page.evaluate(async () => {
+		const databases = await indexedDB.databases()
+		if (!databases.some((database) => database.name === 'reader-catalog'))
+			return 0
+		return new Promise<number>((resolve) => {
+			const request = indexedDB.open('reader-catalog')
+			request.onsuccess = () => {
+				const db = request.result
+				if (!db.objectStoreNames.contains('catalog')) {
+					db.close()
+					resolve(0)
+					return
+				}
+				const read = db
+					.transaction('catalog')
+					.objectStore('catalog')
+					.get('books')
+				read.onsuccess = () => {
+					db.close()
+					try {
+						const result = read.result as { json?: unknown } | undefined
+						const snapshot = JSON.parse(
+							typeof result?.json === 'string' ? result.json : '{}',
+						) as { books?: unknown }
+						resolve(Array.isArray(snapshot.books) ? snapshot.books.length : 0)
+					} catch {
+						resolve(0)
+					}
+				}
+				read.onerror = () => {
+					db.close()
+					resolve(0)
+				}
+			}
+			request.onerror = () => resolve(0)
+		})
+	})
+}
+
 test('production PWA metadata and service worker avoid caching API responses, and an update takes over without reloading', async ({
 	page,
 }) => {
@@ -444,16 +484,14 @@ test('the saved book list is shown on an offline launch without caching API data
 	)
 	await controlled(page)
 	await page.reload()
-	// The list is stored by SQLite, whose wasm must be part of the offline shell.
+	// The offline shell stores its assets before the document, so the document shows that saving finished.
 	await expect
 		.poll(() =>
-			page.evaluate(async () => {
-				const keys = await (await caches.open('shiori-shell-v1')).keys()
-				return (
-					keys.some((request) => new URL(request.url).pathname === '/') &&
-					keys.some((request) => request.url.endsWith('.wasm'))
-				)
-			}),
+			page.evaluate(async () =>
+				(await (await caches.open('shiori-shell-v1')).keys()).some(
+					(request) => new URL(request.url).pathname === '/',
+				),
+			),
 		)
 		.toBe(true)
 	const first = page.getByRole('button', { name: '保存本1.epub、EPUB' })
@@ -522,11 +560,10 @@ test('the saved book list is shown on an offline launch without caching API data
 	expect(await hasApiCache(page)).toBe(false)
 })
 
-test('the book list is saved once another tab releases the storage', async ({
+test('the book list is saved when storage becomes available without reloading', async ({
 	page,
 	context,
 }) => {
-	// The first open waits 10 s before the list falls back to memory and retries.
 	test.setTimeout(90_000)
 	const books = [
 		{ id: 'c'.repeat(64), name: '後から保存1.epub', format: 'epub', size: 10 },
@@ -551,58 +588,52 @@ test('the book list is saved once another tab releases the storage', async ({
 	await context.route('**/*', (route) =>
 		offline ? route.abort('internetdisconnected') : route.fallback(),
 	)
+	// The first open fails before IndexedDB creates the catalog database. The flag
+	// is in localStorage so later navigations keep the released state.
+	await page.addInitScript(() => {
+		const open = indexedDB.open.bind(indexedDB)
+		const opened = 'e2e-catalog-storage-opened'
+		indexedDB.open = ((name: string, version?: number) => {
+			if (name === 'reader-catalog' && !localStorage.getItem(opened))
+				throw new Error('catalog storage blocked')
+			return open(name, version)
+		}) as typeof indexedDB.open
+		;(
+			window as unknown as { openCatalogStorage: () => void }
+		).openCatalogStorage = () => localStorage.setItem(opened, '1')
+	})
+	const gaveUp = page.waitForEvent('console', {
+		predicate: (message) =>
+			message.text().includes('Catalog persistence unavailable'),
+		timeout: 30_000,
+	})
 	await controlled(page)
+	await gaveUp
 	await expect
 		.poll(() =>
 			page.evaluate(async () =>
-				(await (await caches.open('shiori-shell-v1')).keys()).some((request) =>
-					request.url.endsWith('.wasm'),
-				),
-			),
-		)
-		.toBe(true)
-	// Another tab of the site keeps the database's lock, like a suspended tab on a phone.
-	const holder = await context.newPage()
-	await holder.goto('/config')
-	await holder.evaluate(() => {
-		void navigator.locks.request(
-			'ahp:/shiori.sqlite',
-			() => new Promise<void>(() => undefined),
-		)
-	})
-	await expect
-		.poll(() =>
-			holder.evaluate(async () =>
-				((await navigator.locks.query()).held ?? []).some(
-					(lock) => lock.name === 'ahp:/shiori.sqlite',
+				(await (await caches.open('shiori-shell-v1')).keys()).some(
+					(request) => new URL(request.url).pathname === '/',
 				),
 			),
 		)
 		.toBe(true)
 
 	// The list still comes from the network while storage cannot be opened.
-	const gaveUp = page.waitForEvent('console', {
-		predicate: (message) =>
-			message.text().includes('Catalog persistence unavailable'),
-		timeout: 30_000,
-	})
 	await page.goto('/bookshelf')
 	const first = page.getByRole('button', { name: '後から保存1.epub、EPUB' })
 	await expect(first).toBeVisible()
-	// The persisted list takes this lock; it is the sign that storage is in use.
-	const persisted = () =>
-		page.evaluate(async () =>
-			((await navigator.locks.query()).held ?? []).some(
-				(lock) => lock.name === 'tsdb:leader:shiori:catalog-books',
-			),
-		)
-	// Wait for the first open to time out, so the retry is what opens storage below.
-	await gaveUp
-	expect(await persisted()).toBe(false)
+	expect(await catalogSnapshotRows(page)).toBe(0)
 
-	// The other tab goes away; this page is not reloaded and saves the list on a retry.
-	await holder.close()
-	await expect.poll(persisted, { timeout: 45_000 }).toBe(true)
+	// Storage becomes available while this page stays open; a retry adopts it and saves the shown list.
+	await page.evaluate(() => {
+		;(
+			window as unknown as { openCatalogStorage: () => void }
+		).openCatalogStorage()
+	})
+	await expect
+		.poll(() => catalogSnapshotRows(page), { timeout: 45_000 })
+		.toBe(books.length)
 	await expect(first).toBeVisible()
 
 	// The next launch has no network and restores the list that was saved late.
@@ -642,7 +673,7 @@ test('settings reports the manual offline shell save outcome', async ({
 	await button.click()
 	const report = page.getByTestId('offline-report')
 	await expect(report).toContainText('保存結果: 成功（manual）')
-	await expect(report).toContainText('保存方式: SQLite（端末に保存）')
+	await expect(report).toContainText('保存方式: IndexedDB（端末に保存）')
 	await expect(report).toContainText('行数: 2件')
 	// The save that ran when the worker took over is shown next to the manual one.
 	await expect(report).toContainText('前回の自動保存: 成功（activate）')
@@ -663,7 +694,7 @@ test('settings reports the manual offline shell save outcome', async ({
 	const blocked = Array.isArray(precache)
 		? precache.find(
 				(path): path is string =>
-					typeof path === 'string' && path.endsWith('.wasm'),
+					typeof path === 'string' && path.endsWith('.js'),
 			)
 		: undefined
 	expect(blocked).toBeDefined()

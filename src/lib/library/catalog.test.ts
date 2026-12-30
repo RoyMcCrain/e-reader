@@ -30,7 +30,7 @@ const make = (fetcher: typeof fetch, clock = () => 0) =>
 	createCatalogStore({
 		fetch: fetcher,
 		now: clock,
-		// Node has no OPFS; the persisted path is covered by the browser tests.
+		// The persisted path is covered by catalog-db tests and browser tests.
 		openPersistence: async (query) => createMemoryCatalogCollection(query),
 	})
 
