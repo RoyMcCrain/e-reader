@@ -169,7 +169,7 @@ describe('mergeSavedSeries', () => {
 })
 
 describe('listReadLaterState', () => {
-	test('parses book and series saves and skips malformed series rows', async () => {
+	test('parses book and series saves and skips malformed rows', async () => {
 		globalThis.fetch = (async () =>
 			jsonResponse(200, {
 				saves: [
