@@ -56,6 +56,21 @@ type LocalSave = Pick<
 	| 'authors'
 >
 
+type MetadataFields = Pick<CloudBook, 'genre' | 'series' | 'author' | 'authors'>
+
+// Undefined optional fields stay absent instead of being written back as undefined.
+export const readLaterMetadata = ({
+	genre,
+	series,
+	author,
+	authors,
+}: MetadataFields): MetadataFields => ({
+	...(genre === undefined ? {} : { genre }),
+	...(series === undefined ? {} : { series }),
+	...(author === undefined ? {} : { author }),
+	...(authors === undefined ? {} : { authors }),
+})
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -305,29 +320,14 @@ export interface ReadLaterSources {
 }
 
 export const listLocalReadLater = async (): Promise<LocalSave[]> =>
-	(await listOfflineSaves()).map(
-		({
-			bookId,
-			name,
-			format,
-			size,
-			savedAt,
-			genre,
-			series,
-			author,
-			authors,
-		}) => ({
-			bookId,
-			name,
-			format,
-			size,
-			savedAt,
-			...(genre === undefined ? {} : { genre }),
-			...(series === undefined ? {} : { series }),
-			...(author === undefined ? {} : { author }),
-			...(authors === undefined ? {} : { authors }),
-		}),
-	)
+	(await listOfflineSaves()).map((save) => ({
+		bookId: save.bookId,
+		name: save.name,
+		format: save.format,
+		size: save.size,
+		savedAt: save.savedAt,
+		...readLaterMetadata(save),
+	}))
 
 // Pure merge of the latest book list with raw sources; never reads storage or the network.
 export const mergeReadLater = (

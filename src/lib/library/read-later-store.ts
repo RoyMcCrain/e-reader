@@ -10,6 +10,7 @@ import { removeOfflineBook, saveOfflineBook } from '#lib/library/offline-books'
 import {
 	listLocalReadLater,
 	listReadLaterState,
+	readLaterMetadata,
 	removeReadLater,
 	removeReadLaterSeries,
 	saveReadLater,
@@ -129,10 +130,7 @@ const localEntryOf = (book: BookForSave, savedAt: number): LocalEntry => ({
 	format: book.format,
 	size: book.size,
 	savedAt,
-	...(book.genre === undefined ? {} : { genre: book.genre }),
-	...(book.series === undefined ? {} : { series: book.series }),
-	...(book.author === undefined ? {} : { author: book.author }),
-	...(book.authors === undefined ? {} : { authors: book.authors }),
+	...readLaterMetadata(book),
 })
 
 const applyPendingBooks = (
@@ -339,16 +337,13 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 	const bookVersions = new Map<string, number>()
 	const seriesVersions = new Map<string, number>()
 
-	const settlePendingBook = (bookId: string, version: number) => {
-		if (pendingBooks.get(bookId)?.version !== version) return false
-		pendingBooks.delete(bookId)
-		publish()
-		return true
-	}
-
-	const settlePendingSeries = (series: string, version: number) => {
-		if (pendingSeries.get(series)?.version !== version) return false
-		pendingSeries.delete(series)
+	const settlePending = (
+		entries: Map<string, { version: number }>,
+		key: string,
+		version: number,
+	) => {
+		if (entries.get(key)?.version !== version) return false
+		entries.delete(key)
 		publish()
 		return true
 	}
@@ -397,7 +392,7 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 				if (!controller.signal.aborted)
 					await deps.pinCover(book.id).catch(() => undefined)
 			}
-			if (!settlePendingBook(book.id, version)) return 'superseded'
+			if (!settlePending(pendingBooks, book.id, version)) return 'superseded'
 			if (local.failed) return remote.entry ? 'partial' : 'failed'
 			return 'saved'
 		})
@@ -419,7 +414,7 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			try {
 				await deps.removeRemote(bookId)
 			} catch {
-				if (!settlePendingBook(bookId, version)) return 'superseded'
+				if (!settlePending(pendingBooks, bookId, version)) return 'superseded'
 				return 'failed'
 			}
 			await commitRemote((current) => withoutRemoteBook(current, bookId))
@@ -434,7 +429,7 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 			} catch {
 				localFailed = true
 			}
-			if (!settlePendingBook(bookId, version)) return 'superseded'
+			if (!settlePending(pendingBooks, bookId, version)) return 'superseded'
 			return localFailed ? 'partial' : 'removed'
 		})
 	}
@@ -467,10 +462,11 @@ export const createReadLaterStore = (deps = defaultDeps) => {
 						)
 					}
 				} catch {
-					if (!settlePendingSeries(series, version)) return 'superseded'
+					if (!settlePending(pendingSeries, series, version))
+						return 'superseded'
 					return 'failed'
 				}
-				if (!settlePendingSeries(series, version)) return 'superseded'
+				if (!settlePending(pendingSeries, series, version)) return 'superseded'
 				return intent === 'save' ? 'saved' : 'removed'
 			},
 		)

@@ -5,6 +5,10 @@ import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { mergeReadLater } from '#lib/library/read-later'
 import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import { readLaterStore } from '#lib/library/read-later-store'
+import type {
+	BookMutationResult,
+	SeriesMutationResult,
+} from '#lib/library/read-later-store'
 import type { CloudBook } from '#lib/library/types'
 
 const offlineSaveFailed =
@@ -32,23 +36,21 @@ export const useOfflineSaves = (
 	)
 	const savedBooks = merged.books
 	const savedSeries = merged.series
-	const removeSave = (bookId: string) => {
+	const settleBook = (
+		action: () => Promise<BookMutationResult>,
+		failure: string,
+	) => {
 		setDownloadError('')
-		void readLaterStore.removeBook(bookId).then((result) => {
-			if (result === 'failed' || result === 'partial')
-				setDownloadError(removeSaveFailed)
+		void action().then((result) => {
+			if (result === 'failed' || result === 'partial') setDownloadError(failure)
 		})
 	}
-	const saveBook = (book: CloudBook) => {
-		setDownloadError('')
-		void readLaterStore.saveBook(book).then((result) => {
-			if (result === 'failed' || result === 'partial')
-				setDownloadError(offlineSaveFailed)
-		})
-	}
+	const removeSave = (bookId: string) =>
+		settleBook(() => readLaterStore.removeBook(bookId), removeSaveFailed)
+	const saveBook = (book: CloudBook) =>
+		settleBook(() => readLaterStore.saveBook(book), offlineSaveFailed)
 	const settleSeries = (
-		series: string,
-		action: () => Promise<'saved' | 'removed' | 'failed' | 'superseded'>,
+		action: () => Promise<SeriesMutationResult>,
 		failure: string,
 	) => {
 		setDownloadError('')
@@ -61,7 +63,6 @@ export const useOfflineSaves = (
 		if (series === undefined) return
 		const saved = savedSeries.some((entry) => entry.series === series)
 		settleSeries(
-			series,
 			saved
 				? () => readLaterStore.removeSeries(series)
 				: () => readLaterStore.saveSeries(series),
@@ -71,11 +72,7 @@ export const useOfflineSaves = (
 	const removeSeries = (name: string) => {
 		const series = parseReadLaterSeriesName(name)
 		if (series === undefined) return
-		settleSeries(
-			series,
-			() => readLaterStore.removeSeries(series),
-			seriesRemoveFailed,
-		)
+		settleSeries(() => readLaterStore.removeSeries(series), seriesRemoveFailed)
 	}
 	const toggleSave = (book: CloudBook) => {
 		if (savedBooks.some((save) => save.bookId === book.id)) removeSave(book.id)
