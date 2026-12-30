@@ -26,6 +26,25 @@ const positions = (rows: StoredBook[]) =>
 	[...rows]
 		.sort((left, right) => left.position - right.position)
 		.map((row) => row.id)
+const savedBooks = async (): Promise<StoredBook[]> => {
+	const raw = await openDB('reader-catalog', 1)
+	if (!raw.objectStoreNames.contains('catalog')) {
+		raw.close()
+		return []
+	}
+	const record = (await raw.get('catalog', 'books')) as
+		| { json?: unknown }
+		| undefined
+	raw.close()
+	try {
+		const snapshot = JSON.parse(
+			typeof record?.json === 'string' ? record.json : '{}',
+		) as { books?: unknown }
+		return Array.isArray(snapshot.books) ? (snapshot.books as StoredBook[]) : []
+	} catch {
+		return []
+	}
+}
 
 afterEach(async () => {
 	vi.restoreAllMocks()
@@ -100,6 +119,37 @@ describe('catalog snapshot persistence', () => {
 		expect(notifications).toBe(1)
 		expect(await savedUpdatedAt()).toBe(3000)
 		await collection.cleanup()
+	})
+
+	test('keeps rows received from another tab when an older refetch finishes later', async () => {
+		let start!: () => void
+		let finish!: (rows: StoredBook[]) => void
+		const started = new Promise<void>((resolve) => {
+			start = resolve
+		})
+		const slowRows = new Promise<StoredBook[]>((resolve) => {
+			finish = resolve
+		})
+		const listener = await openPersisted(() => {
+			start()
+			return slowRows
+		})
+		const preload = listener.preload()
+		await started
+
+		const writer = await openPersisted(async () => [a, c])
+		await writer.preload()
+		await vi.waitFor(() =>
+			expect(positions([...listener.state.values()])).toEqual([a.id, c.id]),
+		)
+
+		finish([a, b])
+		await preload
+
+		expect(positions([...listener.state.values()])).toEqual([a.id, c.id])
+		expect(positions(await savedBooks())).toEqual([a.id, c.id])
+		await listener.cleanup()
+		await writer.cleanup()
 	})
 
 	test('ignores malformed rows in a stored snapshot', async () => {

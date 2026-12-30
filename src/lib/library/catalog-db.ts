@@ -52,7 +52,10 @@ export interface CatalogCollection {
 type CatalogStorage = {
 	load: () => Promise<StoredBook[]>
 	save: (rows: StoredBook[]) => Promise<void>
-	subscribe: (reload: (rows: StoredBook[]) => void) => () => void
+	subscribe: (
+		reload: (rows: StoredBook[]) => void,
+		invalidate: () => void,
+	) => () => void
 }
 
 const validId = (id: unknown) =>
@@ -103,6 +106,7 @@ const createCatalogCollection = (
 	let writeChain = Promise.resolve()
 	let batching = 0
 	let batched = false
+	let revision = 0
 	const sortedRows = () =>
 		[...state.values()].sort((left, right) => left.position - right.position)
 	const notify = () => {
@@ -126,12 +130,15 @@ const createCatalogCollection = (
 		if (sameRows(rows, sortedRows())) return false
 		state.clear()
 		for (const row of rows) state.set(row.id, row)
+		revision += 1
 		notify()
 		return true
 	}
 	const refetchRows = () => {
 		refetchPromise ??= (async () => {
+			const startedRevision = revision
 			const rows = await queryFn(new AbortController().signal)
+			if (startedRevision !== revision) return sortedRows()
 			if (replaceRows(rows)) await persist()
 			return rows
 		})().finally(() => {
@@ -211,17 +218,28 @@ const createCatalogCollection = (
 			},
 			writeDelete: (keys) =>
 				mutate(() => {
-					for (const key of keys) state.delete(key)
+					for (const key of keys) {
+						if (state.delete(key)) revision += 1
+					}
 				}),
 			writeUpsert: (books) =>
 				mutate(() => {
-					for (const book of books) state.set(book.id, book)
+					for (const book of books) {
+						const current = state.get(book.id)
+						if (!current || !sameRow(current, book)) revision += 1
+						state.set(book.id, book)
+					}
 				}),
 		},
 	}
-	const stopExternal = storage?.subscribe((rows) => {
-		replaceRows(rows)
-	})
+	const stopExternal = storage?.subscribe(
+		(rows) => {
+			replaceRows(rows)
+		},
+		() => {
+			revision += 1
+		},
+	)
 	return collection
 }
 
@@ -282,10 +300,11 @@ const createSnapshotStorage = (): CatalogStorage => {
 	return {
 		load,
 		save,
-		subscribe: (reload) => {
+		subscribe: (reload, invalidate) => {
 			if (typeof BroadcastChannel === 'undefined') return () => undefined
 			channel ??= new BroadcastChannel('shiori-catalog-snapshot')
 			channel.onmessage = () => {
+				invalidate()
 				void load().then(reload)
 			}
 			return () => {
