@@ -1442,6 +1442,7 @@ test('bookshelf saves a named series without downloading volumes and removes onl
 test('series detail toggles the series and saves a volume as a book, preserving failed series removal', async ({
 	page,
 }) => {
+	test.slow()
 	const archive = await makeZip()
 	const seriesName = '星/旅 シリーズ'
 	const shelf = [

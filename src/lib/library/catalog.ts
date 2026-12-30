@@ -11,7 +11,7 @@ import type {
 	CatalogStorageState,
 	StoredBook,
 } from './catalog-db'
-import { validBookMetadata } from './metadata'
+import { sameBooksInOrder, validCloudBook } from './cloud-book'
 import type { CloudBook } from './types'
 
 export type CatalogError = 'auth' | 'offline' | 'unavailable'
@@ -50,32 +50,17 @@ type Dependencies = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-const validId = (id: unknown) =>
-	typeof id === 'string' && /^[a-f\d]{64}$/i.test(id)
-const validFormat = (format: unknown) => format === 'epub' || format === 'zip'
-const validSize = (size: unknown) =>
-	typeof size === 'number' && Number.isFinite(size) && size >= 0
-const validBook = (value: unknown): value is CloudBook => {
-	if (!isRecord(value)) return false
-	return (
-		validId(value.id) &&
-		typeof value.name === 'string' &&
-		validFormat(value.format) &&
-		validSize(value.size) &&
-		validBookMetadata(value)
-	)
-}
 
 export const booksFromResponse = (value: unknown): CloudBook[] => {
 	if (!isRecord(value) || !Array.isArray(value.books))
 		throw new Error('Invalid book list response')
-	return value.books.filter(validBook)
+	return value.books.filter(validCloudBook)
 }
 export const strictBooksFromResponse = (
 	value: unknown,
 ): CloudBook[] | undefined => {
 	if (!isRecord(value) || !Array.isArray(value.books)) return undefined
-	return value.books.every(validBook) ? value.books : undefined
+	return value.books.every(validCloudBook) ? value.books : undefined
 }
 
 export const serverCatalogSnapshot: CatalogSnapshot = {
@@ -89,22 +74,6 @@ const classify = (response: Response): CatalogError | undefined => {
 	if (response.status === 503) return 'unavailable'
 	return response.ok ? undefined : 'offline'
 }
-// Field order may differ between the network and storage, so books are compared field by field.
-const sameValue = (left: unknown, right: unknown) =>
-	left === right || JSON.stringify(left) === JSON.stringify(right)
-const sameBook = (left: CloudBook, right: CloudBook) => {
-	const a = left as unknown as Record<string, unknown>
-	const b = right as unknown as Record<string, unknown>
-	const keys = Object.keys(a)
-	return (
-		keys.length === Object.keys(b).length &&
-		keys.every((key) => key in b && sameValue(a[key], b[key]))
-	)
-}
-// Checks the length first, so an empty store never walks a 5,000-book list.
-const sameBooks = (left: CloudBook[], right: CloudBook[]) =>
-	left.length === right.length &&
-	left.every((book, index) => sameBook(book, right[index]!))
 const plainBook = (stored: StoredBook): CloudBook => {
 	const book = Object.fromEntries(
 		Object.entries(stored).filter(
@@ -168,7 +137,7 @@ export const createCatalogStore = (
 	let fresh: CloudBook[] | undefined
 	const visible = (target: CatalogCollection) => {
 		const stored = rows(target)
-		if (fresh && sameBooks(stored, fresh)) fresh = undefined
+		if (fresh && sameBooksInOrder(stored, fresh)) fresh = undefined
 		return fresh ?? stored
 	}
 	// Row changes (restore, another tab, the network) keep the current error and loading state.
