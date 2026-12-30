@@ -187,7 +187,7 @@
 .recentSection {
 	content-visibility: auto;
 	contain-intrinsic-block-size: auto
-		calc(var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 7.25rem);
+		calc(var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 6.875rem);
 }
 /* Keeps offscreen shelves out of layout and paint while reserving one carousel row. */
 .seriesGroup {
