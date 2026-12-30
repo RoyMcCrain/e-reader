@@ -1,5 +1,6 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import type { DBSchema } from 'idb'
 
+import { cachedDatabase } from '#lib/indexed-db'
 import type {
 	RemotePosition,
 	SavedPosition,
@@ -16,28 +17,14 @@ interface PositionDatabase extends DBSchema {
 	positions: { key: string; value: SavedPosition }
 }
 
-let connection: Promise<IDBPDatabase<PositionDatabase>> | undefined
-const database = () => {
-	if (typeof indexedDB === 'undefined')
-		return Promise.reject(new Error('IndexedDB unavailable'))
-	connection ??= openDB<PositionDatabase>('reader-positions', 1, {
-		upgrade(db) {
-			if (!db.objectStoreNames.contains('positions'))
-				db.createObjectStore('positions', { keyPath: 'bookId' })
-		},
-		blocking() {
-			void connection?.then((db) => db.close())
-			connection = undefined
-		},
-		terminated() {
-			connection = undefined
-		},
-	}).catch((error: unknown) => {
-		connection = undefined
-		throw error
-	})
-	return connection
-}
+const database = cachedDatabase<PositionDatabase>(
+	'reader-positions',
+	1,
+	(db) => {
+		if (!db.objectStoreNames.contains('positions'))
+			db.createObjectStore('positions', { keyPath: 'bookId' })
+	},
+)
 
 export const loadPosition = async (
 	bookId: string,

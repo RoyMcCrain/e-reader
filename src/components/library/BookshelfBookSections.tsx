@@ -95,12 +95,7 @@ const carouselInitialCount = () => {
 	const width = globalThis.innerWidth
 	const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
 	const compact = width < 1024 || (coarse && width <= 1400)
-	const margin =
-		width < 640
-			? clamp(16, width * 0.05, 80)
-			: width < 1024
-				? 20
-				: clamp(16, width * 0.05, 80)
+	const margin = width >= 640 && width < 1024 ? 20 : clamp(16, width * 0.05, 80)
 	const card =
 		width >= 640 && compact
 			? clamp(120, width * 0.12, 160)

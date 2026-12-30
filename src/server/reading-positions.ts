@@ -3,7 +3,7 @@ import {
 	isJsonRequest,
 	isRecord,
 	reply,
-	readCappedBody,
+	readJsonObject,
 	sameOrigin,
 	validBookId,
 } from '#server/http.ts'
@@ -52,16 +52,10 @@ const validateMutation = (value: unknown): Mutation | null => {
 }
 
 const parseMutation = async (request: Request) => {
-	const raw = await readCappedBody(request, 32 * 1024)
-	if (raw === undefined) return { status: 413 as const }
-	if (!raw) return { status: 400 as const }
-	try {
-		const body: unknown = JSON.parse(raw)
-		const input = validateMutation(body)
-		return input ? { input } : { status: 400 as const }
-	} catch {
-		return { status: 400 as const }
-	}
+	const body = await readJsonObject(request, 32 * 1024)
+	if (typeof body === 'number') return { status: body }
+	const input = validateMutation(body)
+	return input ? { input } : { status: 400 as const }
 }
 
 const selectPosition = (env: PositionEnv, userId: string, bookId: string) =>

@@ -138,9 +138,6 @@ export const listReadLaterState = async (
 	}
 }
 
-export const listReadLater = async (): Promise<ReadLaterEntry[] | undefined> =>
-	(await listReadLaterState())?.books
-
 const writeAt = async (
 	path: string,
 	method: 'PUT' | 'DELETE',
