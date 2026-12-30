@@ -100,14 +100,23 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 		.trim()
 		.split(/\s+/u)
 		.filter(Boolean)
-	return books.filter((book) => {
+	const statuses =
+		filters.status !== undefined && filters.status !== 'all'
+			? filters.statuses
+			: undefined
+	if (
+		filters.format === 'all' &&
+		(filters.genre ?? 'all') === 'all' &&
+		statuses === undefined &&
+		terms.length === 0
+	)
+		return books
+	const filtered = books.filter((book) => {
 		if (filters.format !== 'all' && book.format !== filters.format) return false
 		if (!matchesGenre(book, filters.genre)) return false
 		if (
-			filters.status !== undefined &&
-			filters.status !== 'all' &&
-			filters.statuses !== undefined &&
-			statusOf(filters.statuses, book.id) !== filters.status
+			statuses !== undefined &&
+			statusOf(statuses, book.id) !== filters.status
 		)
 			return false
 		if (terms.length === 0) return true
@@ -115,6 +124,7 @@ export const filterBooks = (books: CloudBook[], filters: BookFilters) => {
 			searchFields(book, normalizeOnce).some((field) => field.includes(term)),
 		)
 	})
+	return filtered.length === books.length ? books : filtered
 }
 
 export const sortBooks = (books: CloudBook[], sort: BookSort) => {

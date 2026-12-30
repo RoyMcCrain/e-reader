@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { Bookshelf } from '#components/library/Bookshelf'
@@ -47,7 +47,10 @@ export const Library = ({
 		removeSeries,
 		reloadSaves,
 	} = useOfflineSaves(books, setDownloadError)
-	const savedIds = new Set(savedBooks.map((save) => save.bookId))
+	const savedIds = useMemo(
+		() => new Set(savedBooks.map((save) => save.bookId)),
+		[savedBooks],
+	)
 	// Every card below can tell whether its file is on this device.
 	const onDevice = (screen: ReactNode) => (
 		<DeviceBooksProvider bookIds={deviceBookIdsOf(savedBooks)}>
@@ -55,15 +58,19 @@ export const Library = ({
 		</DeviceBooksProvider>
 	)
 
-	const actions: DownloadActions = {
-		setBusyId,
-		setDownloadError,
-		setFile,
-		setPendingBook: pendingReaderFor(presentation, setPendingBook),
-	}
-	const openBook = (book: CloudBook) => {
-		if (!cancelPending.current) void openCloudBook(book, actions, cancelPending)
-	}
+	const openBook = useCallback(
+		(book: CloudBook) => {
+			if (cancelPending.current) return
+			const actions: DownloadActions = {
+				setBusyId,
+				setDownloadError,
+				setFile,
+				setPendingBook: pendingReaderFor(presentation, setPendingBook),
+			}
+			void openCloudBook(book, actions, cancelPending)
+		},
+		[cancelPending, presentation, setFile, setPendingBook],
+	)
 
 	if (presentation === 'bookshelf')
 		return onDevice(

@@ -1,9 +1,8 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import { useReadLaterSources } from '#components/library/library-sources'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
-import { mergeReadLater } from '#lib/library/read-later'
-import type { SavedBook, SavedSeries } from '#lib/library/read-later'
+import { mergeSavedBooks, mergeSavedSeries } from '#lib/library/read-later'
 import { readLaterStore } from '#lib/library/read-later-store'
 import type {
 	BookMutationResult,
@@ -27,57 +26,87 @@ export const useOfflineSaves = (
 	setDownloadError: (message: string) => void,
 ) => {
 	const { sources, ready, reload: reloadSaves } = useReadLaterSources()
-	const merged = useMemo(
+	const localSaves = sources?.local
+	const remoteBooks = sources?.remote?.books
+	const remoteSeries = sources?.remote?.series
+	const hasSources = sources !== undefined
+	const savedBooks = useMemo(
 		() =>
-			sources
-				? mergeReadLater(books, sources)
-				: { books: [] as SavedBook[], series: [] as SavedSeries[] },
-		[books, sources],
+			hasSources ? mergeSavedBooks(books, localSaves ?? [], remoteBooks) : [],
+		[books, hasSources, localSaves, remoteBooks],
 	)
-	const savedBooks = merged.books
-	const savedSeries = merged.series
-	const settleBook = (
-		action: () => Promise<BookMutationResult>,
-		failure: string,
-	) => {
-		setDownloadError('')
-		void action().then((result) => {
-			if (result === 'failed' || result === 'partial') setDownloadError(failure)
-		})
-	}
-	const removeSave = (bookId: string) =>
-		settleBook(() => readLaterStore.removeBook(bookId), removeSaveFailed)
-	const saveBook = (book: CloudBook) =>
-		settleBook(() => readLaterStore.saveBook(book), offlineSaveFailed)
-	const settleSeries = (
-		action: () => Promise<SeriesMutationResult>,
-		failure: string,
-	) => {
-		setDownloadError('')
-		void action().then((result) => {
-			if (result === 'failed') setDownloadError(failure)
-		})
-	}
-	const toggleSeries = (name: string) => {
-		const series = parseReadLaterSeriesName(name)
-		if (series === undefined) return
-		const saved = savedSeries.some((entry) => entry.series === series)
-		settleSeries(
-			saved
-				? () => readLaterStore.removeSeries(series)
-				: () => readLaterStore.saveSeries(series),
-			saved ? seriesRemoveFailed : seriesSaveFailed,
-		)
-	}
-	const removeSeries = (name: string) => {
-		const series = parseReadLaterSeriesName(name)
-		if (series === undefined) return
-		settleSeries(() => readLaterStore.removeSeries(series), seriesRemoveFailed)
-	}
-	const toggleSave = (book: CloudBook) => {
-		if (savedBooks.some((save) => save.bookId === book.id)) removeSave(book.id)
-		else saveBook(book)
-	}
+	const savedSeries = useMemo(
+		() => (hasSources ? mergeSavedSeries(books, remoteSeries ?? []) : []),
+		[books, hasSources, remoteSeries],
+	)
+	const settleBook = useCallback(
+		(action: () => Promise<BookMutationResult>, failure: string) => {
+			setDownloadError('')
+			void action().then((result) => {
+				if (result === 'failed' || result === 'partial')
+					setDownloadError(failure)
+			})
+		},
+		[setDownloadError],
+	)
+	const removeSave = useCallback(
+		(bookId: string) =>
+			settleBook(() => readLaterStore.removeBook(bookId), removeSaveFailed),
+		[settleBook],
+	)
+	const saveBook = useCallback(
+		(book: CloudBook) =>
+			settleBook(() => readLaterStore.saveBook(book), offlineSaveFailed),
+		[settleBook],
+	)
+	const settleSeries = useCallback(
+		(action: () => Promise<SeriesMutationResult>, failure: string) => {
+			setDownloadError('')
+			void action().then((result) => {
+				if (result === 'failed') setDownloadError(failure)
+			})
+		},
+		[setDownloadError],
+	)
+	const toggleSeries = useCallback(
+		(name: string) => {
+			const series = parseReadLaterSeriesName(name)
+			if (series === undefined) return
+			const remote = readLaterStore.getSnapshot().sources?.remote
+			const saved =
+				remote?.series.some((entry) => entry.series === series) ?? false
+			settleSeries(
+				saved
+					? () => readLaterStore.removeSeries(series)
+					: () => readLaterStore.saveSeries(series),
+				saved ? seriesRemoveFailed : seriesSaveFailed,
+			)
+		},
+		[settleSeries],
+	)
+	const removeSeries = useCallback(
+		(name: string) => {
+			const series = parseReadLaterSeriesName(name)
+			if (series === undefined) return
+			settleSeries(
+				() => readLaterStore.removeSeries(series),
+				seriesRemoveFailed,
+			)
+		},
+		[settleSeries],
+	)
+	const toggleSave = useCallback(
+		(book: CloudBook) => {
+			const sources = readLaterStore.getSnapshot().sources
+			const saved =
+				sources?.local.some((save) => save.bookId === book.id) ||
+				sources?.remote?.books.some((save) => save.bookId === book.id) ||
+				false
+			if (saved) removeSave(book.id)
+			else saveBook(book)
+		},
+		[removeSave, saveBook],
+	)
 	return {
 		savedBooks,
 		savedSeries,
