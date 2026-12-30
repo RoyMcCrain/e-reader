@@ -1,6 +1,6 @@
+import { validBookId } from '#lib/book-id.ts'
 import {
 	readLocalBookRecords,
-	validBookId,
 	writeLocalBookRecords,
 } from '#lib/reader/local-book-records'
 

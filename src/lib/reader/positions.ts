@@ -1,5 +1,5 @@
+import { knownBookId } from '#lib/book-id.ts'
 import { startTiming } from '#lib/performance'
-import { knownBookId } from '#lib/reader/book-id'
 export type {
 	RemotePosition,
 	SavedPosition,

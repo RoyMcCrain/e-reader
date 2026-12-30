@@ -1,5 +1,6 @@
 import type { DBSchema } from 'idb'
 
+import { rememberBookId, validBookId } from '#lib/book-id.ts'
 import { cachedDatabase } from '#lib/indexed-db'
 import { bookMimeType } from '#lib/library/book-format'
 import { parseBookGenre } from '#lib/library/genres'
@@ -9,7 +10,6 @@ import {
 	parseSeriesName,
 } from '#lib/library/metadata'
 import type { CloudBook } from '#lib/library/types'
-import { rememberBookId } from '#lib/reader/book-id'
 
 export interface OfflineSave {
 	bookId: string
@@ -27,8 +27,6 @@ interface OfflineBookDatabase extends DBSchema {
 	books: { key: string; value: OfflineSave }
 }
 
-const validId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
 const validFormat = (value: unknown): value is OfflineSave['format'] =>
 	value === 'epub' || value === 'zip'
 const validSize = (value: unknown): value is number =>
@@ -41,7 +39,7 @@ const validName = (value: unknown): value is string =>
 const validSaveFields = (
 	row: Record<string, unknown>,
 ): row is Record<string, unknown> & OfflineSave =>
-	validId(row.bookId) &&
+	validBookId(row.bookId) &&
 	validName(row.name) &&
 	validFormat(row.format) &&
 	validSize(row.size) &&
@@ -128,7 +126,7 @@ export const saveOfflineBook = async (
 export const loadOfflineFile = async (
 	bookId: string,
 ): Promise<File | undefined> => {
-	if (!validId(bookId)) return undefined
+	if (!validBookId(bookId)) return undefined
 	const db = await database()
 	const save = parseSave(await db.get('books', bookId))
 	if (!save) return undefined
@@ -140,7 +138,7 @@ export const loadOfflineFile = async (
 }
 
 export const removeOfflineBook = async (bookId: string): Promise<void> => {
-	if (!validId(bookId)) return
+	if (!validBookId(bookId)) return
 	const db = await database()
 	await db.delete('books', bookId)
 }

@@ -1,8 +1,9 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
+import { validBookId } from '#lib/book-id.ts'
 import { parseReadLaterSeriesName } from '#lib/library/metadata.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
-import { reply, sameOrigin, validBookId } from '#server/http.ts'
+import { reply, sameOrigin } from '#server/http.ts'
 
 interface ReadLaterEnv extends AccessEnv {
 	DB?: D1Database

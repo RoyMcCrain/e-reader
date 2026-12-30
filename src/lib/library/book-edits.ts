@@ -1,5 +1,7 @@
 import * as v from 'valibot'
 
+import { bookIdPattern } from '#lib/book-id.ts'
+
 import { fileBaseName, filenamePattern } from './file-name.ts'
 import { parseBookGenre } from './genres.ts'
 import type { BookGenre } from './genres.ts'
@@ -50,7 +52,7 @@ const fileName = v.pipe(
 	),
 )
 
-const bookId = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/u))
+const bookId = v.pipe(v.string(), v.regex(bookIdPattern))
 
 const bookIds = v.pipe(
 	v.array(bookId),

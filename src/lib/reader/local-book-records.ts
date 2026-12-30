@@ -1,7 +1,6 @@
-const MAX_BOOKS = 200
+import { validBookId } from '#lib/book-id.ts'
 
-export const validBookId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
+const MAX_BOOKS = 200
 
 export const readLocalBookRecords = <T>(
 	storageKey: string,

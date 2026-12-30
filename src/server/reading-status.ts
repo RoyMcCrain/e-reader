@@ -1,12 +1,12 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
+import { validBookId } from '#lib/book-id.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
 	isJsonRequest,
 	reply,
 	readJsonObject,
 	sameOrigin,
-	validBookId,
 } from '#server/http.ts'
 
 interface ReadingStatusEnv extends AccessEnv {
