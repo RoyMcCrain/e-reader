@@ -1,3 +1,4 @@
+import { validBookId } from '#lib/book-id.ts'
 import {
 	loadPosition,
 	pendingPositionBookIds,
@@ -10,7 +11,7 @@ import type {
 	SendingPosition,
 	SyncStatus,
 } from '#lib/reader/position-types'
-import { parsePositionBody, validId } from '#lib/reader/position-validation'
+import { parsePositionBody } from '#lib/reader/position-validation'
 
 export const flushPendingPositions = async (): Promise<void> => {
 	for (const bookId of await pendingPositionBookIds()) {
@@ -28,7 +29,7 @@ const requestOptions = () => ({
 export const fetchRemotePosition = async (
 	bookId: string,
 ): Promise<RemotePosition | null> => {
-	if (!validId(bookId)) throw new Error('Invalid book id')
+	if (!validBookId(bookId)) throw new Error('Invalid book id')
 	const response = await fetch(
 		`/api/reading-positions/${bookId}`,
 		requestOptions(),
@@ -115,7 +116,7 @@ const flush = async (bookId: string): Promise<SyncStatus> => {
 	return (await loadPosition(bookId))?.pending ? 'pending' : 'synced'
 }
 export const syncPosition = (bookId: string): Promise<SyncStatus> => {
-	if (!validId(bookId)) return Promise.resolve('pending')
+	if (!validBookId(bookId)) return Promise.resolve('pending')
 	const previous = queues.get(bookId) ?? Promise.resolve('synced' as SyncStatus)
 	const task = previous
 		.catch(() => 'pending' as SyncStatus)

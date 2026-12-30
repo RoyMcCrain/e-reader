@@ -1,3 +1,4 @@
+import { validBookId } from '#lib/book-id.ts'
 import { isRecord } from '#lib/record.ts'
 
 export type StoredStatus = 'reading' | 'finished'
@@ -17,9 +18,6 @@ export const statusFilterOptions = [
 	{ value: 'finished', label: '完了' },
 ] as const
 export type StatusFilter = (typeof statusFilterOptions)[number]['value']
-
-const validBookId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)
 
 export const parseStatusFilter = (value: unknown): StatusFilter | undefined =>
 	statusFilterOptions.some((option) => option.value === value)

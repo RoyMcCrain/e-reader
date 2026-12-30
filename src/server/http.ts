@@ -15,8 +15,6 @@ export const reply = (
 		},
 	})
 
-export const validBookId = (value: string) => /^[a-f0-9]{64}$/u.test(value)
-
 export const sameOrigin = (request: Request) =>
 	request.headers.get('Origin') === new URL(request.url).origin
 

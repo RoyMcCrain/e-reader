@@ -1,3 +1,4 @@
+import { validBookId } from '#lib/book-id.ts'
 import { isRecord } from '#lib/record.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
@@ -5,7 +6,6 @@ import {
 	reply,
 	readJsonObject,
 	sameOrigin,
-	validBookId,
 } from '#server/http.ts'
 
 interface PositionEnv extends AccessEnv {

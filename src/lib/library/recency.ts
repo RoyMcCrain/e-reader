@@ -1,6 +1,5 @@
+import { validBookId } from '#lib/book-id.ts'
 import { isRecord } from '#lib/record.ts'
-
-const bookIdPattern = /^[a-f0-9]{64}$/u
 
 export const parsePosition = (item: unknown) => {
 	if (!isRecord(item)) return undefined
@@ -26,7 +25,7 @@ export const parseCachedRecency = (
 	for (const [bookId, readAt] of Object.entries(data)) {
 		if (
 			// Book ids only: a key such as __proto__ would not survive as a plain entry.
-			!bookIdPattern.test(bookId) ||
+			!validBookId(bookId) ||
 			typeof readAt !== 'number' ||
 			!Number.isSafeInteger(readAt) ||
 			readAt < 0 ||

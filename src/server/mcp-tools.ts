@@ -2,6 +2,7 @@ import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import { toStandardJsonSchema } from '@valibot/to-json-schema'
 import * as v from 'valibot'
 
+import { bookIdPattern } from '#lib/book-id.ts'
 import { filterBooks, sortBooks } from '#lib/library/bookshelf.ts'
 import { genreFilterOptions } from '#lib/library/genres.ts'
 import {
@@ -52,8 +53,7 @@ const writeOnly = {
 	openWorldHint: false,
 }
 
-// No RegExp flags: they cannot be expressed in JSON Schema.
-const bookIdInput = v.pipe(v.string(), v.regex(/^[a-f0-9]{64}$/))
+const bookIdInput = v.pipe(v.string(), v.regex(bookIdPattern))
 const textInput = v.pipe(v.string(), v.minLength(1), v.maxLength(240))
 const limitInput = v.optional(
 	v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50)),

@@ -1,3 +1,5 @@
+import { validBookId } from '#lib/book-id.ts'
+
 export interface LastSession {
 	bookId: string
 	name: string
@@ -8,8 +10,6 @@ export interface LastSession {
 
 export const LAST_SESSION_KEY = 'shiori.reader.last-session.v1'
 
-const validBookId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
 const validName = (value: unknown): value is string =>
 	typeof value === 'string' && value.length >= 1 && value.length <= 255
 const validFormat = (value: unknown): value is LastSession['format'] =>

@@ -1,5 +1,6 @@
 import type { DBSchema } from 'idb'
 
+import { validBookId } from '#lib/book-id.ts'
 import { cachedDatabase } from '#lib/indexed-db'
 import type {
 	RemotePosition,
@@ -9,7 +10,6 @@ import type {
 import {
 	parseSaved,
 	validCFI,
-	validId,
 	validRemote,
 } from '#lib/reader/position-validation'
 
@@ -29,7 +29,7 @@ const database = cachedDatabase<PositionDatabase>(
 export const loadPosition = async (
 	bookId: string,
 ): Promise<SavedPosition | undefined> => {
-	if (!validId(bookId)) return undefined
+	if (!validBookId(bookId)) return undefined
 	const db = await database()
 	return parseSaved(bookId, await db.get('positions', bookId))
 }
@@ -37,7 +37,7 @@ export const loadPosition = async (
 const pendingBookId = (value: unknown): string | undefined => {
 	if (!value || typeof value !== 'object' || !('bookId' in value))
 		return undefined
-	if (!validId(value.bookId)) return undefined
+	if (!validBookId(value.bookId)) return undefined
 	const saved = parseSaved(value.bookId, value)
 	return saved?.pending && saved.conflict === undefined
 		? saved.bookId
@@ -84,7 +84,8 @@ export const savePosition = async (
 	bookId: string,
 	cfi: string,
 ): Promise<void> => {
-	if (!validId(bookId) || !validCFI(cfi)) throw new Error('Invalid position')
+	if (!validBookId(bookId) || !validCFI(cfi))
+		throw new Error('Invalid position')
 	await saveInTransaction(bookId, cfi)
 }
 
@@ -174,7 +175,7 @@ export const adoptRemotePosition = async (
 	remote: RemotePosition,
 	expectedMutationId?: string,
 ): Promise<boolean> => {
-	if (!validId(bookId) || !validRemote(remote)) return false
+	if (!validBookId(bookId) || !validRemote(remote)) return false
 	const db = await database()
 	const tx = db.transaction('positions', 'readwrite')
 	const current = parseSaved(bookId, await tx.store.get(bookId))
@@ -194,7 +195,7 @@ export const adoptRemotePosition = async (
 	return true
 }
 export const chooseLocalPosition = async (bookId: string): Promise<void> => {
-	if (!validId(bookId)) return
+	if (!validBookId(bookId)) return
 	const db = await database()
 	const tx = db.transaction('positions', 'readwrite')
 	const row = parseSaved(bookId, await tx.store.get(bookId))
@@ -212,7 +213,7 @@ export const chooseLocalPosition = async (bookId: string): Promise<void> => {
 	await tx.done
 }
 const validRemoteChoice = (bookId: string, remote?: RemotePosition) =>
-	validId(bookId) && (remote === undefined || validRemote(remote))
+	validBookId(bookId) && (remote === undefined || validRemote(remote))
 const expectedRemoteMutationMatches = (
 	row: SavedPosition | undefined,
 	expectedMutationId: string | undefined,

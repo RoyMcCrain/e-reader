@@ -8,8 +8,6 @@ export const validCFI = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	value.length <= 4096 &&
 	/^epubcfi\(.+\)$/u.test(value)
-export const validId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[0-9a-f]{64}$/u.test(value)
 const validRevision = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) >= 0
 const validMutation = (value: unknown): value is string =>

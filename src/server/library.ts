@@ -1,5 +1,6 @@
 import type { D1Database, ImagesBinding } from '@cloudflare/workers-types'
 
+import { validBookId } from '#lib/book-id.ts'
 import { filenamePattern } from '#lib/library/file-name.ts'
 import { parseBookGenre } from '#lib/library/genres.ts'
 import {
@@ -45,7 +46,6 @@ const baseHeaders = {
 	'Cache-Control': 'private, no-store',
 	'X-Content-Type-Options': 'nosniff',
 }
-const idPattern = /^[a-f0-9]{64}$/
 const bookAssetPattern = /^\/api\/books\/([a-f0-9]{64})(\/cover)?$/
 const coverSizeLimit = 524_288
 const coverThumbnailWidths = [240, 320, 400] as const
@@ -84,9 +84,7 @@ const response = (
 ) => new Response(body, { status, headers: { ...baseHeaders, ...headers } })
 
 const validIdentity = (book: Record<string, unknown>) =>
-	typeof book.id === 'string' &&
-	idPattern.test(book.id) &&
-	(book.format === 'epub' || book.format === 'zip')
+	validBookId(book.id) && (book.format === 'epub' || book.format === 'zip')
 
 const validName = (book: Record<string, unknown>) =>
 	typeof book.name === 'string' &&

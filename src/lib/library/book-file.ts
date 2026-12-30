@@ -1,7 +1,7 @@
+import { rememberBookId } from '#lib/book-id.ts'
 import { bookMimeType } from '#lib/library/book-format'
 import type { CloudBook } from '#lib/library/types'
 import { startTiming } from '#lib/performance'
-import { rememberBookId } from '#lib/reader/book-id'
 
 export const downloadBookFile = async (
 	book: Pick<CloudBook, 'id' | 'name' | 'format' | 'size'>,

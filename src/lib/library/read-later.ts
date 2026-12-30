@@ -1,3 +1,4 @@
+import { validBookId } from '#lib/book-id.ts'
 import { notifyCatalogDenied } from '#lib/library/catalog-access'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import { listOfflineSaves } from '#lib/library/offline-books'
@@ -72,16 +73,13 @@ export const readLaterMetadata = ({
 	...(authors === undefined ? {} : { authors }),
 })
 
-const validId = (value: unknown): value is string =>
-	typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value)
-
 const validSavedAt = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) > 0
 
 const parseEntry = (item: unknown): ReadLaterEntry | undefined => {
 	if (!isRecord(item)) return undefined
 	const { bookId, savedAt } = item
-	if (!validId(bookId) || !validSavedAt(savedAt)) return undefined
+	if (!validBookId(bookId) || !validSavedAt(savedAt)) return undefined
 	return { bookId, savedAt: savedAt as number }
 }
 
