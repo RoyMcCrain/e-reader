@@ -17,17 +17,30 @@ export const validCloudBook = (value: unknown): value is CloudBook => {
 	)
 }
 
-const sameValue = (left: unknown, right: unknown) =>
-	left === right || JSON.stringify(left) === JSON.stringify(right)
+const sameAuthors = (left: string[] | undefined, right: string[] | undefined) =>
+	left === right ||
+	(left !== undefined &&
+		right !== undefined &&
+		left.length === right.length &&
+		left.every((author, index) => author === right[index]))
 
-// Field order may differ between the network and storage, so books are compared field by field.
+// CloudBook has a fixed wire shape; comparing the named fields avoids walking
+// and allocating key arrays for thousands of rows on every storage catch-up.
 export const sameBook = (left: CloudBook, right: CloudBook) => {
-	const a = left as unknown as Record<string, unknown>
-	const b = right as unknown as Record<string, unknown>
-	const keys = Object.keys(a)
+	if (left === right) return true
 	return (
-		keys.length === Object.keys(b).length &&
-		keys.every((key) => key in b && sameValue(a[key], b[key]))
+		left.id === right.id &&
+		left.name === right.name &&
+		left.format === right.format &&
+		left.size === right.size &&
+		left.series === right.series &&
+		left.nameKana === right.nameKana &&
+		left.seriesKana === right.seriesKana &&
+		left.author === right.author &&
+		sameAuthors(left.authors, right.authors) &&
+		left.uploadedAt === right.uploadedAt &&
+		left.hasCover === right.hasCover &&
+		left.genre === right.genre
 	)
 }
 
