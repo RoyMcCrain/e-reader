@@ -1,3 +1,5 @@
+import { fixLightScheme } from '#lib/reader/color-scheme'
+
 const blockedTags =
 	'script, iframe, frame, frameset, object, embed, form, base, portal'
 const navigationAttributes = new Set([
@@ -46,7 +48,7 @@ const sanitizeCss = (css: string, stylesheet = false) => {
 		return ''
 	}
 	if (/(?:-webkit-)?image-set\s*\(/i.test(normalized)) return ''
-	return normalized
+	return fixLightScheme(normalized)
 		.replace(/@import\b(?!\s+(?:url\(\s*)?['"]?blob:)[^;]*(?:;|$)/gi, '')
 		.replace(
 			/url\(\s*(['"]?)(.*?)\1\s*\)/gi,
@@ -77,7 +79,9 @@ const removeExecutableContent = (doc: Document) => {
 	removeProcessingInstructions(doc)
 	doc.querySelectorAll(blockedTags).forEach((element) => element.remove())
 	doc
-		.querySelectorAll('meta[http-equiv], link[rel="import"]')
+		.querySelectorAll(
+			'meta[http-equiv], meta[name="color-scheme" i], link[rel="import"]',
+		)
 		.forEach((element) => element.remove())
 	doc
 		.querySelectorAll(
@@ -151,6 +155,8 @@ const sanitizeAttribute = (element: Element, attribute: Attr) => {
 	}
 	if (removeUnsafeNavigation(element, attribute, name)) return
 	if (name === 'style') element.setAttribute(attribute.name, sanitizeCss(value))
+	if (name === 'media')
+		element.setAttribute(attribute.name, fixLightScheme(value))
 }
 
 const sanitizeAttributes = (doc: Document) => {
