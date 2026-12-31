@@ -8,6 +8,3 @@ const coverPalette = [
 
 export const coverColor = (bookId: string) =>
 	coverPalette[bookId.charCodeAt(0) % coverPalette.length]
-
-export const coverUrl = (bookId: string) =>
-	`/api/books/${encodeURIComponent(bookId)}/cover`
