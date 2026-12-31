@@ -7,8 +7,9 @@ import {
 } from './BookshelfBookSections'
 
 describe('carouselInitialCountForWidth', () => {
-	it('leaves out one initial card on compact tablet widths', () => {
+	it('omits only the partial next card on compact tablet widths', () => {
 		expect(carouselInitialCountForWidth(800, true)).toBe(5)
+		expect(carouselInitialCountForWidth(848, true)).toBe(6)
 		expect(carouselInitialCountForWidth(1280, true)).toBe(6)
 	})
 

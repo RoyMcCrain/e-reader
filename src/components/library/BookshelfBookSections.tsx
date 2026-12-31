@@ -92,7 +92,7 @@ const clamp = (min: number, value: number, max: number) =>
 	Math.min(Math.max(value, min), max)
 
 // Starts with the visible row and a partially visible next card when one fits.
-// Compact tablet rows leave out one initial card because their covers are expensive on real devices.
+// Compact tablet rows omit the partial next card because covers are expensive on real devices.
 // The sizes mirror --shelf-card-w, the page padding and the carousel gap in the CSS.
 const compactWidth = (width: number, coarse: boolean) =>
 	width < 1024 || (coarse && width <= 1400)
@@ -109,8 +109,11 @@ export const carouselInitialCountForWidth = (
 			: clamp(140, width * 0.18, 190)
 	const controls = coarse ? 0 : 96
 	const track = Math.min(width - margin * 2, 1240) - controls
-	const count = Math.max(1, Math.ceil((track + 17.6) / (card + 17.6)))
-	return compact && width >= 640 ? Math.max(1, count - 1) : count
+	const spaces = (track + 17.6) / (card + 17.6)
+	return Math.max(
+		1,
+		compact && width >= 640 ? Math.floor(spaces) : Math.ceil(spaces),
+	)
 }
 
 const carouselInitialCount = () =>
