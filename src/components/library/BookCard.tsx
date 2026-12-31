@@ -3,6 +3,7 @@ import { useId } from 'react'
 import type { ReactNode } from 'react'
 
 import { useOnDevice } from '#components/library/device-books'
+import { coverColor, coverUrl } from '#lib/library/cover'
 import { fileBaseName } from '#lib/library/file-name'
 import type { SavedSeries } from '#lib/library/read-later'
 import { statusLabels, statusOf } from '#lib/library/reading-status'
@@ -10,14 +11,6 @@ import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
-
-export const coverPalette = [
-	'linear-gradient(145deg,var(--cover-1a),var(--cover-1b))',
-	'linear-gradient(145deg,var(--cover-2a),var(--cover-2b))',
-	'linear-gradient(145deg,var(--cover-3a),var(--cover-3b))',
-	'linear-gradient(145deg,var(--cover-4a),var(--cover-4b))',
-	'linear-gradient(145deg,var(--cover-5a),var(--cover-5b))',
-]
 
 export const statusIcons = {
 	unread: 'circle',
@@ -39,7 +32,7 @@ export const BookCover = ({
 	title?: string
 }) => {
 	const onDevice = useOnDevice(book.id)
-	const coverUrl = `/api/books/${encodeURIComponent(book.id)}/cover`
+	const url = coverUrl(book.id)
 	return (
 		<>
 			<span
@@ -48,15 +41,15 @@ export const BookCover = ({
 				data-on-device={onDevice || undefined}
 				data-title={fileBaseName(book.name)}
 				style={{
-					background: coverPalette[book.id.charCodeAt(0) % coverPalette.length],
+					background: coverColor(book.id),
 				}}
 			>
 				{/* Hundreds of covers can load while scrolling; hide only failures without one React render per successful image. */}
 				<img
 					key={book.id}
 					className={styles.coverImage}
-					src={coverUrl}
-					srcSet={`${coverUrl}?width=240 240w, ${coverUrl}?width=320 320w, ${coverUrl} 400w`}
+					src={url}
+					srcSet={`${url}?width=240 240w, ${url}?width=320 320w, ${url} 400w`}
 					sizes="(min-width: 1400px) 190px, (min-width: 1024px) 180px, (min-width: 640px) 120px, 140px"
 					alt=""
 					loading="lazy"

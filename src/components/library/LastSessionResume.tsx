@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { coverPalette } from '#components/library/BookCard'
 import { ResumeToggle, resumePanelId } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { downloadBookFile } from '#lib/library/book-file'
 import { readCatalog } from '#lib/library/catalog'
+import { coverColor, coverUrl } from '#lib/library/cover'
 import {
 	bookFileAccept,
 	fileBaseName,
@@ -55,14 +55,14 @@ const Thumbnail = ({
 		<span
 			className={styles.thumb}
 			style={{
-				background: coverPalette[bookId.charCodeAt(0) % coverPalette.length],
+				background: coverColor(bookId),
 			}}
 			aria-hidden="true"
 		>
 			{hasCover && !failed && (
 				<img
 					className={styles.thumbImage}
-					src={`/api/books/${encodeURIComponent(bookId)}/cover`}
+					src={coverUrl(bookId)}
 					alt=""
 					loading="lazy"
 					decoding="async"
