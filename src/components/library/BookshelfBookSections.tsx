@@ -29,7 +29,7 @@ import {
 	selectNewestBooks,
 	sortBooks,
 } from '#lib/library/bookshelf'
-import type { BookSort } from '#lib/library/bookshelf'
+import type { BookSort, UploadDateGroup } from '#lib/library/bookshelf'
 import { parseReadLaterSeriesName } from '#lib/library/metadata'
 import type { CloudBook } from '#lib/library/types'
 
@@ -356,6 +356,238 @@ const SeriesShelves = ({
 	})
 }
 
+const subscribeGridWidth = (callback: () => void) => {
+	globalThis.addEventListener('resize', callback)
+	const scroller = document.querySelector('main')
+	if (!scroller || typeof ResizeObserver === 'undefined')
+		return () => globalThis.removeEventListener('resize', callback)
+	const observer = new ResizeObserver(callback)
+	observer.observe(scroller)
+	return () => {
+		observer.disconnect()
+		globalThis.removeEventListener('resize', callback)
+	}
+}
+
+const gridContentWidth = () => {
+	const scroller = document.querySelector('main')
+	if (!scroller) return document.documentElement.clientWidth
+	const style = getComputedStyle(scroller)
+	return (
+		scroller.clientWidth -
+		Number.parseFloat(style.paddingLeft) -
+		Number.parseFloat(style.paddingRight)
+	)
+}
+
+// Mirrors the grid breakpoints closely enough to reserve space for unrendered chunks.
+const estimateGridMetrics = (viewportWidth: number, availableWidth: number) => {
+	const compact = viewportWidth >= 640 && viewportWidth <= 1023
+	const contentWidth = Math.min(Math.max(availableWidth, 0), 1240)
+	const minCard = viewportWidth <= 520 ? 0 : compact ? 120 : 145
+	const columnGap = viewportWidth <= 520 ? 12.8 : compact ? 12 : 17.6
+	const columns =
+		viewportWidth <= 520
+			? 2
+			: Math.max(
+					1,
+					Math.floor((contentWidth + columnGap) / (minCard + columnGap)),
+				)
+	const cardWidth = (contentWidth - (columns - 1) * columnGap) / columns
+	const rowHeight = (cardWidth * 4) / 3 + 48
+	const rowGap = viewportWidth <= 520 ? 16 : compact ? 20 : 24
+	return { columns, rowHeight, rowGap }
+}
+
+// Reserves the 3:4 covers and two-line titles for unrendered chunks.
+const estimateUploadGridHeight = (
+	books: number,
+	columns: number,
+	rowHeight: number,
+	rowGap: number,
+) => {
+	const rows = Math.max(1, Math.ceil(books / columns))
+	return rows * rowHeight + (rows - 1) * rowGap
+}
+
+type UploadGridChunkProps = Omit<
+	AllBooksProps,
+	'books' | 'filtered' | 'sort'
+> & {
+	books: CloudBook[]
+	label: string
+	chunkKey: string
+	index: number
+	lazy: boolean
+	forceVisible: boolean
+	columns: number
+	rowHeight: number
+	rowGap: number
+	onFirstFocus: (index: number) => void
+	observeShelf: (
+		key: string,
+		setVisible: (visible: boolean) => void,
+	) => ShelfObserveRef
+}
+
+const UploadGridChunk = memo(function UploadGridChunk({
+	books,
+	label,
+	chunkKey,
+	index,
+	lazy,
+	forceVisible,
+	columns,
+	rowHeight,
+	rowGap,
+	onFirstFocus,
+	observeShelf,
+	...props
+}: UploadGridChunkProps) {
+	const { busyId, openBook, statuses, ...save } = props
+	const [revealed, setRevealed] = useState(false)
+	const setShelfVisible = useCallback((visible: boolean) => {
+		startTransition(() => {
+			setRevealed(visible)
+		})
+	}, [])
+	const observe = useMemo(
+		() =>
+			lazy && index >= EAGER_SHELF_COUNT
+				? observeShelf(chunkKey, setShelfVisible)
+				: undefined,
+		[lazy, index, chunkKey, observeShelf, setShelfVisible],
+	)
+	const notifyFirstFocus = useCallback(() => {
+		onFirstFocus(index)
+	}, [index, onFirstFocus])
+	const rendered =
+		forceVisible || shouldRenderShelfBody({ lazy, index, revealed })
+	return (
+		<div ref={observe} className={styles.gridChunk}>
+			{rendered ? (
+				<ul className={styles.grid} aria-label={`${label}の本`}>
+					{books.map((book, bookIndex) => (
+						<ShelfItem key={book.id} book={book} {...save}>
+							<BookshelfBook
+								book={book}
+								busyId={busyId}
+								openBook={openBook}
+								statuses={statuses}
+								onFocus={bookIndex === 0 ? notifyFirstFocus : undefined}
+							/>
+						</ShelfItem>
+					))}
+				</ul>
+			) : (
+				<div
+					className={styles.shelfPlaceholder}
+					style={{
+						minHeight: estimateUploadGridHeight(
+							books.length,
+							columns,
+							rowHeight,
+							rowGap,
+						),
+					}}
+					aria-hidden="true"
+				/>
+			)}
+		</div>
+	)
+})
+
+const GRID_CHUNK_ROWS = 4
+// Small grids are cheap enough to keep whole, preserving normal list browsing.
+const GRID_VIRTUALIZE_MIN_BOOKS = 48
+
+const UploadDateShelves = ({
+	groups,
+	...props
+}: Omit<AllBooksProps, 'books' | 'filtered' | 'sort'> & {
+	groups: UploadDateGroup[]
+}) => {
+	const { lazy, observeShelf } = useShelfReveal()
+	const [focusedChunkIndex, setFocusedChunkIndex] = useState<number>()
+	const showPreviousChunk = useCallback((index: number) => {
+		setFocusedChunkIndex(index)
+	}, [])
+	const width = useSyncExternalStore(
+		subscribeGridWidth,
+		gridContentWidth,
+		() => 1024,
+	)
+	const viewportWidth = useSyncExternalStore(
+		subscribeGridWidth,
+		() => globalThis.innerWidth,
+		() => 1024,
+	)
+	const { columns, rowHeight, rowGap } = estimateGridMetrics(
+		viewportWidth,
+		width,
+	)
+	const bookCount = groups.reduce(
+		(count, group) => count + group.books.length,
+		0,
+	)
+	const virtualize = lazy && bookCount >= GRID_VIRTUALIZE_MIN_BOOKS
+	const chunkedGroups = useMemo(() => {
+		let index = 0
+		return groups.map((group) => {
+			const chunkSize = virtualize
+				? columns * GRID_CHUNK_ROWS
+				: group.books.length
+			const chunks: { books: CloudBook[]; index: number }[] = []
+			for (let offset = 0; offset < group.books.length; offset += chunkSize) {
+				chunks.push({
+					books: group.books.slice(offset, offset + chunkSize),
+					index,
+				})
+				index += 1
+			}
+			return { group, chunks }
+		})
+	}, [groups, columns, virtualize])
+	return chunkedGroups.map(({ group, chunks }) => {
+		const label =
+			group.date === undefined
+				? 'アップロード日未登録'
+				: formatUploadDay(group.date)
+		return (
+			<section
+				className={styles.group}
+				data-upload-date={group.date ?? ''}
+				key={group.date ?? 'unassigned'}
+			>
+				<h3>
+					{label} <small>{group.books.length} 冊</small>
+				</h3>
+				{chunks.map((chunk, chunkIndex) => (
+					<UploadGridChunk
+						key={`${group.date ?? 'unassigned'}:${chunkIndex}`}
+						books={chunk.books}
+						label={label}
+						chunkKey={`upload:${group.date ?? 'unassigned'}:${chunkIndex}`}
+						index={chunk.index}
+						lazy={virtualize}
+						forceVisible={
+							focusedChunkIndex !== undefined &&
+							chunk.index >= focusedChunkIndex - 1 &&
+							chunk.index <= focusedChunkIndex
+						}
+						columns={columns}
+						rowHeight={rowHeight}
+						rowGap={rowGap}
+						onFirstFocus={showPreviousChunk}
+						observeShelf={observeShelf}
+						{...props}
+					/>
+				))}
+			</section>
+		)
+	})
+}
+
 const AllBooksContent = ({
 	books,
 	filtered,
@@ -380,37 +612,16 @@ const AllBooksContent = ({
 	if (books.length === 0) return <p>本はありません。</p>
 	if (filtered.length === 0) return <p>条件に合う本はありません。</p>
 
-	if (sort === 'newest') {
-		return uploadGroups.map((group) => {
-			const label =
-				group.date === undefined
-					? 'アップロード日未登録'
-					: formatUploadDay(group.date)
-			return (
-				<section
-					className={styles.group}
-					data-upload-date={group.date ?? ''}
-					key={group.date ?? 'unassigned'}
-				>
-					<h3>
-						{label} <small>{group.books.length} 冊</small>
-					</h3>
-					<ul className={styles.grid} aria-label={`${label}の本`}>
-						{group.books.map((book) => (
-							<ShelfItem key={book.id} book={book} {...save}>
-								<BookshelfBook
-									book={book}
-									busyId={busyId}
-									openBook={openBook}
-									statuses={statuses}
-								/>
-							</ShelfItem>
-						))}
-					</ul>
-				</section>
-			)
-		})
-	}
+	if (sort === 'newest')
+		return (
+			<UploadDateShelves
+				groups={uploadGroups}
+				busyId={busyId}
+				openBook={openBook}
+				statuses={statuses}
+				{...save}
+			/>
+		)
 
 	if (sort !== 'series') {
 		return (

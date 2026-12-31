@@ -1930,7 +1930,11 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 })
-	await mockLibrary(page, numberedSeries(24))
+	const shelf = numberedSeries(64).map((book, index) => ({
+		...book,
+		name: `第${index + 1}巻.epub`,
+	}))
+	await mockLibrary(page, shelf)
 	await page.goto('/bookshelf')
 	const scroller = page.getByRole('main')
 	await expect(shelfLink(page, 'シリーズ24')).toBeAttached()
@@ -1938,13 +1942,53 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	await scroller.evaluate((element) => {
 		element.scrollTop = element.scrollHeight
 	})
-	await expect(page.getByRole('list', { name: 'シリーズ24の本' })).toBeVisible()
+	await expect(page.getByRole('list', { name: 'シリーズ64の本' })).toBeVisible()
 	await expect
 		.poll(() => scroller.evaluate((element) => element.scrollHeight))
 		.toBeLessThanOrEqual(before + 2)
 	expect(
 		await scroller.evaluate((element) => element.scrollHeight),
 	).toBeGreaterThanOrEqual(before - 2)
+
+	// 新しい順では同じ日付の大きなグループもチャンクごとに描画する。
+	await scroller.evaluate((element) => {
+		element.scrollTop = 0
+	})
+	await page.getByLabel('表示順').selectOption('newest')
+	const all = page.getByRole('region', { name: 'すべての本' })
+	await expect(all.locator('ul[aria-label="2024年1月1日の本"]')).toHaveCount(3)
+	await expect(all.getByRole('button', { name: /第64巻/ })).toHaveCount(0)
+	await scroller.evaluate((element) => {
+		element.scrollTop = element.scrollHeight
+	})
+	await expect(
+		all.getByRole('button', { name: '第64巻.epub、EPUB、未読', exact: true }),
+	).toBeVisible()
+
+	// チャンク境界でShift+Tabしても、直前のチャンクの本へ戻れる。
+	const boundaryCard = all.getByRole('button', {
+		name: '第57巻.epub、EPUB、未読',
+		exact: true,
+	})
+	const previousSave = all.getByRole('button', {
+		name: '第56巻.epubを後で読むために保存',
+		exact: true,
+	})
+	const previousCard = all.getByRole('button', {
+		name: '第56巻.epub、EPUB、未読',
+		exact: true,
+	})
+	await boundaryCard.focus()
+	await expect(previousSave).toBeAttached()
+	await page.keyboard.press('Shift+Tab')
+	await expect(previousSave).toBeFocused()
+	await page.keyboard.press('Shift+Tab')
+	await expect(previousCard).toBeFocused()
+
+	// 仮想化しない小さい結果では、同じ日付の本は1つのリストのままにする。
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('シリーズ0')
+	await expect(all.locator('ul[aria-label="2024年1月1日の本"]')).toHaveCount(1)
+	await expect(coverButtons(all)).toHaveCount(9)
 })
 
 test('long shelf returns to the top with a back-to-top button at phone width', async ({
