@@ -185,7 +185,7 @@ overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vitest@*: 5.1.2
   '@esbuild-kit/core-utils>esbuild': 0.25.12
-  '@sitespeed.io/geckodriver>tar': 8.2.1
+  '@sitespeed.io/geckodriver>tar': 8.2.3
   '@google-cloud/storage>uuid': 11.1.1
   gaxios>uuid: 11.1.1
   teeny-request>uuid: 11.1.1
@@ -4857,8 +4857,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tar@8.2.1:
-    resolution: {integrity: sha512-UEFA/1FvBZJDftJjqng+aNGmjCOno9kKg2dpKeXDFwn08CwPCfkPOsVj1ChABiMDs/BMPvRMo11KAsKAxh+C5A==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   teeny-request@9.0.0:
@@ -7092,7 +7092,7 @@ snapshots:
 
   '@sitespeed.io/geckodriver@0.37.2':
     dependencies:
-      tar: 8.2.1
+      tar: 8.2.3
 
   '@sitespeed.io/log@2.0.0': {}
 
@@ -9778,7 +9778,7 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
-  tar@8.2.1: {}
+  tar@8.2.3: {}
 
   teeny-request@9.0.0(supports-color@10.2.2):
     dependencies:
