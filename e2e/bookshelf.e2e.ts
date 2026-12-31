@@ -825,12 +825,12 @@ test('limits initial carousel cards at tablet width', async ({ browser }) => {
 		const recentCards = page
 			.getByRole('list', { name: '最近アップロードされた本の一覧' })
 			.getByRole('button', { name: cardPattern })
-		await expect(seriesCards).toHaveCount(5)
-		await expect(recentCards).toHaveCount(5)
+		await expect(seriesCards).toHaveCount(4)
+		await expect(recentCards).toHaveCount(4)
 
-		await seriesCards.nth(4).focus()
+		await seriesCards.nth(3).focus()
 		await expect(seriesCards).toHaveCount(8)
-		await recentCards.nth(4).focus()
+		await recentCards.nth(3).focus()
 		await expect(recentCards).toHaveCount(8)
 	} finally {
 		await context.close()

@@ -47,6 +47,7 @@ export const RecentBooks = ({
 		[books],
 	)
 	const initialVisibleCount = useRecentInitialCount()
+	const rowCapacity = useCarouselRowCapacity()
 	return (
 		<section
 			className={`${styles.section} ${styles.recentSection}`}
@@ -60,6 +61,7 @@ export const RecentBooks = ({
 				<ShelfCarousel
 					books={recent}
 					initialVisibleCount={initialVisibleCount}
+					rowCapacity={rowCapacity}
 					listLabel="最近アップロードされた本の一覧"
 					prevLabel="最近アップロードされた本を前へ"
 					nextLabel="最近アップロードされた本を次へ"
@@ -87,20 +89,18 @@ interface AllBooksProps extends SaveProps, BookActions {
 
 const SSR_INITIAL_CAROUSEL_BOOKS = 8
 const RECENT_BOOK_COUNT = 8
+const TABLET_INITIAL_CAROUSEL_BOOKS = 4
 
 const clamp = (min: number, value: number, max: number) =>
 	Math.min(Math.max(value, min), max)
 
-// Starts with the visible row and a partially visible next card when one fits.
-// Compact tablet rows omit the partial next card because covers are expensive on real devices.
+// Most rows start with the visible row and a partially visible next card when one fits.
+// Compact tablet rows start with four cards because covers are expensive on real devices.
 // The sizes mirror --shelf-card-w, the page padding and the carousel gap in the CSS.
 const compactWidth = (width: number, coarse: boolean) =>
 	width < 1024 || (coarse && width <= 1400)
 
-export const carouselInitialCountForWidth = (
-	width: number,
-	coarse: boolean,
-) => {
+const carouselLayoutForWidth = (width: number, coarse: boolean) => {
 	const compact = compactWidth(width, coarse)
 	const margin = width >= 640 && width < 1024 ? 20 : clamp(16, width * 0.05, 80)
 	const card =
@@ -109,15 +109,33 @@ export const carouselInitialCountForWidth = (
 			: clamp(140, width * 0.18, 190)
 	const controls = coarse ? 0 : 96
 	const track = Math.min(width - margin * 2, 1240) - controls
-	const spaces = (track + 17.6) / (card + 17.6)
-	return Math.max(
-		1,
-		compact && width >= 640 ? Math.floor(spaces) : Math.ceil(spaces),
-	)
+	return { compact, spaces: (track + 17.6) / (card + 17.6) }
+}
+
+export const carouselRowCapacityForWidth = (width: number, coarse: boolean) =>
+	Math.max(1, Math.floor(carouselLayoutForWidth(width, coarse).spaces))
+
+export const carouselInitialCountForWidth = (
+	width: number,
+	coarse: boolean,
+) => {
+	const { compact, spaces } = carouselLayoutForWidth(width, coarse)
+	if (compact && width >= 640)
+		return Math.min(
+			TABLET_INITIAL_CAROUSEL_BOOKS,
+			Math.max(1, Math.floor(spaces)),
+		)
+	return Math.max(1, Math.ceil(spaces))
 }
 
 const carouselInitialCount = () =>
 	carouselInitialCountForWidth(
+		globalThis.innerWidth,
+		globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
+	)
+
+const carouselRowCapacity = () =>
+	carouselRowCapacityForWidth(
 		globalThis.innerWidth,
 		globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
 	)
@@ -157,9 +175,17 @@ const useRecentInitialCount = () =>
 		() => SSR_INITIAL_CAROUSEL_BOOKS,
 	)
 
+const useCarouselRowCapacity = () =>
+	useSyncExternalStore(
+		subscribeCarouselWidth,
+		carouselRowCapacity,
+		() => SSR_INITIAL_CAROUSEL_BOOKS,
+	)
+
 const ShelfCarousel = ({
 	books,
 	initialVisibleCount,
+	rowCapacity,
 	busyId,
 	openBook,
 	statuses,
@@ -172,15 +198,17 @@ const ShelfCarousel = ({
 	BookActions & {
 		books: CloudBook[]
 		initialVisibleCount: number
+		rowCapacity: number
 		listLabel: string
 		prevLabel: string
 		nextLabel: string
 		onExpanded?: () => void
 	}) => {
 	const [expanded, setExpanded] = useState(false)
-	const visibleCount = expanded
-		? books.length
-		: Math.min(initialVisibleCount, books.length)
+	const visibleCount =
+		expanded || books.length <= rowCapacity
+			? books.length
+			: Math.min(initialVisibleCount, books.length)
 	const hiddenCount = books.length - visibleCount
 	const hiddenBasis = `calc(${hiddenCount} * (var(--shelf-card-w, clamp(140px, 18vw, 190px)) + 1.1rem) - 1.1rem)`
 	const expand = useCallback(() => {
@@ -235,6 +263,7 @@ type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
 	markShelfExpanded: (key: string) => void
 	openSeries: (series: string | undefined) => void
 	initialVisibleCount: number
+	rowCapacity: number
 	onShelfFocus: (index: number) => void
 }
 
@@ -288,6 +317,7 @@ const SeriesShelf = memo(function SeriesShelf({
 		onToggleSeries,
 		seriesSaved,
 		initialVisibleCount,
+		rowCapacity,
 		...save
 	} = props
 	const [revealed, setRevealed] = useState(false)
@@ -359,6 +389,7 @@ const SeriesShelf = memo(function SeriesShelf({
 			<ShelfCarousel
 				books={group.books}
 				initialVisibleCount={initialVisibleCount}
+				rowCapacity={rowCapacity}
 				listLabel={`${name}の本`}
 				prevLabel={`${name}を前へ`}
 				nextLabel={`${name}を次へ`}
@@ -387,6 +418,7 @@ const SeriesShelves = ({
 		[savedSeries],
 	)
 	const initialVisibleCount = useCarouselInitialCount()
+	const rowCapacity = useCarouselRowCapacity()
 	const navigate = useNavigate()
 	const openSeries = useCallback(
 		(series: string | undefined) =>
@@ -418,6 +450,7 @@ const SeriesShelves = ({
 				markShelfExpanded={markShelfExpanded}
 				openSeries={openSeries}
 				initialVisibleCount={initialVisibleCount}
+				rowCapacity={rowCapacity}
 				onShelfFocus={showFocusedShelfWindow}
 				{...props}
 			/>
