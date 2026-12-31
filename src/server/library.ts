@@ -1,6 +1,7 @@
 import type { D1Database, ImagesBinding } from '@cloudflare/workers-types'
 
 import { validBookId } from '#lib/book-id.ts'
+import { validBookFormat } from '#lib/library/book-format.ts'
 import { filenamePattern } from '#lib/library/file-name.ts'
 import { parseBookGenre } from '#lib/library/genres.ts'
 import {
@@ -84,14 +85,14 @@ const response = (
 ) => new Response(body, { status, headers: { ...baseHeaders, ...headers } })
 
 const validIdentity = (book: Record<string, unknown>) =>
-	validBookId(book.id) && (book.format === 'epub' || book.format === 'zip')
+	validBookId(book.id) && validBookFormat(book.format)
 
 const validName = (book: Record<string, unknown>) =>
 	typeof book.name === 'string' &&
 	filenamePattern.test(book.name) &&
 	// oxlint-disable-next-line no-control-regex
 	!/[\u0000-\u001f\u007f]/u.test(book.name) &&
-	(book.format === 'epub' || book.format === 'zip') &&
+	validBookFormat(book.format) &&
 	book.name.toLowerCase().endsWith(`.${book.format}`)
 
 const validSize = (size: unknown) =>

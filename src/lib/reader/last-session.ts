@@ -1,4 +1,5 @@
 import { validBookId } from '#lib/book-id.ts'
+import { validBookFormat } from '#lib/library/book-format'
 
 export interface LastSession {
 	bookId: string
@@ -12,8 +13,6 @@ export const LAST_SESSION_KEY = 'shiori.reader.last-session.v1'
 
 const validName = (value: unknown): value is string =>
 	typeof value === 'string' && value.length >= 1 && value.length <= 255
-const validFormat = (value: unknown): value is LastSession['format'] =>
-	value === 'epub' || value === 'zip'
 const validUpdatedAt = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) >= 0
 
@@ -28,7 +27,7 @@ const normalize = (value: unknown): LastSession | undefined => {
 	if (
 		!validBookId(row.bookId) ||
 		!validName(row.name) ||
-		!validFormat(row.format) ||
+		!validBookFormat(row.format) ||
 		!validUpdatedAt(row.updatedAt)
 	)
 		return undefined
@@ -58,7 +57,7 @@ export const writeLastSession = (value: {
 	progress?: number
 }): void => {
 	if (!validBookId(value.bookId) || !validName(value.name)) return
-	if (!validFormat(value.format)) return
+	if (!validBookFormat(value.format)) return
 	if (value.atEnd) {
 		clearLastSession()
 		return
