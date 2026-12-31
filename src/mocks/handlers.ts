@@ -273,18 +273,25 @@ const catalogHeaders = {
 	'X-Library-Session': 'mock-session',
 	'Cache-Control': 'private, no-store',
 }
+const catalogValidator = '"mock-catalog-v1"'
+const catalogListHeaders = { ...catalogHeaders, ETag: catalogValidator }
 
 export const handlers = [
 	http.head(
 		'*/api/books',
 		() => new HttpResponse(null, { headers: catalogHeaders }),
 	),
-	http.get('*/api/books', async () =>
-		HttpResponse.json(
+	http.get('*/api/books', async ({ request }) => {
+		if (request.headers.get('If-None-Match') === catalogValidator)
+			return new HttpResponse(null, {
+				status: 304,
+				headers: catalogListHeaders,
+			})
+		return HttpResponse.json(
 			{ books: (await loadMockLibrary()).books },
-			{ headers: catalogHeaders },
-		),
-	),
+			{ headers: catalogListHeaders },
+		)
+	}),
 	http.get('*/api/books/:id/cover', () =>
 		HttpResponse.text('Not found', { status: 404 }),
 	),

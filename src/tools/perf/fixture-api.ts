@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { getResponse, http, HttpResponse } from 'msw'
@@ -35,6 +36,12 @@ const coverHandler = http.get('*/api/books/:id/cover', async ({ params }) => {
 // Book routes for a synthetic library. Ids without bytes get 404.
 const localRoutes = (library: MockLibrary) => {
 	const ids = new Set(library.books.map((book) => book.id))
+	const etag = JSON.stringify(
+		createHash('sha256')
+			.update(JSON.stringify({ books: library.books }))
+			.digest('hex'),
+	)
+	const listHeaders = { ...catalogHeaders, ETag: etag }
 	const fileResponse = (id: string, head: boolean) => {
 		const file = library.files.get(id)
 		if (!file) return HttpResponse.text('Not found', { status: 404 })
@@ -49,9 +56,14 @@ const localRoutes = (library: MockLibrary) => {
 			'*/api/books',
 			() => new HttpResponse(null, { headers: catalogHeaders }),
 		),
-		http.get('*/api/books', () =>
-			HttpResponse.json({ books: library.books }, { headers: catalogHeaders }),
-		),
+		http.get('*/api/books', ({ request }) => {
+			if (request.headers.get('If-None-Match') === etag)
+				return new HttpResponse(null, { status: 304, headers: listHeaders })
+			return HttpResponse.json(
+				{ books: library.books },
+				{ headers: listHeaders },
+			)
+		}),
 		http.get('*/api/books/:id/cover', ({ params }) =>
 			pixelResponse(ids.has(String(params.id))),
 		),
@@ -105,6 +117,8 @@ const toRequest = async (req: IncomingMessage) => {
 	const headers: Record<string, string> = {}
 	if (req.headers['content-type'] === 'application/json')
 		headers['Content-Type'] = 'application/json'
+	if (typeof req.headers['if-none-match'] === 'string')
+		headers['If-None-Match'] = req.headers['if-none-match']
 	const hasBody = method !== 'GET' && method !== 'HEAD'
 	return new Request(new URL(req.url ?? '/', origin), {
 		method,

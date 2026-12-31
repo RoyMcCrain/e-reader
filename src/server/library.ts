@@ -177,27 +177,37 @@ const parseManifest = (text: string): LibraryResponse | null => {
 // latest R2 object version, keyed by the validator R2 already provides.
 let manifestCache: { key: string; manifest: LibraryResponse | null } | undefined
 
-const readManifest = async (
+type ManifestRead = {
+	key: string | undefined
+	manifest: LibraryResponse | null
+}
+
+const readManifestDetails = async (
 	bucket: R2BucketLike,
-): Promise<LibraryResponse | null> => {
+): Promise<ManifestRead> => {
 	const object = await bucket.get('library.json')
-	if (!object) return { books: [] }
+	if (!object) return { key: 'missing', manifest: { books: [] } }
+	const key = object.etag ? `${object.etag}:${object.size}` : undefined
 	if (!Number.isSafeInteger(object.size) || object.size > 4 * 1024 * 1024)
-		return null
-	const cacheKey = object.etag ? `${object.etag}:${object.size}` : undefined
-	if (cacheKey !== undefined && manifestCache?.key === cacheKey) {
+		return { key, manifest: null }
+	if (key !== undefined && manifestCache?.key === key) {
 		const cached = manifestCache.manifest
 		await object.body?.cancel().catch(() => undefined)
-		return cached
+		return { key, manifest: cached }
 	}
 	try {
 		const manifest = parseManifest(await object.text())
-		if (cacheKey !== undefined) manifestCache = { key: cacheKey, manifest }
-		return manifest
+		if (key !== undefined) manifestCache = { key, manifest }
+		return { key, manifest }
 	} catch {
-		return null
+		return { key, manifest: null }
 	}
 }
+
+const readManifest = async (
+	bucket: R2BucketLike,
+): Promise<LibraryResponse | null> =>
+	(await readManifestDetails(bucket)).manifest
 
 const encodedFilename = (name: string) =>
 	encodeURIComponent(name).replace(
@@ -490,12 +500,31 @@ const serveCover = async (env: LibraryEnv, book: CloudBook, width: number) => {
 	return serveResizedCover(env, thumbnailKey, cover, cover.sourceEtag, width)
 }
 
-// The R2 manifest with any D1 edits overlaid; without D1 it is the stored manifest.
-const readListedLibrary = async (env: LibraryEnv) => {
-	const manifest = await readManifest(env.BOOKS)
-	if (!manifest || !env.DB) return manifest
-	return overlayEdits(manifest, (await readEditSnapshot(env.DB)).edits)
+type ListedLibrary = {
+	key: string | undefined
+	manifest: LibraryResponse
 }
+
+// The R2 manifest with any D1 edits overlaid; without D1 it is the stored manifest.
+// The key pairs the R2 object validator with the D1 edit revision.
+const readListedLibraryDetails = async (
+	env: LibraryEnv,
+): Promise<ListedLibrary | null> => {
+	const stored = await readManifestDetails(env.BOOKS)
+	if (!stored.manifest) return null
+	if (!env.DB) return { key: stored.key, manifest: stored.manifest }
+	const snapshot = await readEditSnapshot(env.DB)
+	return {
+		key:
+			stored.key === undefined
+				? undefined
+				: `${stored.key}:${snapshot.revision}`,
+		manifest: overlayEdits(stored.manifest, snapshot.edits),
+	}
+}
+
+const readListedLibrary = async (env: LibraryEnv) =>
+	(await readListedLibraryDetails(env))?.manifest ?? null
 
 // A D1 outage must not block a download: the stored name is used instead.
 const readDownloadLibrary = (env: LibraryEnv) =>
@@ -519,10 +548,16 @@ const serveBookAsset = async (env: LibraryEnv, request: Request) => {
 }
 
 // The list is the R2 manifest with any D1 edits overlaid; without D1 it is served as stored.
-const serveBookList = async (env: LibraryEnv) => {
-	const listed = await readListedLibrary(env)
+const serveBookList = async (request: Request, env: LibraryEnv) => {
+	const listed = await readListedLibraryDetails(env)
 	if (!listed) return response('Invalid library manifest', 503)
-	return response(JSON.stringify(listed), 200, {
+	const etag = listed.key === undefined ? undefined : JSON.stringify(listed.key)
+	const headers: Record<string, string> = {}
+	if (etag) headers.ETag = etag
+	if (etag && request.headers.get('If-None-Match') === etag)
+		return response(null, 304, headers)
+	return response(JSON.stringify(listed.manifest), 200, {
+		...headers,
 		'Content-Type': 'application/json; charset=utf-8',
 	})
 }
@@ -544,7 +579,7 @@ const serveListRoute = async (request: Request, env: LibraryEnv) => {
 	if (request.method === 'HEAD') return withSession(response(null, 200), stamp)
 	if (request.method === 'PATCH')
 		return withSession(await serveEdit(request, env), stamp)
-	return withSession(await serveBookList(env), stamp)
+	return withSession(await serveBookList(request, env), stamp)
 }
 
 const serveLibrary = async (

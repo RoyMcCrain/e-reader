@@ -38,6 +38,22 @@ describe('fixtureApiResponse with a large local library', () => {
 		expect(books).toHaveLength(30)
 	})
 
+	test('revalidates the synthetic catalog with its validator', async () => {
+		const first = await sendLocal('GET', '/api/books')
+		const etag = first.headers.get('ETag')
+		expect(etag).toBeTruthy()
+
+		const unchanged = await fixtureApiResponse(
+			new Request(`${origin}/api/books`, {
+				headers: { 'If-None-Match': etag! },
+			}),
+			local,
+		)
+
+		expect(unchanged.status).toBe(304)
+		expect(await unchanged.text()).toBe('')
+	})
+
 	test('serves the target bytes with their content type and HEAD length', async () => {
 		const file = local.files.get(localTarget.id)!
 		const get = await sendLocal('GET', `/api/books/${localTarget.id}`)
