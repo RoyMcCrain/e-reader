@@ -180,6 +180,9 @@
 	padding: 0;
 	list-style: none;
 }
+.gridChunk + .gridChunk {
+	margin-block-start: 1.5rem;
+}
 .group {
 	margin-top: 1.5rem;
 }
@@ -512,6 +515,9 @@
 		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
 		gap: 1.25rem 0.75rem;
 	}
+	.gridChunk + .gridChunk {
+		margin-block-start: 1.25rem;
+	}
 	.book {
 		min-width: 0;
 	}
@@ -604,6 +610,9 @@
 	.grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 1rem 0.8rem;
+	}
+	.gridChunk + .gridChunk {
+		margin-block-start: 1rem;
 	}
 	.book {
 		min-width: 0;
