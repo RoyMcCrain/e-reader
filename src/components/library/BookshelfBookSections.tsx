@@ -42,7 +42,11 @@ export const RecentBooks = ({
 	statuses,
 	...save
 }: BookActions & SaveProps & { books: CloudBook[] }) => {
-	const recent = useMemo(() => selectNewestBooks(books, 8), [books])
+	const recent = useMemo(
+		() => selectNewestBooks(books, RECENT_BOOK_COUNT),
+		[books],
+	)
+	const initialVisibleCount = useRecentInitialCount()
 	return (
 		<section
 			className={`${styles.section} ${styles.recentSection}`}
@@ -50,26 +54,20 @@ export const RecentBooks = ({
 		>
 			<div className={styles.sectionHead}>
 				<h2 id="recent-heading">最近アップロードされた本</h2>
-				<span>最大8冊</span>
+				<span>{`最大${RECENT_BOOK_COUNT}冊`}</span>
 			</div>
 			{recent.length ? (
-				<Carousel
-					className={styles.carousel}
+				<ShelfCarousel
+					books={recent}
+					initialVisibleCount={initialVisibleCount}
 					listLabel="最近アップロードされた本の一覧"
 					prevLabel="最近アップロードされた本を前へ"
 					nextLabel="最近アップロードされた本を次へ"
-				>
-					{recent.map((book) => (
-						<ShelfItem key={book.id} book={book} {...save}>
-							<BookshelfBook
-								book={book}
-								busyId={busyId}
-								openBook={openBook}
-								statuses={statuses}
-							/>
-						</ShelfItem>
-					))}
-				</Carousel>
+					busyId={busyId}
+					openBook={openBook}
+					statuses={statuses}
+					{...save}
+				/>
 			) : (
 				<p>
 					{books.length
@@ -88,16 +86,22 @@ interface AllBooksProps extends SaveProps, BookActions {
 }
 
 const SSR_INITIAL_CAROUSEL_BOOKS = 8
+const RECENT_BOOK_COUNT = 8
 
 const clamp = (min: number, value: number, max: number) =>
 	Math.min(Math.max(value, min), max)
 
-// Keeps the partially visible next card without paying for the rest of the row.
+// Starts with the visible row and a partially visible next card when one fits.
+// Compact tablet rows leave out one initial card because their covers are expensive on real devices.
 // The sizes mirror --shelf-card-w, the page padding and the carousel gap in the CSS.
-const carouselInitialCount = () => {
-	const width = globalThis.innerWidth
-	const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
-	const compact = width < 1024 || (coarse && width <= 1400)
+const compactWidth = (width: number, coarse: boolean) =>
+	width < 1024 || (coarse && width <= 1400)
+
+export const carouselInitialCountForWidth = (
+	width: number,
+	coarse: boolean,
+) => {
+	const compact = compactWidth(width, coarse)
 	const margin = width >= 640 && width < 1024 ? 20 : clamp(16, width * 0.05, 80)
 	const card =
 		width >= 640 && compact
@@ -105,8 +109,26 @@ const carouselInitialCount = () => {
 			: clamp(140, width * 0.18, 190)
 	const controls = coarse ? 0 : 96
 	const track = Math.min(width - margin * 2, 1240) - controls
-	return Math.max(1, Math.ceil((track + 17.6) / (card + 17.6)))
+	const count = Math.max(1, Math.ceil((track + 17.6) / (card + 17.6)))
+	return compact && width >= 640 ? Math.max(1, count - 1) : count
 }
+
+const carouselInitialCount = () =>
+	carouselInitialCountForWidth(
+		globalThis.innerWidth,
+		globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
+	)
+
+export const recentInitialCountForWidth = (width: number, coarse: boolean) =>
+	width >= 640 && compactWidth(width, coarse)
+		? carouselInitialCountForWidth(width, coarse)
+		: RECENT_BOOK_COUNT
+
+const recentInitialCount = () =>
+	recentInitialCountForWidth(
+		globalThis.innerWidth,
+		globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
+	)
 
 const subscribeCarouselWidth = (callback: () => void) => {
 	const pointer = globalThis.matchMedia?.('(pointer: coarse)')
@@ -118,20 +140,38 @@ const subscribeCarouselWidth = (callback: () => void) => {
 	}
 }
 
-const SeriesCarousel = ({
-	name,
+const useCarouselInitialCount = () =>
+	useSyncExternalStore(
+		subscribeCarouselWidth,
+		carouselInitialCount,
+		() => SSR_INITIAL_CAROUSEL_BOOKS,
+	)
+
+const useRecentInitialCount = () =>
+	useSyncExternalStore(
+		subscribeCarouselWidth,
+		recentInitialCount,
+		() => SSR_INITIAL_CAROUSEL_BOOKS,
+	)
+
+const ShelfCarousel = ({
 	books,
 	initialVisibleCount,
 	busyId,
 	openBook,
 	statuses,
 	onExpanded,
+	listLabel,
+	prevLabel,
+	nextLabel,
 	...save
 }: SaveProps &
 	BookActions & {
-		name: string
 		books: CloudBook[]
 		initialVisibleCount: number
+		listLabel: string
+		prevLabel: string
+		nextLabel: string
 		onExpanded?: () => void
 	}) => {
 	const [expanded, setExpanded] = useState(false)
@@ -147,9 +187,9 @@ const SeriesCarousel = ({
 	return (
 		<Carousel
 			className={styles.carousel}
-			listLabel={`${name}の本`}
-			prevLabel={`${name}を前へ`}
-			nextLabel={`${name}を次へ`}
+			listLabel={listLabel}
+			prevLabel={prevLabel}
+			nextLabel={nextLabel}
 			onScroll={expand}
 		>
 			{books.slice(0, visibleCount).map((book, index) => (
@@ -313,10 +353,12 @@ const SeriesShelf = memo(function SeriesShelf({
 					/>
 				)}
 			</div>
-			<SeriesCarousel
-				name={name}
+			<ShelfCarousel
 				books={group.books}
 				initialVisibleCount={initialVisibleCount}
+				listLabel={`${name}の本`}
+				prevLabel={`${name}を前へ`}
+				nextLabel={`${name}を次へ`}
 				busyId={busyId}
 				openBook={openBook}
 				statuses={statuses}
@@ -341,11 +383,7 @@ const SeriesShelves = ({
 		() => new Set(savedSeries?.map((entry) => entry.series)),
 		[savedSeries],
 	)
-	const initialVisibleCount = useSyncExternalStore(
-		subscribeCarouselWidth,
-		carouselInitialCount,
-		() => SSR_INITIAL_CAROUSEL_BOOKS,
-	)
+	const initialVisibleCount = useCarouselInitialCount()
 	const navigate = useNavigate()
 	const openSeries = useCallback(
 		(series: string | undefined) =>
