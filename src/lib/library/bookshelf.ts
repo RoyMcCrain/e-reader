@@ -3,6 +3,7 @@ import type { GenreFilter } from './genres.ts'
 import { parseAuthorList, parseAuthorName } from './metadata.ts'
 import { statusOf } from './reading-status.ts'
 import type { ReadingStatuses, StatusFilter } from './reading-status.ts'
+import { compareNaturalText } from './text-order.ts'
 import type { CloudBook } from './types.ts'
 
 export type BookSort = 'series' | 'newest' | 'title'
@@ -14,28 +15,20 @@ export interface BookFilters {
 	statuses?: ReadingStatuses
 }
 
-let titleCollator: Intl.Collator | undefined
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase()
 // Reading order uses the kana when set; the display name only breaks equal readings.
 const titleKey = (book: CloudBook) => book.nameKana ?? book.name
-const compareSeries = (left: string, right: string) => {
-	titleCollator ??= new Intl.Collator('ja', {
-		numeric: true,
-		sensitivity: 'base',
-	})
-	return titleCollator.compare(left, right)
-}
 const compareTitle = (left: CloudBook, right: CloudBook) =>
-	compareSeries(titleKey(left), titleKey(right)) ||
-	compareSeries(left.name, right.name) ||
+	compareNaturalText(titleKey(left), titleKey(right)) ||
+	compareNaturalText(left.name, right.name) ||
 	left.id.localeCompare(right.id)
 // Both books must have a series. Equal readings must not merge different series,
 // so the series name breaks ties.
 const compareSeriesName = (left: CloudBook, right: CloudBook) =>
-	compareSeries(
+	compareNaturalText(
 		left.seriesKana ?? left.series ?? '',
 		right.seriesKana ?? right.series ?? '',
-	) || compareSeries(left.series ?? '', right.series ?? '')
+	) || compareNaturalText(left.series ?? '', right.series ?? '')
 const compareSeriesBooks = (left: CloudBook, right: CloudBook) => {
 	if (left.series === undefined && right.series !== undefined) return 1
 	if (right.series === undefined && left.series !== undefined) return -1
@@ -251,7 +244,7 @@ export const selectHistoryEntries = (
 	return entries.sort(
 		(left, right) =>
 			right.readAt - left.readAt ||
-			compareSeries(entryName(left), entryName(right)) ||
+			compareNaturalText(entryName(left), entryName(right)) ||
 			entryId(left).localeCompare(entryId(right)),
 	)
 }
