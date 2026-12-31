@@ -369,20 +369,21 @@ const subscribeGridWidth = (callback: () => void) => {
 	}
 }
 
-const gridViewportWidth = () =>
-	document.querySelector('main')?.clientWidth ??
-	document.documentElement.clientWidth
+const gridContentWidth = () => {
+	const scroller = document.querySelector('main')
+	if (!scroller) return document.documentElement.clientWidth
+	const style = getComputedStyle(scroller)
+	return (
+		scroller.clientWidth -
+		Number.parseFloat(style.paddingLeft) -
+		Number.parseFloat(style.paddingRight)
+	)
+}
 
 // Mirrors the grid breakpoints closely enough to reserve space for unrendered chunks.
-const estimateGridMetrics = (viewportWidth: number) => {
+const estimateGridMetrics = (viewportWidth: number, availableWidth: number) => {
 	const compact = viewportWidth >= 640 && viewportWidth <= 1023
-	const pageMargin = compact
-		? 20
-		: Math.min(Math.max(16, viewportWidth * 0.05), 80)
-	const contentWidth = Math.min(
-		Math.max(viewportWidth - pageMargin * 2, 0),
-		1240,
-	)
+	const contentWidth = Math.min(Math.max(availableWidth, 0), 1240)
 	const minCard = viewportWidth <= 520 ? 0 : compact ? 120 : 145
 	const columnGap = viewportWidth <= 520 ? 12.8 : compact ? 12 : 17.6
 	const columns =
@@ -513,10 +514,18 @@ const UploadDateShelves = ({
 	}, [])
 	const width = useSyncExternalStore(
 		subscribeGridWidth,
-		gridViewportWidth,
+		gridContentWidth,
 		() => 1024,
 	)
-	const { columns, rowHeight, rowGap } = estimateGridMetrics(width)
+	const viewportWidth = useSyncExternalStore(
+		subscribeGridWidth,
+		() => globalThis.innerWidth,
+		() => 1024,
+	)
+	const { columns, rowHeight, rowGap } = estimateGridMetrics(
+		viewportWidth,
+		width,
+	)
 	const bookCount = groups.reduce(
 		(count, group) => count + group.books.length,
 		0,
