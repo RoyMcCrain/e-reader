@@ -799,6 +799,75 @@ test('keeps a long series in one scrollable carousel row at phone width', async 
 	).toBeVisible()
 })
 
+test('limits initial carousel cards at tablet width', async ({ browser }) => {
+	const context = await browser.newContext({
+		viewport: { width: 800, height: 1150 },
+		deviceScaleFactor: 1.75,
+		hasTouch: true,
+		isMobile: true,
+	})
+	const page = await context.newPage()
+	try {
+		const shelf = Array.from({ length: 8 }, (_, index) => ({
+			id: (index + 1).toString(16).padStart(64, '0'),
+			name: `横並び ${index + 1}.epub`,
+			format: 'epub',
+			size: 10,
+			series: '横並び',
+			uploadedAt: `2024-01-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+		}))
+		await mockLibrary(page, shelf)
+		await page.goto('/bookshelf')
+		const cardPattern = /、(EPUB|ZIP)(、(?:未読|途中|完了))?$/
+		const seriesCards = page
+			.getByRole('list', { name: '横並びの本' })
+			.getByRole('button', { name: cardPattern })
+		const recentCards = page
+			.getByRole('list', { name: '最近アップロードされた本の一覧' })
+			.getByRole('button', { name: cardPattern })
+		await expect(seriesCards).toHaveCount(4)
+		await expect(recentCards).toHaveCount(4)
+
+		await seriesCards.nth(3).focus()
+		await expect(seriesCards).toHaveCount(8)
+		await recentCards.nth(3).focus()
+		await expect(recentCards).toHaveCount(8)
+	} finally {
+		await context.close()
+	}
+})
+
+test('keeps every book visible when a tablet shelf exactly fits the row', async ({
+	browser,
+}) => {
+	const context = await browser.newContext({
+		viewport: { width: 848, height: 1150 },
+		deviceScaleFactor: 1.75,
+		hasTouch: true,
+		isMobile: true,
+	})
+	const page = await context.newPage()
+	try {
+		const shelf = Array.from({ length: 6 }, (_, index) => ({
+			id: (index + 1).toString(16).padStart(64, '0'),
+			name: `ちょうど ${index + 1}.epub`,
+			format: 'epub',
+			size: 10,
+			series: 'ちょうど',
+			uploadedAt: `2024-01-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+		}))
+		await mockLibrary(page, shelf)
+		await page.goto('/bookshelf')
+		await expect(
+			page
+				.getByRole('list', { name: 'ちょうどの本' })
+				.getByRole('button', { name: /、EPUB(、(?:未読|途中|完了))?$/ }),
+		).toHaveCount(6)
+	} finally {
+		await context.close()
+	}
+})
+
 test('keeps focus in a shelf that scrolls offscreen', async ({ page }) => {
 	const fillerSeries = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12]
 	const fillers = fillerSeries.map((seriesNumber, index) => ({
