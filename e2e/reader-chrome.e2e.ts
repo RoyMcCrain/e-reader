@@ -260,6 +260,20 @@ test('EPUB chrome fades without moving the stage and document pointer activity r
 	await expect(footer).toHaveCSS('opacity', '1')
 })
 
+test('reflowable EPUB text stays clear of the header and footer', async ({
+	page,
+}) => {
+	await openEpub(page)
+	const root = page.locator('[data-reader-root]')
+	const header = (await root.locator('header').boundingBox())!
+	const footer = (await root.locator('footer').boundingBox())!
+	const text = (await page
+		.locator('[data-reader-page="primary"] foliate-view')
+		.boundingBox())!
+	expect(text.y - (header.y + header.height)).toBeGreaterThanOrEqual(7)
+	expect(footer.y - (text.y + text.height)).toBeGreaterThanOrEqual(7)
+})
+
 test('TOC focus pins chrome; settings return clears the pin and idle hiding resumes', async ({
 	page,
 }) => {

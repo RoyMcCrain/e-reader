@@ -250,6 +250,15 @@ test('fixed-layout EPUB keeps a visible outgoing image while navigation is delay
 	await cdp.detach()
 })
 
+test('fixed-layout EPUB fills the stage behind the header and footer', async ({
+	page,
+}) => {
+	const view = await openFixedEpub(page)
+	const box = (await view.boundingBox())!
+	expect(box.y).toBe(8)
+	expect(box.height).toBe(900 - 16)
+})
+
 test('ignored iframe controls cancel stale gestures and remain interactive during turns', async ({
 	page,
 }) => {
