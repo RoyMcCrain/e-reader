@@ -1,6 +1,7 @@
 import type { Dispatch, Ref, SetStateAction } from 'react'
 
 import type { ReaderArchive } from '#components/reader/reader-session'
+import { fileBaseName } from '#lib/library/file-name'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/reader/Reader.module.css'
@@ -18,9 +19,7 @@ const NextBookCard = ({ nextBook, busy, error, onOpen }: NextBookCardProps) => (
 		aria-labelledby="reader-next-book-heading"
 	>
 		<p id="reader-next-book-heading">次の巻</p>
-		<p className={styles.finishCardTitle}>
-			{nextBook.name.replace(/\.(epub|zip)$/i, '')}
-		</p>
+		<p className={styles.finishCardTitle}>{fileBaseName(nextBook.name)}</p>
 		{error && <p role="alert">{error}</p>}
 		<button disabled={busy} onClick={onOpen}>
 			{busy ? '開いています…' : '次の巻を読む'}

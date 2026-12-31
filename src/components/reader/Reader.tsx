@@ -20,6 +20,7 @@ import { ReaderStage } from '#components/reader/ReaderStage'
 import { usePositionSync } from '#components/reader/use-position-sync'
 import { useReaderChrome } from '#components/reader/useReaderChrome'
 import { downloadBookFile } from '#lib/library/book-file'
+import { fileBaseName } from '#lib/library/file-name'
 import type { CloudBook } from '#lib/library/types'
 import type { SwipeDirection } from '#lib/reader/motion'
 import type { ReaderSettings } from '#lib/reader/preferences'
@@ -168,7 +169,7 @@ export const Reader = ({
 
 	const currentIndex = indices[0] ?? 0
 	const count = archive?.names.length ?? 0
-	const title = file.name.replace(/\.(epub|zip)$/i, '')
+	const title = fileBaseName(file.name)
 	const padding = `${settings.marginTop}px ${settings.marginRight}px ${settings.marginBottom}px ${settings.marginLeft}px`
 	return (
 		<div className={styles.reader} data-reader-root ref={bindRoot}>

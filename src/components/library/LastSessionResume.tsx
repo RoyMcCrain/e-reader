@@ -7,6 +7,7 @@ import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { downloadBookFile } from '#lib/library/book-file'
 import { readCatalog } from '#lib/library/catalog'
+import { fileBaseName } from '#lib/library/file-name'
 import type { CloudBook } from '#lib/library/types'
 import type { LastSession } from '#lib/reader/last-session'
 import { hashBook } from '#lib/reader/positions'
@@ -23,8 +24,6 @@ interface ResumeBannerProps {
 	action: ReactNode
 	error: string
 }
-
-const stripExtension = (name: string) => name.replace(/\.(epub|zip)$/i, '')
 
 const findCloudBook = async (
 	bookId: string,
@@ -103,7 +102,7 @@ const ResumeBanner = ({
 			<Thumbnail bookId={session.bookId} hasCover={hasCover} />
 			<div className={styles.body}>
 				<p className={styles.title} title={session.name}>
-					{stripExtension(session.name)}
+					{fileBaseName(session.name)}
 				</p>
 				{session.progress !== undefined && (
 					<ProgressBar value={session.progress} />
