@@ -6,6 +6,8 @@ import type { OfflineSave } from '#lib/library/offline-books'
 import type { CloudBook } from '#lib/library/types'
 import { isRecord } from '#lib/record.ts'
 
+import { compareNaturalText } from './text-order.ts'
+
 export interface ReadLaterEntry {
 	bookId: string
 	savedAt: number
@@ -293,16 +295,6 @@ export const mergeSavedBooks = (
 	)
 }
 
-// Same order as the bookshelf's series sort: numeric-aware Japanese collation.
-let seriesOrder: Intl.Collator | undefined
-const compareSeriesNames = (left: string, right: string) => {
-	seriesOrder ??= new Intl.Collator('ja', {
-		numeric: true,
-		sensitivity: 'base',
-	})
-	return seriesOrder.compare(left, right)
-}
-
 // Series saves attach the current books with the exact series name. Saves whose
 // series has no current book are dropped. savedAt is milliseconds.
 export const mergeSavedSeries = (
@@ -325,7 +317,7 @@ export const mergeSavedSeries = (
 		.sort(
 			(left, right) =>
 				right.savedAt - left.savedAt ||
-				compareSeriesNames(left.series, right.series),
+				compareNaturalText(left.series, right.series),
 		)
 }
 
