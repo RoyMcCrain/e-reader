@@ -512,8 +512,10 @@ const UploadDateShelves = ({
 	const virtualize = lazy && bookCount >= GRID_VIRTUALIZE_MIN_BOOKS
 	const chunkedGroups = useMemo(() => {
 		let index = 0
-		const chunkSize = columns * GRID_CHUNK_ROWS
 		return groups.map((group) => {
+			const chunkSize = virtualize
+				? columns * GRID_CHUNK_ROWS
+				: group.books.length
 			const chunks: { books: CloudBook[]; index: number }[] = []
 			for (let offset = 0; offset < group.books.length; offset += chunkSize) {
 				chunks.push({
@@ -524,7 +526,7 @@ const UploadDateShelves = ({
 			}
 			return { group, chunks }
 		})
-	}, [groups, columns])
+	}, [groups, columns, virtualize])
 	return chunkedGroups.map(({ group, chunks }) => {
 		const label =
 			group.date === undefined

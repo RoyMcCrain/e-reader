@@ -1984,6 +1984,11 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	await expect(previousSave).toBeFocused()
 	await page.keyboard.press('Shift+Tab')
 	await expect(previousCard).toBeFocused()
+
+	// 仮想化しない小さい結果では、同じ日付の本は1つのリストのままにする。
+	await page.getByLabel('タイトル・シリーズ・著者で検索').fill('シリーズ0')
+	await expect(all.locator('ul[aria-label="2024年1月1日の本"]')).toHaveCount(1)
+	await expect(coverButtons(all)).toHaveCount(9)
 })
 
 test('long shelf returns to the top with a back-to-top button at phone width', async ({
