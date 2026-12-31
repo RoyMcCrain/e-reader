@@ -6,6 +6,8 @@ import {
 	type FileEntry,
 } from '@zip.js/zip.js'
 
+import { compareZipPaths, isHiddenZipPath, zipBaseName } from '#lib/zip-path.ts'
+
 // The server runtime cannot spawn Web Workers, so decompress on the request path.
 configure({ useWebWorkers: false })
 
@@ -100,14 +102,12 @@ const metaCoverId = (opf: string) =>
 		.find((attrs) => attrs.get('name') === 'cover')
 		?.get('content')
 
-const baseName = (path: string) => path.split('/').at(-1) ?? ''
-
 const candidateHrefs = (items: ManifestItem[], coverId: string | undefined) => {
 	const byId = coverId ? items.find((item) => item.id === coverId) : undefined
 	const ordered = [
 		byId,
 		items.find((item) => item.properties.split(/\s+/).includes('cover-image')),
-		items.find((item) => coverNamePattern.test(baseName(item.href))),
+		items.find((item) => coverNamePattern.test(zipBaseName(item.href))),
 		items.find((item) => imagePattern.test(item.href)),
 	]
 	return [
@@ -125,15 +125,6 @@ const joinPath = (base: string[], href: string) =>
 			return [...parts, part]
 		}, [])
 		.join('/')
-
-const isHiddenPath = (path: string) =>
-	path.split('/').some((part) => part === '__MACOSX' || part.startsWith('.'))
-
-const byNaturalName = (a: FileEntry, b: FileEntry) =>
-	a.filename.localeCompare(b.filename, undefined, {
-		numeric: true,
-		sensitivity: 'base',
-	})
 
 const readFileEntries = async (bytes: Uint8Array) => {
 	const reader = new ZipReader(new Uint8ArrayReader(bytes))
@@ -196,10 +187,10 @@ const zipCover = async (entries: FileEntry[]) => {
 	const ordered = entries
 		.filter(
 			(entry) =>
-				!isHiddenPath(entry.filename) &&
-				imagePattern.test(baseName(entry.filename)),
+				!isHiddenZipPath(entry.filename) &&
+				imagePattern.test(zipBaseName(entry.filename)),
 		)
-		.sort(byNaturalName)
+		.sort((left, right) => compareZipPaths(left.filename, right.filename))
 	// Like the EPUB candidates, keep looking past oversized or undetectable images.
 	for (const entry of ordered) {
 		const bytes = await readBytes(entry, imageSizeLimit)
