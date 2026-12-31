@@ -4,9 +4,10 @@ import type { ReactNode } from 'react'
 import { ResumeToggle, resumePanelId } from '#components/library/ResumeToggle'
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
+import { coverUrl } from '#lib/library/book-api'
 import { downloadBookFile } from '#lib/library/book-file'
 import { readCatalog } from '#lib/library/catalog'
-import { coverColor, coverUrl } from '#lib/library/cover'
+import { coverColor } from '#lib/library/cover'
 import {
 	bookFileAccept,
 	fileBaseName,

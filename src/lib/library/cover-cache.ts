@@ -1,12 +1,12 @@
+import { coverUrl } from '#lib/library/book-api'
+
 // public/sw.js duplicates these names; change them together.
 export const sessionCoverCache = 'shiori-covers-v1'
 export const pinnedCoverCache = 'shiori-pinned-covers-v1'
 
-const coverPath = (bookId: string) => `/api/books/${bookId}/cover`
-
 export const pinCover = async (bookId: string): Promise<void> => {
 	if (typeof caches === 'undefined') return
-	const path = coverPath(bookId)
+	const path = coverUrl(bookId)
 	const response = await fetch(path, { credentials: 'same-origin' })
 	if (
 		!response.ok ||
@@ -22,7 +22,7 @@ export const pinCover = async (bookId: string): Promise<void> => {
 
 export const unpinCover = async (bookId: string): Promise<void> => {
 	if (typeof caches === 'undefined') return
-	const path = coverPath(bookId)
+	const path = coverUrl(bookId)
 	const cache = await caches.open(pinnedCoverCache)
 	await cache.delete(new Request(new URL(path, location.origin)))
 }

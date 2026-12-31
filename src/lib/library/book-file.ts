@@ -1,4 +1,5 @@
 import { rememberBookId } from '#lib/book-id.ts'
+import { bookUrl } from '#lib/library/book-api'
 import { bookMimeType } from '#lib/library/book-format'
 import type { CloudBook } from '#lib/library/types'
 import { startTiming } from '#lib/performance'
@@ -8,7 +9,7 @@ export const downloadBookFile = async (
 	signal?: AbortSignal,
 ): Promise<File> => {
 	const done = startTiming('book.download')
-	const response = await fetch(`/api/books/${encodeURIComponent(book.id)}`, {
+	const response = await fetch(bookUrl(book.id), {
 		credentials: 'same-origin',
 		signal,
 	})
