@@ -239,6 +239,12 @@
 		var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 4.25rem
 	);
 }
+/* Reserves the whole series shelf when even its heading is still virtualized. */
+.seriesShelfPlaceholder {
+	min-height: calc(
+		var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 7.25rem
+	);
+}
 .carousel > button {
 	flex: 0 0 2.5rem;
 	min-height: 2.5rem;

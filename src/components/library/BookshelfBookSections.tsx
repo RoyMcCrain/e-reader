@@ -183,6 +183,7 @@ type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
 	group: SeriesGroup
 	lazy: boolean
 	index: number
+	forceVisible: boolean
 	seriesSaved: boolean
 	observeShelf: (
 		key: string,
@@ -191,6 +192,7 @@ type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
 	markShelfExpanded: (key: string) => void
 	openSeries: (series: string | undefined) => void
 	initialVisibleCount: number
+	onShelfFocus: (index: number) => void
 }
 
 const jsonStart = /^(?:\s|[["{\d-]|fa|nu|tr)/
@@ -223,15 +225,17 @@ export const seriesHref = (series: string | undefined) => {
 const seriesKey = (group: SeriesGroup) =>
 	group.series === undefined ? 'unassigned' : `series:${group.series}`
 
-// The heading always renders; the carousel waits for the shared observer unless it is eager.
-// Each shelf owns its reveal state, so revealing one shelf does not reconcile the others.
+// Offscreen shelves stay as measured placeholders; the heading and carousel appear before viewport entry.
+// Focus keeps the surrounding shelves mounted so keyboard traversal can cross virtualization boundaries.
 const SeriesShelf = memo(function SeriesShelf({
 	group,
 	lazy,
 	index,
+	forceVisible,
 	observeShelf,
 	markShelfExpanded,
 	openSeries,
+	onShelfFocus,
 	...props
 }: SeriesShelfProps) {
 	const {
@@ -261,14 +265,30 @@ const SeriesShelf = memo(function SeriesShelf({
 				: undefined,
 		[lazy, index, key, observeShelf, setShelfVisible],
 	)
-	const rendered = shouldRenderShelfBody({ lazy, index, revealed })
+	const rendered =
+		forceVisible || shouldRenderShelfBody({ lazy, index, revealed })
+	const notifyShelfFocus = useCallback(() => {
+		onShelfFocus(index)
+	}, [index, onShelfFocus])
 	const saveSeries = parseReadLaterSeriesName(group.series)
 	const name = group.series ?? 'シリーズ未設定'
+	if (!rendered)
+		return (
+			<section
+				ref={observe}
+				className={`${styles.group} ${styles.seriesGroup}`}
+				data-series-shelf={group.series ?? ''}
+				onFocus={notifyShelfFocus}
+			>
+				<div className={styles.seriesShelfPlaceholder} aria-hidden="true" />
+			</section>
+		)
 	return (
 		<section
 			ref={observe}
 			className={`${styles.group} ${styles.seriesGroup}`}
 			data-series-shelf={group.series ?? ''}
+			onFocus={notifyShelfFocus}
 		>
 			<div className={styles.groupHeading}>
 				<h3 className={styles.groupTitle}>
@@ -293,20 +313,16 @@ const SeriesShelf = memo(function SeriesShelf({
 					/>
 				)}
 			</div>
-			{rendered ? (
-				<SeriesCarousel
-					name={name}
-					books={group.books}
-					initialVisibleCount={initialVisibleCount}
-					busyId={busyId}
-					openBook={openBook}
-					statuses={statuses}
-					onExpanded={markExpanded}
-					{...save}
-				/>
-			) : (
-				<div className={styles.shelfPlaceholder} aria-hidden="true" />
-			)}
+			<SeriesCarousel
+				name={name}
+				books={group.books}
+				initialVisibleCount={initialVisibleCount}
+				busyId={busyId}
+				openBook={openBook}
+				statuses={statuses}
+				onExpanded={markExpanded}
+				{...save}
+			/>
 		</section>
 	)
 })
@@ -317,6 +333,10 @@ const SeriesShelves = ({
 	...props
 }: SeriesShelvesProps) => {
 	const { lazy, observeShelf, markShelfExpanded } = useShelfReveal()
+	const [focusedShelfIndex, setFocusedShelfIndex] = useState<number>()
+	const showFocusedShelfWindow = useCallback((index: number) => {
+		setFocusedShelfIndex(index)
+	}, [])
 	const savedSeriesNames = useMemo(
 		() => new Set(savedSeries?.map((entry) => entry.series)),
 		[savedSeries],
@@ -335,6 +355,7 @@ const SeriesShelves = ({
 			}),
 		[navigate],
 	)
+	// The last shelf stays mounted as the reverse keyboard entry point from the footer.
 	return groups.map((group, index) => {
 		const saveSeries = parseReadLaterSeriesName(group.series)
 		return (
@@ -343,6 +364,12 @@ const SeriesShelves = ({
 				group={group}
 				lazy={lazy}
 				index={index}
+				forceVisible={
+					index === groups.length - 1 ||
+					(focusedShelfIndex !== undefined &&
+						index >= focusedShelfIndex - 1 &&
+						index <= focusedShelfIndex + 1)
+				}
 				seriesSaved={
 					saveSeries !== undefined && savedSeriesNames.has(saveSeries)
 				}
@@ -350,6 +377,7 @@ const SeriesShelves = ({
 				markShelfExpanded={markShelfExpanded}
 				openSeries={openSeries}
 				initialVisibleCount={initialVisibleCount}
+				onShelfFocus={showFocusedShelfWindow}
 				{...props}
 			/>
 		)
