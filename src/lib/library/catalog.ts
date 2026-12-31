@@ -5,8 +5,8 @@ import { notifyCatalogDenied } from './catalog-access'
 import {
 	createMemoryCatalogCollection,
 	openCatalogCollection,
-	readCatalogValidator,
-	writeCatalogValidator,
+	readCatalogValidatorHint,
+	writeCatalogValidatorHint,
 } from './catalog-db'
 import { catalogStorageState } from './catalog-db'
 import type {
@@ -46,7 +46,10 @@ type Dependencies = {
 	fetch: typeof fetch
 	now: () => number
 	openPersistence: (
-		query: (signal: AbortSignal) => Promise<CatalogQueryResult>,
+		query: (
+			signal: AbortSignal,
+			validator?: string,
+		) => Promise<CatalogQueryResult>,
 		timeoutMs?: number,
 	) => Promise<CatalogCollection>
 	schedule: (run: () => void, delayMs: number) => () => void
@@ -197,6 +200,7 @@ export const createCatalogStore = (
 		)
 	const request = async (
 		signal?: AbortSignal,
+		storedValidator?: string,
 		skipValidator = false,
 	): Promise<CatalogQueryResult> => {
 		const startedRevision = revision
@@ -205,7 +209,7 @@ export const createCatalogStore = (
 			return new Error(error)
 		}
 		const done = startTiming('catalog.fetch')
-		const validator = skipValidator ? undefined : readCatalogValidator()
+		const validator = skipValidator ? undefined : storedValidator
 		let response: Response
 		try {
 			response = await fetcher('/api/books', {
@@ -233,8 +237,8 @@ export const createCatalogStore = (
 				return { rows: stored, validator, unchanged: true }
 			}
 			// The validator is only useful while its saved rows are available.
-			writeCatalogValidator(undefined)
-			return request(signal, true)
+			writeCatalogValidatorHint(false)
+			return request(signal, undefined, true)
 		}
 		const denied = classify(response)
 		if (denied) {
@@ -266,16 +270,19 @@ export const createCatalogStore = (
 	// With one, preload restores the rows it validates before the conditional request.
 	let early: Promise<CatalogQueryResult> | undefined
 	const requestEarly = () => {
-		if (collection || early || readCatalogValidator()) return
+		if (collection || early || readCatalogValidatorHint()) return
 		early = request()
 		early.catch(() => undefined)
 	}
-	const query = (signal: AbortSignal): Promise<CatalogQueryResult> => {
+	const query = (
+		signal: AbortSignal,
+		validator?: string,
+	): Promise<CatalogQueryResult> => {
 		const queuedBooks = currentCommit()
 		if (queuedBooks) return Promise.resolve(queuedBooks.map(withPosition))
 		const started = early
 		early = undefined
-		return started ?? request(signal)
+		return started ?? request(signal, validator)
 	}
 	const installCollection = (opened: CatalogCollection) => {
 		collection = opened

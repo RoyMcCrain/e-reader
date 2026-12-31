@@ -12,7 +12,10 @@ export type StoredBook = CloudBook & { position: number }
 export type CatalogQueryResult =
 	| StoredBook[]
 	| { rows: StoredBook[]; validator?: string; unchanged?: boolean }
-type CatalogQueryFn = (signal: AbortSignal) => Promise<CatalogQueryResult>
+type CatalogQueryFn = (
+	signal: AbortSignal,
+	validator?: string,
+) => Promise<CatalogQueryResult>
 let latestStorageState: CatalogStorageState | undefined
 let storageAttempts = 0
 export interface CatalogStorageState {
@@ -58,11 +61,16 @@ export interface CatalogCollection {
 	}
 }
 
+type StoredCatalog = {
+	rows: StoredBook[]
+	validator?: string
+}
+
 type CatalogStorage = {
-	load: () => Promise<StoredBook[]>
+	load: () => Promise<StoredCatalog>
 	save: (rows: StoredBook[], validator?: string) => Promise<void>
 	subscribe: (
-		reload: (rows: StoredBook[]) => void,
+		reload: (stored: StoredCatalog) => void,
 		invalidate: () => void,
 	) => () => void
 }
@@ -76,20 +84,21 @@ const validStoredBook = (value: unknown): value is StoredBook => {
 const queryRows = (result: CatalogQueryResult) =>
 	Array.isArray(result) ? { rows: result } : result
 
-const validatorKey = 'shiori-catalog-validator'
-export const readCatalogValidator = () => {
+// This is only a startup hint. The validator itself is stored atomically with the rows.
+const validatorHintKey = 'shiori-catalog-validator-hint'
+export const readCatalogValidatorHint = () => {
 	try {
-		if (typeof localStorage === 'undefined') return undefined
-		return localStorage.getItem(validatorKey) ?? undefined
+		if (typeof localStorage === 'undefined') return false
+		return localStorage.getItem(validatorHintKey) !== null
 	} catch {
-		return undefined
+		return false
 	}
 }
-export const writeCatalogValidator = (validator: string | undefined) => {
+export const writeCatalogValidatorHint = (enabled: boolean) => {
 	try {
 		if (typeof localStorage === 'undefined') return
-		if (validator === undefined) localStorage.removeItem(validatorKey)
-		else localStorage.setItem(validatorKey, validator)
+		if (enabled) localStorage.setItem(validatorHintKey, '1')
+		else localStorage.removeItem(validatorHintKey)
 	} catch {
 		// Conditional reloads are only an optimization.
 	}
@@ -150,7 +159,9 @@ const createCatalogCollection = (
 	const refetchRows = () => {
 		refetchPromise ??= (async () => {
 			const startedRevision = revision
-			const result = queryRows(await queryFn(new AbortController().signal))
+			const result = queryRows(
+				await queryFn(new AbortController().signal, validator),
+			)
 			if (startedRevision !== revision) return sortedRows()
 			if (result.validator !== undefined) validator = result.validator
 			else if (!result.unchanged) validator = undefined
@@ -164,7 +175,11 @@ const createCatalogCollection = (
 		return refetchPromise
 	}
 	const restore = async () => {
-		if (storage) replaceRows(await storage.load())
+		if (storage) {
+			const stored = await storage.load()
+			validator = stored.validator
+			replaceRows(stored.rows)
+		}
 		markReady()
 	}
 	const mutate = (run: () => void) => {
@@ -254,8 +269,9 @@ const createCatalogCollection = (
 		},
 	}
 	const stopExternal = storage?.subscribe(
-		(rows) => {
-			replaceRows(rows)
+		(stored) => {
+			validator = stored.validator
+			replaceRows(stored.rows)
 		},
 		() => {
 			revision += 1
@@ -287,14 +303,21 @@ const database = cachedDatabase<CatalogDatabase>('reader-catalog', 1, (db) => {
 		db.createObjectStore('catalog', { keyPath: 'id' })
 })
 
-const parseSnapshot = (json: string): StoredBook[] => {
+const parseSnapshot = (json: string): StoredCatalog => {
 	try {
 		const value = JSON.parse(json) as unknown
-		if (!value || typeof value !== 'object' || Array.isArray(value)) return []
-		const books = (value as { books?: unknown }).books
-		return Array.isArray(books) ? books.filter(validStoredBook) : []
+		if (!value || typeof value !== 'object' || Array.isArray(value))
+			return { rows: [] }
+		const snapshot = value as { books?: unknown; validator?: unknown }
+		return {
+			rows: Array.isArray(snapshot.books)
+				? snapshot.books.filter(validStoredBook)
+				: [],
+			validator:
+				typeof snapshot.validator === 'string' ? snapshot.validator : undefined,
+		}
 	} catch {
-		return []
+		return { rows: [] }
 	}
 }
 
@@ -304,12 +327,12 @@ const createSnapshotStorage = (): CatalogStorage => {
 	const load = async () => {
 		const db = await database()
 		const record = await db.get('catalog', 'books')
-		if (!record) return []
+		if (!record) return { rows: [] }
 		lastJson = record.json
 		return parseSnapshot(record.json)
 	}
 	const save = async (rows: StoredBook[], validator?: string) => {
-		const json = JSON.stringify({ books: rows })
+		const json = JSON.stringify({ books: rows, validator })
 		if (json !== lastJson) {
 			const db = await database()
 			const tx = db.transaction('catalog', 'readwrite')
@@ -318,7 +341,7 @@ const createSnapshotStorage = (): CatalogStorage => {
 			lastJson = json
 			channel?.postMessage('changed')
 		}
-		writeCatalogValidator(validator)
+		writeCatalogValidatorHint(validator !== undefined)
 	}
 	return {
 		load,

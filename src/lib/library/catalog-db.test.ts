@@ -19,7 +19,10 @@ const failingQuery = async (): Promise<StoredBook[]> => {
 	throw new Error('offline')
 }
 const openPersisted = (
-	query: () => Promise<
+	query: (
+		signal?: AbortSignal,
+		validator?: string,
+	) => Promise<
 		| StoredBook[]
 		| { rows: StoredBook[]; validator?: string; unchanged?: boolean }
 	>,
@@ -199,7 +202,7 @@ describe('catalog snapshot persistence', () => {
 			return result
 		})
 		await collection.preload()
-		expect(local.get('shiori-catalog-validator')).toBe('catalog-v1')
+		expect(local.get('shiori-catalog-validator-hint')).toBe('1')
 		const savedUpdatedAt = async () => {
 			const raw = await openDB('reader-catalog', 1)
 			const record = (await raw.get('catalog', 'books')) as
@@ -209,12 +212,41 @@ describe('catalog snapshot persistence', () => {
 			return record?.updatedAt
 		}
 		expect(await savedUpdatedAt()).toBe(1000)
+		const raw = await openDB('reader-catalog', 1)
+		const record = (await raw.get('catalog', 'books')) as
+			| { json?: string }
+			| undefined
+		raw.close()
+		expect(JSON.parse(record?.json ?? '{}')).toMatchObject({
+			validator: 'catalog-v1',
+		})
 
 		now = 2000
 		await collection.utils.refetch({ throwOnError: true })
 
 		expect(await savedUpdatedAt()).toBe(1000)
-		expect(local.get('shiori-catalog-validator')).toBe('catalog-v1')
+		expect(local.get('shiori-catalog-validator-hint')).toBe('1')
+		await collection.cleanup()
+	})
+
+	test('restores the validator atomically saved with the rows', async () => {
+		const raw = await openDB('reader-catalog', 1)
+		await raw.put('catalog', {
+			id: 'books',
+			json: JSON.stringify({ books: [a, b], validator: 'catalog-v1' }),
+			updatedAt: 1,
+		})
+		raw.close()
+		const seen: Array<string | undefined> = []
+		const collection = await openPersisted(async (_signal, validator) => {
+			seen.push(validator)
+			return { rows: [a, b], validator: 'catalog-v1', unchanged: true }
+		})
+
+		await collection.preload()
+
+		expect(seen).toEqual(['catalog-v1'])
+		expect(positions([...collection.state.values()])).toEqual([a.id, b.id])
 		await collection.cleanup()
 	})
 
@@ -225,11 +257,19 @@ describe('catalog snapshot persistence', () => {
 			validator: 'catalog-v1',
 		}))
 		await collection.preload()
-		expect(local.get('shiori-catalog-validator')).toBe('catalog-v1')
+		expect(local.get('shiori-catalog-validator-hint')).toBe('1')
 
 		await collection.utils.writeUpsert([{ ...a, name: 'changed.epub' }])
 
-		expect(local.get('shiori-catalog-validator')).toBeUndefined()
+		expect(local.get('shiori-catalog-validator-hint')).toBeUndefined()
+		const raw = await openDB('reader-catalog', 1)
+		const record = (await raw.get('catalog', 'books')) as
+			| { json?: string }
+			| undefined
+		raw.close()
+		expect(
+			(JSON.parse(record?.json ?? '{}') as { validator?: unknown }).validator,
+		).toBeUndefined()
 		await collection.cleanup()
 	})
 

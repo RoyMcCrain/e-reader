@@ -420,42 +420,46 @@ describe('catalog store', () => {
 		).toEqual([c.id, b.id])
 	})
 
-	test('uses stored rows when the server validator is unchanged', async () => {
-		const local = stubLocalStorage()
-		local.set('shiori-catalog-validator', 'catalog-v1')
-		const fetcher = vi.fn(
-			async () => new Response(null, { status: 304 }),
-		) as typeof fetch
-		let persisted: ReturnType<typeof createMemoryCatalogCollection> | undefined
+	test('revalidates saved rows with their response validator', async () => {
+		let conditional = false
+		const fetcher = vi.fn(async () => {
+			if (conditional) return new Response(null, { status: 304 })
+			conditional = true
+			return Response.json(
+				{ books: [a, b] },
+				{ headers: { ETag: 'catalog-v1' } },
+			)
+		}) as typeof fetch
 		const store = createCatalogStore({
 			fetch: fetcher,
-			openPersistence: async (query) => {
-				persisted = createMemoryCatalogCollection(query)
-				await persisted.utils.writeUpsert([
-					{ ...a, position: 0 },
-					{ ...b, position: 1 },
-				])
-				return persisted
-			},
+			openPersistence: async (query) => createMemoryCatalogCollection(query),
 		})
 
 		await store.reloadCatalog()
+		await store.reloadCatalog()
 
 		expect(store.getCatalogSnapshot().books).toEqual([a, b])
-		expect(vi.mocked(fetcher).mock.calls[0]?.[1]?.headers).toEqual({
+		expect(fetcher).toHaveBeenCalledTimes(2)
+		expect(vi.mocked(fetcher).mock.calls[1]?.[1]?.headers).toEqual({
 			'If-None-Match': 'catalog-v1',
 		})
 	})
 
 	test('falls back to a full response when validated rows are unavailable', async () => {
 		const local = stubLocalStorage()
-		local.set('shiori-catalog-validator', 'stale-v1')
+		local.set('shiori-catalog-validator-hint', '1')
+		let phase = 0
 		const fetcher = vi.fn(
 			async (_input: RequestInfo | URL, init?: RequestInit) => {
-				const conditional = new Headers(init?.headers).get('If-None-Match')
-				return conditional
-					? new Response(null, { status: 304 })
-					: Response.json({ books: [a] }, { headers: { ETag: 'catalog-v2' } })
+				phase += 1
+				if (phase === 1)
+					return Response.json({ books: [] }, { headers: { ETag: 'stale-v1' } })
+				if (new Headers(init?.headers).get('If-None-Match'))
+					return new Response(null, { status: 304 })
+				return Response.json(
+					{ books: [a] },
+					{ headers: { ETag: 'catalog-v2' } },
+				)
 			},
 		) as typeof fetch
 		const store = createCatalogStore({
@@ -464,11 +468,15 @@ describe('catalog store', () => {
 		})
 
 		await store.reloadCatalog()
+		await store.reloadCatalog()
 
 		expect(store.getCatalogSnapshot().books).toEqual([a])
-		expect(fetcher).toHaveBeenCalledTimes(2)
-		expect(vi.mocked(fetcher).mock.calls[1]?.[1]?.headers).toBeUndefined()
-		expect(local.get('shiori-catalog-validator')).toBeUndefined()
+		expect(fetcher).toHaveBeenCalledTimes(3)
+		expect(vi.mocked(fetcher).mock.calls[1]?.[1]?.headers).toEqual({
+			'If-None-Match': 'stale-v1',
+		})
+		expect(vi.mocked(fetcher).mock.calls[2]?.[1]?.headers).toBeUndefined()
+		expect(local.get('shiori-catalog-validator-hint')).toBeUndefined()
 	})
 
 	test('persistence opener failure falls back to network results', async () => {
