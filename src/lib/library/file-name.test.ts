@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { fileBaseName, fileNameFor, fileNameMatchesFormat } from './file-name'
+import {
+	fileBaseName,
+	fileNameFor,
+	fileNameMatchesFormat,
+	hasBookFileExtension,
+} from './file-name'
 
 describe('file names', () => {
 	test('strips only a book extension to reach the editable base', () => {
@@ -17,6 +22,13 @@ describe('file names', () => {
 		expect(fileNameFor('新.epub', 'epub')).toBe('新.epub')
 		expect(fileNameFor(' 新.EPUB ', 'epub')).toBe('新.epub')
 		expect(fileNameFor('新.zip', 'epub')).toBe('新.zip.epub')
+	})
+
+	test('recognizes only EPUB and ZIP file extensions', () => {
+		expect(hasBookFileExtension('本.epub')).toBe(true)
+		expect(hasBookFileExtension('本.ZIP')).toBe(true)
+		expect(hasBookFileExtension('本.txt')).toBe(false)
+		expect(hasBookFileExtension('本.epub.txt')).toBe(false)
 	})
 
 	test('accepts only the target format extension with a nonblank base', () => {

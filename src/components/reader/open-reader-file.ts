@@ -8,6 +8,7 @@ import type {
 	ReaderSetters,
 	RefreshPosition,
 } from '#components/reader/reader-session'
+import { unsupportedBookFileMessage } from '#lib/library/file-name'
 import { openImageArchive } from '#lib/reader/archive'
 import { openEpub } from '#lib/reader/epub'
 import {
@@ -214,5 +215,5 @@ export const openReaderFile = async (options: OpenReaderFileOptions) => {
 		return
 	}
 	if (file.name.toLowerCase().endsWith('.epub')) return openEpubFile(options)
-	throw new Error('EPUBまたは画像ZIPを選んでください。')
+	throw new Error(unsupportedBookFileMessage)
 }

@@ -7,7 +7,12 @@ import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { downloadBookFile } from '#lib/library/book-file'
 import { readCatalog } from '#lib/library/catalog'
-import { fileBaseName } from '#lib/library/file-name'
+import {
+	bookFileAccept,
+	fileBaseName,
+	hasBookFileExtension,
+	unsupportedBookFileMessage,
+} from '#lib/library/file-name'
 import type { CloudBook } from '#lib/library/types'
 import type { LastSession } from '#lib/reader/last-session'
 import { hashBook } from '#lib/reader/positions'
@@ -171,8 +176,8 @@ const LocalResume = ({
 	const input = useRef<HTMLInputElement>(null)
 	const [error, setError] = useState('')
 	const choose = async (file: File) => {
-		if (!/\.(epub|zip)$/i.test(file.name)) {
-			setError('EPUBまたは画像ZIPを選んでください。')
+		if (!hasBookFileExtension(file.name)) {
+			setError(unsupportedBookFileMessage)
 			return
 		}
 		let bookId: string
@@ -207,7 +212,7 @@ const LocalResume = ({
 					<input
 						ref={input}
 						type="file"
-						accept=".epub,.zip,application/epub+zip,application/zip"
+						accept={bookFileAccept}
 						hidden
 						onChange={(event) => {
 							const selected = event.currentTarget.files?.[0]

@@ -2,6 +2,11 @@ import { useRef, useState } from 'react'
 
 import { useReaderApp } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
+import {
+	bookFileAccept,
+	hasBookFileExtension,
+	unsupportedBookFileMessage,
+} from '#lib/library/file-name'
 
 interface LocalFileButtonProps {
 	iconOnly?: boolean
@@ -25,14 +30,14 @@ export const LocalFileButton = ({ iconOnly = false }: LocalFileButtonProps) => {
 			<input
 				ref={input}
 				type="file"
-				accept=".epub,.zip,application/epub+zip,application/zip"
+				accept={bookFileAccept}
 				hidden
 				onChange={(event) => {
 					const selected = event.currentTarget.files?.[0]
 					event.currentTarget.value = ''
 					if (!selected) return
-					if (!/\.(epub|zip)$/i.test(selected.name)) {
-						setMessage('EPUBまたは画像ZIPを選んでください。')
+					if (!hasBookFileExtension(selected.name)) {
+						setMessage(unsupportedBookFileMessage)
 						return
 					}
 					setMessage('')

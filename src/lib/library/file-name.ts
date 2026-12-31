@@ -2,12 +2,21 @@ import type { CloudBook } from './types.ts'
 
 type BookFormat = CloudBook['format']
 
+const bookExtensionPattern = /\.(epub|zip)$/i
+
+export const bookFileAccept = '.epub,.zip,application/epub+zip,application/zip'
+export const unsupportedBookFileMessage = 'EPUBまたは画像ZIPを選んでください。'
+
 // Control bytes are forbidden in filenames at both validation boundaries.
 // oxlint-disable-next-line no-control-regex
 export const filenamePattern = /^[^/\\\u0000-\u001f\u007f]{1,240}$/u
 
+export const hasBookFileExtension = (name: string) =>
+	bookExtensionPattern.test(name)
+
 // The editable part of a book file name: the extension is fixed by the book format.
-export const fileBaseName = (name: string) => name.replace(/\.(epub|zip)$/i, '')
+export const fileBaseName = (name: string) =>
+	name.replace(bookExtensionPattern, '')
 
 // A base typed with its own extension (e.g. `本.epub`) is not doubled.
 export const fileNameFor = (base: string, format: BookFormat) => {
