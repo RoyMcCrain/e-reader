@@ -1,4 +1,6 @@
 .reader {
+	--header-height: 48px;
+	--footer-height: 52px;
 	position: relative;
 	height: 100dvh;
 	min-height: 0;
@@ -16,7 +18,7 @@
 	top: env(safe-area-inset-top);
 	left: env(safe-area-inset-left);
 	right: env(safe-area-inset-right);
-	min-height: 48px;
+	min-height: var(--header-height);
 	flex: none;
 	display: flex;
 	align-items: center;
@@ -83,7 +85,7 @@
 	left: env(safe-area-inset-left);
 	right: env(safe-area-inset-right);
 	bottom: env(safe-area-inset-bottom);
-	min-height: 52px;
+	min-height: var(--footer-height);
 	box-sizing: border-box;
 	flex: none;
 	display: grid;
@@ -194,6 +196,11 @@
 	/* Repeated page-turn clicks would otherwise select the stage around ZIP images. */
 	-webkit-user-select: none;
 	user-select: none;
+}
+/* Fixed-layout pages and ZIP images keep the full height behind the chrome. */
+.pages [data-reader-fixed='false'] {
+	box-sizing: border-box;
+	padding-block: var(--header-height) var(--footer-height);
 }
 .pages [data-reader-opening-cover] {
 	position: absolute;

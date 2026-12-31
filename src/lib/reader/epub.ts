@@ -893,6 +893,9 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		surface.dataset.readerSpread = 'true'
 		surface.style.cssText =
 			'display:grid;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;'
+		surface.dataset.readerFixed = String(
+			book.rendition.layout === 'pre-paginated',
+		)
 		options.host.append(surface)
 		const primaryPane = makePane(surface, 'primary')
 		panes = [primaryPane]
