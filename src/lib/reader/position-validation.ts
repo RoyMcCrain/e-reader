@@ -8,9 +8,9 @@ export const validCFI = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	value.length <= 4096 &&
 	/^epubcfi\(.+\)$/u.test(value)
-const validRevision = (value: unknown): value is number =>
+export const validRevision = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) >= 0
-const validMutation = (value: unknown): value is string =>
+export const validMutationId = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
 		value,
@@ -21,7 +21,7 @@ export const validRemote = (value: unknown): value is RemotePosition => {
 	return (
 		validCFI(row.cfi) &&
 		validRevision(row.revision) &&
-		validMutation(row.mutationId)
+		validMutationId(row.mutationId)
 	)
 }
 const parseSending = (value: unknown): SendingPosition | undefined => {
@@ -29,7 +29,7 @@ const parseSending = (value: unknown): SendingPosition | undefined => {
 	const row = value as Record<string, unknown>
 	if (
 		!validCFI(row.cfi) ||
-		!validMutation(row.mutationId) ||
+		!validMutationId(row.mutationId) ||
 		!validRevision(row.baseRevision)
 	)
 		return undefined
@@ -53,7 +53,7 @@ const validSavedCore = (
 	validCFI(row.cfi) &&
 	validRevision(row.revision) &&
 	validRevision(row.baseRevision) &&
-	validMutation(row.mutationId) &&
+	validMutationId(row.mutationId) &&
 	typeof row.pending === 'boolean'
 const parseConflict = (value: unknown): RemotePosition | null | undefined => {
 	if (value === undefined || value === null) return value
