@@ -543,7 +543,7 @@
 		position: absolute;
 		inset-block-end: calc(100% + 0.75rem);
 		inset-inline-start: max(1rem, env(safe-area-inset-left));
-		z-index: 1;
+		z-index: 3;
 		display: inline-grid;
 		place-items: center;
 		width: var(--control-h);

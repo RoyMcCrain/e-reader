@@ -1835,6 +1835,15 @@ test('phone shelf footer can be hidden and restored without clearing filters', a
 	expect(
 		await scroller.evaluate((element) => element.clientHeight),
 	).toBeGreaterThan(expandedHeight)
+	const zIndexes = await page.evaluate(() => {
+		const card = document.querySelector('[data-status]')!
+		const toggle = document.querySelector('[aria-label="表示設定を開く"]')!
+		return {
+			status: Number(getComputedStyle(card, '::before').zIndex),
+			toggle: Number(getComputedStyle(toggle).zIndex),
+		}
+	})
+	expect(zIndexes.toggle).toBeGreaterThan(zIndexes.status)
 
 	await show.click()
 	await expect(search).toHaveValue('巻')
