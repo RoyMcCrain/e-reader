@@ -1,4 +1,9 @@
 import { validBookId } from '#lib/book-id.ts'
+import {
+	validCFI,
+	validMutationId,
+	validRevision,
+} from '#lib/reader/position-validation.ts'
 import { isRecord } from '#lib/record.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
@@ -25,26 +30,13 @@ interface Mutation {
 	mutationId: string
 }
 
-const validCfi = (value: unknown): value is string =>
-	typeof value === 'string' &&
-	value.length <= 4096 &&
-	/^epubcfi\(.+\)$/u.test(value)
-
-const validMutationId = (value: unknown): value is string =>
-	typeof value === 'string' &&
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
-		value,
-	)
-
 const validateMutation = (value: unknown): Mutation | null => {
 	if (!isRecord(value)) return null
 	const { cfi, baseRevision, mutationId } = value
 	if (
-		!validCfi(cfi) ||
+		!validCFI(cfi) ||
 		!validMutationId(mutationId) ||
-		typeof baseRevision !== 'number' ||
-		!Number.isSafeInteger(baseRevision) ||
-		baseRevision < 0 ||
+		!validRevision(baseRevision) ||
 		baseRevision >= Number.MAX_SAFE_INTEGER
 	)
 		return null
