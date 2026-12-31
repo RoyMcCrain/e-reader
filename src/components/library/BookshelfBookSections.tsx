@@ -355,6 +355,7 @@ const SeriesShelves = ({
 			}),
 		[navigate],
 	)
+	// The last shelf stays mounted as the reverse keyboard entry point from the footer.
 	return groups.map((group, index) => {
 		const saveSeries = parseReadLaterSeriesName(group.series)
 		return (
@@ -364,9 +365,10 @@ const SeriesShelves = ({
 				lazy={lazy}
 				index={index}
 				forceVisible={
-					focusedShelfIndex !== undefined &&
-					index >= focusedShelfIndex - 1 &&
-					index <= focusedShelfIndex + 1
+					index === groups.length - 1 ||
+					(focusedShelfIndex !== undefined &&
+						index >= focusedShelfIndex - 1 &&
+						index <= focusedShelfIndex + 1)
 				}
 				seriesSaved={
 					saveSeries !== undefined && savedSeriesNames.has(saveSeries)

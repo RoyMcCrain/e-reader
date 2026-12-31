@@ -70,6 +70,15 @@ const shelfLink = (page: Page, name: string) =>
 	page
 		.getByRole('region', { name: 'すべての本' })
 		.getByRole('link', { name, exact: true })
+const activeSeriesShelf = (page: Page) =>
+	page.evaluate(
+		() =>
+			(
+				document.activeElement?.closest(
+					'[data-series-shelf]',
+				) as HTMLElement | null
+			)?.dataset.seriesShelf,
+	)
 const openSeries = async (page: Page, name: string) => {
 	const escaped = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 	await page
@@ -1933,6 +1942,22 @@ test('shelf footer search and restore stay reachable while the catalog is pendin
 	await expect(search).toHaveValue('巻')
 })
 
+test('reverse keyboard navigation enters the last virtualized series shelf', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 })
+	const shelf = numberedSeries(12).map((book) => ({
+		...book,
+		uploadedAt: undefined,
+	}))
+	await mockLibrary(page, shelf)
+	await page.goto('/bookshelf')
+	await page.getByLabel('タイトル・シリーズ・著者で検索').focus()
+	await page.keyboard.press('Shift+Tab')
+	await page.keyboard.press('Shift+Tab')
+	await expect.poll(() => activeSeriesShelf(page)).toBe('シリーズ12')
+})
+
 test('lazy shelf rendering keeps the scroll height stable', async ({
 	page,
 }) => {
@@ -1946,6 +1971,7 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	const scroller = page.getByRole('main')
 	await expect(page.locator('[data-series-shelf="シリーズ24"]')).toBeAttached()
 	const before = await scroller.evaluate((element) => element.scrollHeight)
+
 	await scroller.evaluate((element) => {
 		element.scrollTop = element.scrollHeight
 	})
@@ -1973,18 +1999,7 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	}
 	await expect(shelfLink(page, 'シリーズ08')).toBeFocused()
 	await page.keyboard.press('Shift+Tab')
-	await expect
-		.poll(() =>
-			page.evaluate(
-				() =>
-					(
-						document.activeElement?.closest(
-							'[data-series-shelf]',
-						) as HTMLElement | null
-					)?.dataset.seriesShelf,
-			),
-		)
-		.toBe('シリーズ07')
+	await expect.poll(() => activeSeriesShelf(page)).toBe('シリーズ07')
 
 	// 新しい順では同じ日付の大きなグループもチャンクごとに描画する。
 	await scroller.evaluate((element) => {
@@ -2050,19 +2065,19 @@ test('long shelf returns to the top with a back-to-top button at phone width', a
 	})
 	await expect(footer).toBeVisible()
 	await expect(backToTop).toBeHidden()
-	// Far series keep their scroll space but render their heading and cards only after scrolling near them.
-	const farShelf = page.getByRole('list', { name: '長いシリーズ16の本' })
+	// Far series except the keyboard entry shelf keep their scroll space but render contents only near the viewport.
+	const farShelf = page.getByRole('list', { name: '長いシリーズ15の本' })
 	await expect(
-		page.locator('[data-series-shelf="長いシリーズ16"]'),
+		page.locator('[data-series-shelf="長いシリーズ15"]'),
 	).toBeAttached()
 	await expect(
-		page.getByRole('link', { name: '長いシリーズ16', exact: true }),
+		page.getByRole('link', { name: '長いシリーズ15', exact: true }),
 	).toHaveCount(0)
 	await expect(farShelf).toHaveCount(0)
 
-	await scroller.evaluate((element) => {
-		element.scrollTop = element.scrollHeight
-	})
+	await page
+		.locator('[data-series-shelf="長いシリーズ15"]')
+		.scrollIntoViewIfNeeded()
 	await expect(farShelf).toBeAttached()
 	await expect(backToTop).toBeVisible()
 	const footerBox = await footer.boundingBox()
