@@ -358,8 +358,20 @@ const SeriesShelves = ({
 
 const subscribeGridWidth = (callback: () => void) => {
 	globalThis.addEventListener('resize', callback)
-	return () => globalThis.removeEventListener('resize', callback)
+	const scroller = document.querySelector('main')
+	if (!scroller || typeof ResizeObserver === 'undefined')
+		return () => globalThis.removeEventListener('resize', callback)
+	const observer = new ResizeObserver(callback)
+	observer.observe(scroller)
+	return () => {
+		observer.disconnect()
+		globalThis.removeEventListener('resize', callback)
+	}
 }
+
+const gridViewportWidth = () =>
+	document.querySelector('main')?.clientWidth ??
+	document.documentElement.clientWidth
 
 // Mirrors the grid breakpoints closely enough to reserve space for unrendered chunks.
 const estimateGridMetrics = (viewportWidth: number) => {
@@ -501,7 +513,7 @@ const UploadDateShelves = ({
 	}, [])
 	const width = useSyncExternalStore(
 		subscribeGridWidth,
-		() => document.documentElement.clientWidth,
+		gridViewportWidth,
 		() => 1024,
 	)
 	const { columns, rowHeight, rowGap } = estimateGridMetrics(width)
