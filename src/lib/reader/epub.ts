@@ -10,6 +10,7 @@ import { collapse } from 'foliate-js/epubcfi.js'
 import type { FoliateViewElement, FoliateRenderer } from 'foliate-js/view.js'
 
 import { startTiming } from '#lib/performance'
+import { fixLightScheme } from '#lib/reader/color-scheme'
 import {
 	adjacentFixedGroup,
 	fixedGroupIndex,
@@ -60,6 +61,14 @@ const sanitizeHooks = (book: EpubBook, signal: AbortSignal) => {
 				type: string
 			}>
 		).detail
+		if (detail.type === 'text/css') {
+			detail.data = Promise.resolve(detail.data).then(async (source) =>
+				fixLightScheme(
+					typeof source === 'string' ? source : await source.text(),
+				),
+			)
+			return
+		}
 		if (
 			!['application/xhtml+xml', 'text/html', 'image/svg+xml'].includes(
 				detail.type,
