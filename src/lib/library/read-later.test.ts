@@ -11,6 +11,7 @@ import {
 	mergeSavedSeries,
 	removeReadLater,
 	removeReadLaterSeries,
+	savedBookAsCloudBook,
 	saveReadLater,
 	saveReadLaterSeries,
 } from './read-later'
@@ -48,6 +49,41 @@ beforeEach(async () => {
 
 afterEach(() => {
 	globalThis.fetch = originalFetch
+})
+
+describe('savedBookAsCloudBook', () => {
+	test('keeps book metadata and drops save bookkeeping', () => {
+		expect(
+			savedBookAsCloudBook({
+				...local(1, 1_000),
+				local: true,
+				genre: 'novel' as const,
+				series: 'Local series',
+				author: 'Local author',
+				authors: ['Local author'],
+			}),
+		).toStrictEqual({
+			id: id(1),
+			name: 'L1.epub',
+			format: 'epub',
+			size: 20,
+			genre: 'novel',
+			series: 'Local series',
+			author: 'Local author',
+			authors: ['Local author'],
+		})
+	})
+
+	test('omits missing optional metadata', () => {
+		expect(
+			savedBookAsCloudBook({ ...local(2, 1_000), local: false }),
+		).toStrictEqual({
+			id: id(2),
+			name: 'L2.epub',
+			format: 'epub',
+			size: 20,
+		})
+	})
 })
 
 describe('mergeSavedBooks', () => {

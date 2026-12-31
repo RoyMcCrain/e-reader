@@ -28,6 +28,7 @@ import {
 } from '#lib/library/bookshelf'
 import type { HistoryEntry } from '#lib/library/bookshelf'
 import { openCloudBookFile } from '#lib/library/open-cloud-book'
+import { savedBookAsCloudBook } from '#lib/library/read-later'
 import type { ReadingStatuses } from '#lib/library/reading-status'
 import type { CloudBook } from '#lib/library/types'
 
@@ -202,12 +203,7 @@ const OfflinePreview = ({
 				{savedBooks.map((save) => (
 					<li key={save.bookId}>
 						<BookshelfBook
-							book={{
-								id: save.bookId,
-								name: save.name,
-								format: save.format,
-								size: save.size,
-							}}
+							book={savedBookAsCloudBook(save)}
 							busyId={busyId}
 							openBook={(book) => void openBook(book)}
 							statuses={statuses}

@@ -3,9 +3,9 @@ import { Link } from '@tanstack/react-router'
 import { BookCover } from '#components/library/BookCard'
 import { filterBooks } from '#lib/library/bookshelf'
 import type { GenreFilter } from '#lib/library/genres'
+import { savedBookAsCloudBook } from '#lib/library/read-later'
 import type { SavedBook, SavedSeries } from '#lib/library/read-later'
 import type { ReadingStatuses, StatusFilter } from '#lib/library/reading-status'
-import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Bookshelf.module.css'
 
@@ -22,17 +22,6 @@ interface OfflineShelfProps {
 	statuses?: ReadingStatuses
 }
 
-const toCloudBook = (save: SavedBook): CloudBook => ({
-	id: save.bookId,
-	name: save.name,
-	format: save.format,
-	size: save.size,
-	genre: save.genre,
-	series: save.series,
-	author: save.author,
-	authors: save.authors,
-})
-
 export const OfflineShelf = ({
 	savedBooks,
 	savedSeries,
@@ -47,7 +36,9 @@ export const OfflineShelf = ({
 }: OfflineShelfProps) => {
 	const filters = { query, format: 'all', genre, status, statuses } as const
 	const matchedIds = new Set(
-		filterBooks(savedBooks.map(toCloudBook), filters).map((book) => book.id),
+		filterBooks(savedBooks.map(savedBookAsCloudBook), filters).map(
+			(book) => book.id,
+		),
 	)
 	const visibleSaves = savedBooks.filter((save) => matchedIds.has(save.bookId))
 	const visibleSeries = savedSeries.filter(
@@ -91,14 +82,7 @@ export const OfflineShelf = ({
 							disabled={Boolean(busyId)}
 							onClick={() => onOpenSave(save)}
 						>
-							<BookCover
-								book={{
-									id: save.bookId,
-									name: save.name,
-									format: save.format,
-									size: save.size,
-								}}
-							/>
+							<BookCover book={savedBookAsCloudBook(save)} />
 						</button>
 						<button
 							type="button"

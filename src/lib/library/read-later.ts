@@ -75,6 +75,14 @@ export const readLaterMetadata = ({
 	...(authors === undefined ? {} : { authors }),
 })
 
+export const savedBookAsCloudBook = (save: SavedBook): CloudBook => ({
+	id: save.bookId,
+	name: save.name,
+	format: save.format,
+	size: save.size,
+	...readLaterMetadata(save),
+})
+
 const validSavedAt = (value: unknown): value is number =>
 	Number.isSafeInteger(value) && (value as number) > 0
 
