@@ -1964,6 +1964,26 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	await expect(
 		all.getByRole('button', { name: '第64巻.epub、EPUB、未読', exact: true }),
 	).toBeVisible()
+
+	// チャンク境界でShift+Tabしても、直前のチャンクの本へ戻れる。
+	const boundaryCard = all.getByRole('button', {
+		name: '第57巻.epub、EPUB、未読',
+		exact: true,
+	})
+	const previousSave = all.getByRole('button', {
+		name: '第56巻.epubを後で読むために保存',
+		exact: true,
+	})
+	const previousCard = all.getByRole('button', {
+		name: '第56巻.epub、EPUB、未読',
+		exact: true,
+	})
+	await boundaryCard.focus()
+	await expect(previousSave).toBeAttached()
+	await page.keyboard.press('Shift+Tab')
+	await expect(previousSave).toBeFocused()
+	await page.keyboard.press('Shift+Tab')
+	await expect(previousCard).toBeFocused()
 })
 
 test('long shelf returns to the top with a back-to-top button at phone width', async ({

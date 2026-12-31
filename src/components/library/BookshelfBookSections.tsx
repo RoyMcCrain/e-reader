@@ -406,9 +406,11 @@ type UploadGridChunkProps = Omit<
 	chunkKey: string
 	index: number
 	lazy: boolean
+	forceVisible: boolean
 	columns: number
 	rowHeight: number
 	rowGap: number
+	onFirstFocus: (index: number) => void
 	observeShelf: (
 		key: string,
 		setVisible: (visible: boolean) => void,
@@ -421,9 +423,11 @@ const UploadGridChunk = memo(function UploadGridChunk({
 	chunkKey,
 	index,
 	lazy,
+	forceVisible,
 	columns,
 	rowHeight,
 	rowGap,
+	onFirstFocus,
 	observeShelf,
 	...props
 }: UploadGridChunkProps) {
@@ -441,18 +445,23 @@ const UploadGridChunk = memo(function UploadGridChunk({
 				: undefined,
 		[lazy, index, chunkKey, observeShelf, setShelfVisible],
 	)
-	const rendered = shouldRenderShelfBody({ lazy, index, revealed })
+	const notifyFirstFocus = useCallback(() => {
+		onFirstFocus(index)
+	}, [index, onFirstFocus])
+	const rendered =
+		forceVisible || shouldRenderShelfBody({ lazy, index, revealed })
 	return (
 		<div ref={observe} className={styles.gridChunk}>
 			{rendered ? (
 				<ul className={styles.grid} aria-label={`${label}の本`}>
-					{books.map((book) => (
+					{books.map((book, bookIndex) => (
 						<ShelfItem key={book.id} book={book} {...save}>
 							<BookshelfBook
 								book={book}
 								busyId={busyId}
 								openBook={openBook}
 								statuses={statuses}
+								onFocus={bookIndex === 0 ? notifyFirstFocus : undefined}
 							/>
 						</ShelfItem>
 					))}
@@ -486,6 +495,10 @@ const UploadDateShelves = ({
 	groups: UploadDateGroup[]
 }) => {
 	const { lazy, observeShelf } = useShelfReveal()
+	const [focusedChunkIndex, setFocusedChunkIndex] = useState<number>()
+	const showPreviousChunk = useCallback((index: number) => {
+		setFocusedChunkIndex(index)
+	}, [])
 	const width = useSyncExternalStore(
 		subscribeGridWidth,
 		() => document.documentElement.clientWidth,
@@ -534,9 +547,15 @@ const UploadDateShelves = ({
 						chunkKey={`upload:${group.date ?? 'unassigned'}:${chunkIndex}`}
 						index={chunk.index}
 						lazy={virtualize}
+						forceVisible={
+							focusedChunkIndex !== undefined &&
+							chunk.index >= focusedChunkIndex - 1 &&
+							chunk.index <= focusedChunkIndex
+						}
 						columns={columns}
 						rowHeight={rowHeight}
 						rowGap={rowGap}
+						onFirstFocus={showPreviousChunk}
 						observeShelf={observeShelf}
 						{...props}
 					/>
