@@ -18,9 +18,23 @@ const c = book('c', 0)
 const failingQuery = async (): Promise<StoredBook[]> => {
 	throw new Error('offline')
 }
-const openPersisted = (query: () => Promise<StoredBook[]>) => {
+const openPersisted = (
+	query: () => Promise<
+		| StoredBook[]
+		| { rows: StoredBook[]; validator?: string; unchanged?: boolean }
+	>,
+) => {
 	vi.stubGlobal('window', { isSecureContext: true })
 	return openCatalogCollection(query, 1000)
+}
+const stubLocalStorage = () => {
+	const values = new Map<string, string>()
+	vi.stubGlobal('localStorage', {
+		getItem: (key: string) => values.get(key) ?? null,
+		setItem: (key: string, value: string) => values.set(key, value),
+		removeItem: (key: string) => values.delete(key),
+	})
+	return values
 }
 const positions = (rows: StoredBook[]) =>
 	[...rows]
@@ -166,6 +180,56 @@ describe('catalog snapshot persistence', () => {
 		await collection.utils.refetch({ throwOnError: true })
 
 		expect(positions(await savedBooks())).toEqual([a.id, b.id])
+		await collection.cleanup()
+	})
+
+	test('stores a full-response validator and keeps it for an unchanged revalidation', async () => {
+		const local = stubLocalStorage()
+		let now = 1000
+		vi.spyOn(Date, 'now').mockImplementation(() => now)
+		let unchanged = false
+		const collection = await openPersisted(async () => {
+			const rows = [a, b].map((row) => ({ ...row }))
+			const result = {
+				rows,
+				validator: 'catalog-v1',
+				...(unchanged ? { unchanged: true } : {}),
+			}
+			unchanged = true
+			return result
+		})
+		await collection.preload()
+		expect(local.get('shiori-catalog-validator')).toBe('catalog-v1')
+		const savedUpdatedAt = async () => {
+			const raw = await openDB('reader-catalog', 1)
+			const record = (await raw.get('catalog', 'books')) as
+				| { updatedAt?: unknown }
+				| undefined
+			raw.close()
+			return record?.updatedAt
+		}
+		expect(await savedUpdatedAt()).toBe(1000)
+
+		now = 2000
+		await collection.utils.refetch({ throwOnError: true })
+
+		expect(await savedUpdatedAt()).toBe(1000)
+		expect(local.get('shiori-catalog-validator')).toBe('catalog-v1')
+		await collection.cleanup()
+	})
+
+	test('clears a validator when local writes make the saved list diverge', async () => {
+		const local = stubLocalStorage()
+		const collection = await openPersisted(async () => ({
+			rows: [a, b],
+			validator: 'catalog-v1',
+		}))
+		await collection.preload()
+		expect(local.get('shiori-catalog-validator')).toBe('catalog-v1')
+
+		await collection.utils.writeUpsert([{ ...a, name: 'changed.epub' }])
+
+		expect(local.get('shiori-catalog-validator')).toBeUndefined()
 		await collection.cleanup()
 	})
 

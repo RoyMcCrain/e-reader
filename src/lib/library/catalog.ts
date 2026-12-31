@@ -5,10 +5,13 @@ import { notifyCatalogDenied } from './catalog-access'
 import {
 	createMemoryCatalogCollection,
 	openCatalogCollection,
+	readCatalogValidator,
+	writeCatalogValidator,
 } from './catalog-db'
 import { catalogStorageState } from './catalog-db'
 import type {
 	CatalogCollection,
+	CatalogQueryResult,
 	CatalogStorageState,
 	StoredBook,
 } from './catalog-db'
@@ -43,7 +46,7 @@ type Dependencies = {
 	fetch: typeof fetch
 	now: () => number
 	openPersistence: (
-		query: (signal: AbortSignal) => Promise<StoredBook[]>,
+		query: (signal: AbortSignal) => Promise<CatalogQueryResult>,
 		timeoutMs?: number,
 	) => Promise<CatalogCollection>
 	schedule: (run: () => void, delayMs: number) => () => void
@@ -188,23 +191,50 @@ export const createCatalogStore = (
 		if (target && settled.has(target)) queueMicrotask(() => settle(target))
 	}
 	const currentCommit = () => committedBooks
-	const request = async (signal?: AbortSignal): Promise<StoredBook[]> => {
+	const positionedRows = (target: CatalogCollection) =>
+		[...target.state.values()].sort(
+			(left, right) => left.position - right.position,
+		)
+	const request = async (
+		signal?: AbortSignal,
+		skipValidator = false,
+	): Promise<CatalogQueryResult> => {
 		const startedRevision = revision
 		const fail = (error: CatalogError) => {
 			if (startedRevision === revision) report(error)
 			return new Error(error)
 		}
 		const done = startTiming('catalog.fetch')
+		const validator = skipValidator ? undefined : readCatalogValidator()
 		let response: Response
 		try {
 			response = await fetcher('/api/books', {
 				credentials: 'same-origin',
 				cache: 'no-store',
+				headers: validator ? { 'If-None-Match': validator } : undefined,
 				signal,
 			})
 		} catch (error) {
 			if (signal?.aborted) throw error
 			throw fail('offline')
+		}
+		if (response.status === 304 && validator) {
+			await response.body?.cancel().catch(() => undefined)
+			const target = collection
+			const stored = target ? positionedRows(target) : []
+			if (stored.length && target) {
+				done()
+				if (startedRevision !== revision)
+					return currentCommit()?.map(withPosition) ?? stored
+				const books = rows(target)
+				fresh = books
+				outcome = ''
+				publish({ books, loading: false, error: '' })
+				return { rows: stored, validator, unchanged: true }
+			}
+			// The validator is only useful while its saved rows are available.
+			writeCatalogValidator(undefined)
+			return request(signal, true)
 		}
 		const denied = classify(response)
 		if (denied) {
@@ -227,16 +257,20 @@ export const createCatalogStore = (
 		fresh = books
 		outcome = ''
 		publish({ books, loading: false, error: '' })
-		return books.map(withPosition)
+		return {
+			rows: books.map(withPosition),
+			validator: response.headers.get('ETag') ?? undefined,
+		}
 	}
-	// The first request starts while storage is still opening, so opening never delays the network.
-	let early: Promise<StoredBook[]> | undefined
+	// Without a validator the first request starts while storage is still opening.
+	// With one, preload restores the rows it validates before the conditional request.
+	let early: Promise<CatalogQueryResult> | undefined
 	const requestEarly = () => {
-		if (collection || early) return
+		if (collection || early || readCatalogValidator()) return
 		early = request()
 		early.catch(() => undefined)
 	}
-	const query = (signal: AbortSignal): Promise<StoredBook[]> => {
+	const query = (signal: AbortSignal): Promise<CatalogQueryResult> => {
 		const queuedBooks = currentCommit()
 		if (queuedBooks) return Promise.resolve(queuedBooks.map(withPosition))
 		const started = early

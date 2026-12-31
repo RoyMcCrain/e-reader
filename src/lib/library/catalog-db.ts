@@ -9,6 +9,10 @@ import {
 import type { CloudBook } from '#lib/library/types'
 
 export type StoredBook = CloudBook & { position: number }
+export type CatalogQueryResult =
+	| StoredBook[]
+	| { rows: StoredBook[]; validator?: string; unchanged?: boolean }
+type CatalogQueryFn = (signal: AbortSignal) => Promise<CatalogQueryResult>
 let latestStorageState: CatalogStorageState | undefined
 let storageAttempts = 0
 export interface CatalogStorageState {
@@ -56,7 +60,7 @@ export interface CatalogCollection {
 
 type CatalogStorage = {
 	load: () => Promise<StoredBook[]>
-	save: (rows: StoredBook[]) => Promise<void>
+	save: (rows: StoredBook[], validator?: string) => Promise<void>
 	subscribe: (
 		reload: (rows: StoredBook[]) => void,
 		invalidate: () => void,
@@ -69,8 +73,30 @@ const validStoredBook = (value: unknown): value is StoredBook => {
 	return typeof position === 'number' && Number.isFinite(position)
 }
 
+const queryRows = (result: CatalogQueryResult) =>
+	Array.isArray(result) ? { rows: result } : result
+
+const validatorKey = 'shiori-catalog-validator'
+export const readCatalogValidator = () => {
+	try {
+		if (typeof localStorage === 'undefined') return undefined
+		return localStorage.getItem(validatorKey) ?? undefined
+	} catch {
+		return undefined
+	}
+}
+export const writeCatalogValidator = (validator: string | undefined) => {
+	try {
+		if (typeof localStorage === 'undefined') return
+		if (validator === undefined) localStorage.removeItem(validatorKey)
+		else localStorage.setItem(validatorKey, validator)
+	} catch {
+		// Conditional reloads are only an optimization.
+	}
+}
+
 const createCatalogCollection = (
-	queryFn: (signal: AbortSignal) => Promise<StoredBook[]>,
+	queryFn: CatalogQueryFn,
 	storage?: CatalogStorage,
 ): CatalogCollection => {
 	const state = new Map<string, StoredBook>()
@@ -85,6 +111,7 @@ const createCatalogCollection = (
 	let batched = false
 	let revision = 0
 	let persistDirty = false
+	let validator: string | undefined
 	const sortedRows = () =>
 		[...state.values()].sort((left, right) => left.position - right.position)
 	const notify = () => {
@@ -103,7 +130,7 @@ const createCatalogCollection = (
 			.catch(() => undefined)
 			.then(async () => {
 				try {
-					await storage.save(rows)
+					await storage.save(rows, validator)
 					persistDirty = false
 				} catch (error) {
 					persistDirty = true
@@ -123,11 +150,14 @@ const createCatalogCollection = (
 	const refetchRows = () => {
 		refetchPromise ??= (async () => {
 			const startedRevision = revision
-			const rows = await queryFn(new AbortController().signal)
+			const result = queryRows(await queryFn(new AbortController().signal))
 			if (startedRevision !== revision) return sortedRows()
-			const changed = replaceRows(rows)
-			if (changed || persistDirty) await persist()
-			return rows
+			if (result.validator !== undefined) validator = result.validator
+			else if (!result.unchanged) validator = undefined
+			const changed = replaceRows(result.rows)
+			const storeValidator = result.validator !== undefined && !result.unchanged
+			if (changed || persistDirty || storeValidator) await persist()
+			return result.rows
 		})().finally(() => {
 			refetchPromise = undefined
 		})
@@ -138,6 +168,7 @@ const createCatalogCollection = (
 		markReady()
 	}
 	const mutate = (run: () => void) => {
+		validator = undefined
 		run()
 		if (batching) {
 			batched = true
@@ -234,7 +265,7 @@ const createCatalogCollection = (
 }
 
 export const createMemoryCatalogCollection = (
-	queryFn: (signal: AbortSignal) => Promise<StoredBook[]>,
+	queryFn: CatalogQueryFn,
 ): CatalogCollection => createCatalogCollection(queryFn)
 
 const persistenceSupported = () =>
@@ -277,15 +308,17 @@ const createSnapshotStorage = (): CatalogStorage => {
 		lastJson = record.json
 		return parseSnapshot(record.json)
 	}
-	const save = async (rows: StoredBook[]) => {
+	const save = async (rows: StoredBook[], validator?: string) => {
 		const json = JSON.stringify({ books: rows })
-		if (json === lastJson) return
-		const db = await database()
-		const tx = db.transaction('catalog', 'readwrite')
-		await tx.store.put({ id: 'books', json, updatedAt: Date.now() })
-		await tx.done
-		lastJson = json
-		channel?.postMessage('changed')
+		if (json !== lastJson) {
+			const db = await database()
+			const tx = db.transaction('catalog', 'readwrite')
+			await tx.store.put({ id: 'books', json, updatedAt: Date.now() })
+			await tx.done
+			lastJson = json
+			channel?.postMessage('changed')
+		}
+		writeCatalogValidator(validator)
 	}
 	return {
 		load,
@@ -323,7 +356,7 @@ const withTimeout = async <T>(promise: Promise<T>, timeoutMs: number) => {
 }
 
 export const openCatalogCollection = async (
-	queryFn: (signal: AbortSignal) => Promise<StoredBook[]>,
+	queryFn: CatalogQueryFn,
 	timeoutMs = 10_000,
 ): Promise<CatalogCollection> => {
 	const startedAt = Date.now()

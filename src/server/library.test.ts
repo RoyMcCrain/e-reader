@@ -128,6 +128,13 @@ const authorized = async (path: string, method = 'GET') =>
 		(request) => new Request(request, { method }),
 	)
 
+const authorizedWithHeaders = async (path: string, headers: HeadersInit) => {
+	const base = await authorized(path)
+	const merged = new Headers(base.headers)
+	new Headers(headers).forEach((value, key) => merged.set(key, value))
+	return new Request(base, { headers: merged })
+}
+
 const failureHeaders = (result: Response) => {
 	expect(result.headers.get('Cache-Control')).toBe('private, no-store')
 	expect(result.headers.get('X-Content-Type-Options')).toBe('nosniff')
@@ -227,6 +234,64 @@ describe('handleLibrary', () => {
 		)
 		expect(fixture.manifestTextReads()).toBe(2)
 		expect(await changed.json()).toEqual({ books: [changedBook] })
+	})
+
+	test('revalidates the list while the manifest version is unchanged', async () => {
+		const objects = {
+			'library.json': JSON.stringify({ books: [record] }),
+		}
+		const fixture = bucketFor(objects)
+		const first = await handleLibrary(
+			await authorized('/api/books'),
+			envFor(fixture.bucket),
+		)
+		expect(first.status).toBe(200)
+		const etag = first.headers.get('ETag')
+		expect(etag).toBeTruthy()
+
+		const unchanged = await handleLibrary(
+			await authorizedWithHeaders('/api/books', { 'If-None-Match': etag! }),
+			envFor(fixture.bucket),
+		)
+		expect(unchanged.status).toBe(304)
+		expect(await unchanged.text()).toBe('')
+
+		objects['library.json'] = JSON.stringify({
+			books: [{ ...record, name: "O'Brian!(2).zip" }],
+		})
+		const changed = await handleLibrary(
+			await authorizedWithHeaders('/api/books', { 'If-None-Match': etag! }),
+			envFor(fixture.bucket),
+		)
+		expect(changed.status).toBe(200)
+		expect(changed.headers.get('ETag')).not.toBe(etag)
+	})
+
+	test('does not validate the list without an object validator', async () => {
+		const text = JSON.stringify({ books: [record] })
+		const bytes = new TextEncoder().encode(text)
+		const bucket = {
+			get: async (key: string) =>
+				key === 'library.json'
+					? {
+							body: null,
+							size: bytes.byteLength,
+							text: async () => text,
+						}
+					: null,
+			head: async () => null,
+			put: async () => ({}),
+		} as LibraryEnv['BOOKS']
+		const env = envFor(bucket)
+		const first = await handleLibrary(await authorized('/api/books'), env)
+		expect(first.status).toBe(200)
+		expect(first.headers.get('ETag')).toBeNull()
+
+		const conditional = await handleLibrary(
+			await authorizedWithHeaders('/api/books', { 'If-None-Match': 'unused' }),
+			env,
+		)
+		expect(conditional.status).toBe(200)
 	})
 
 	test('keeps the matched manifest version when cancellation interleaves', async () => {

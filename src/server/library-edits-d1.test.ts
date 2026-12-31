@@ -148,13 +148,17 @@ const patchRequest = async (
 	})
 }
 
-const getBooks = async () => {
-	const response = await handleLibrary(
-		new Request(`${origin}/api/books`, {
-			headers: { 'Cf-Access-Jwt-Assertion': await tokenFor() },
-		}),
+const getBooksResponse = async (etag?: string) => {
+	const headers = new Headers({ 'Cf-Access-Jwt-Assertion': await tokenFor() })
+	if (etag) headers.set('If-None-Match', etag)
+	return handleLibrary(
+		new Request(`${origin}/api/books`, { headers }),
 		envFor(),
 	)
+}
+
+const getBooks = async () => {
+	const response = await getBooksResponse()
 	return (await response.json()) as { books: Record<string, unknown>[] }
 }
 
@@ -180,6 +184,32 @@ const editBooks = async (
 		await patchRequest({ kind: 'books', ids: bookIds, changes }),
 		envFor(env),
 	)
+
+void test('revalidates the list across manifest and D1 edit revisions', async () => {
+	const first = await getBooksResponse()
+	assert.equal(first.status, 200)
+	const etag = first.headers.get('ETag')
+	assert.ok(etag)
+
+	const unchanged = await getBooksResponse(etag)
+	assert.equal(unchanged.status, 304)
+	assert.equal(await unchanged.text(), '')
+
+	const edit = await editBooks([ids.a], { genre: 'novel' })
+	assert.equal(edit.status, 200)
+	const changed = await getBooksResponse(etag)
+	assert.equal(changed.status, 200)
+	assert.notEqual(changed.headers.get('ETag'), etag)
+	assert.equal(
+		byId(
+			((await changed.json()) as { books: Record<string, unknown>[] }).books,
+			ids.a,
+		)?.genre,
+		'novel',
+	)
+	const revalidated = await getBooksResponse(changed.headers.get('ETag') ?? '')
+	assert.equal(revalidated.status, 304)
+})
 
 void test('edits are stored in D1 only and overlay the GET list without touching the manifest', async () => {
 	const result = await editBooks([ids.a], {

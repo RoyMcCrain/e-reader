@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { createCatalogStore } from './catalog'
 import { subscribeCatalogDenied } from './catalog-access'
@@ -26,6 +26,19 @@ const c: CloudBook = {
 }
 const response = (books: unknown[], status = 200) =>
 	Response.json({ books }, { status })
+const stubLocalStorage = () => {
+	const values = new Map<string, string>()
+	vi.stubGlobal('localStorage', {
+		getItem: (key: string) => values.get(key) ?? null,
+		setItem: (key: string, value: string) => values.set(key, value),
+		removeItem: (key: string) => values.delete(key),
+	})
+	return values
+}
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
+
 const make = (fetcher: typeof fetch, clock = () => 0) =>
 	createCatalogStore({
 		fetch: fetcher,
@@ -405,6 +418,57 @@ describe('catalog store', () => {
 				.sort((x, y) => x.position - y.position)
 				.map((book) => book.id),
 		).toEqual([c.id, b.id])
+	})
+
+	test('uses stored rows when the server validator is unchanged', async () => {
+		const local = stubLocalStorage()
+		local.set('shiori-catalog-validator', 'catalog-v1')
+		const fetcher = vi.fn(
+			async () => new Response(null, { status: 304 }),
+		) as typeof fetch
+		let persisted: ReturnType<typeof createMemoryCatalogCollection> | undefined
+		const store = createCatalogStore({
+			fetch: fetcher,
+			openPersistence: async (query) => {
+				persisted = createMemoryCatalogCollection(query)
+				await persisted.utils.writeUpsert([
+					{ ...a, position: 0 },
+					{ ...b, position: 1 },
+				])
+				return persisted
+			},
+		})
+
+		await store.reloadCatalog()
+
+		expect(store.getCatalogSnapshot().books).toEqual([a, b])
+		expect(vi.mocked(fetcher).mock.calls[0]?.[1]?.headers).toEqual({
+			'If-None-Match': 'catalog-v1',
+		})
+	})
+
+	test('falls back to a full response when validated rows are unavailable', async () => {
+		const local = stubLocalStorage()
+		local.set('shiori-catalog-validator', 'stale-v1')
+		const fetcher = vi.fn(
+			async (_input: RequestInfo | URL, init?: RequestInit) => {
+				const conditional = new Headers(init?.headers).get('If-None-Match')
+				return conditional
+					? new Response(null, { status: 304 })
+					: Response.json({ books: [a] }, { headers: { ETag: 'catalog-v2' } })
+			},
+		) as typeof fetch
+		const store = createCatalogStore({
+			fetch: fetcher,
+			openPersistence: async (query) => createMemoryCatalogCollection(query),
+		})
+
+		await store.reloadCatalog()
+
+		expect(store.getCatalogSnapshot().books).toEqual([a])
+		expect(fetcher).toHaveBeenCalledTimes(2)
+		expect(vi.mocked(fetcher).mock.calls[1]?.[1]?.headers).toBeUndefined()
+		expect(local.get('shiori-catalog-validator')).toBeUndefined()
 	})
 
 	test('persistence opener failure falls back to network results', async () => {
