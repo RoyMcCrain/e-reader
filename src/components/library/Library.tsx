@@ -20,6 +20,7 @@ import { LibraryState } from '#components/library/LibraryState'
 import { SeriesDetails } from '#components/library/SeriesDetails'
 import { useOfflineSaves } from '#components/library/use-offline-saves'
 import { useReaderApp } from '#components/providers/ReaderProvider'
+import { savedBookAsCloudBook } from '#lib/library/read-later'
 import type { CloudBook } from '#lib/library/types'
 
 import styles from '#components/library/Library.module.css'
@@ -90,14 +91,7 @@ export const Library = ({
 				onToggleSave={toggleSave}
 				savedBooks={savedBooks}
 				onRemoveSave={removeSave}
-				onOpenSave={(save) =>
-					openBook({
-						id: save.bookId,
-						name: save.name,
-						format: save.format,
-						size: save.size,
-					})
-				}
+				onOpenSave={(save) => openBook(savedBookAsCloudBook(save))}
 			/>,
 		)
 
