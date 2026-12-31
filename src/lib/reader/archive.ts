@@ -6,24 +6,19 @@ import {
 } from '@zip.js/zip.js'
 
 import { collectZipEntries } from '#lib/reader/zip-entries'
+import { compareZipPaths, isHiddenZipPath, zipBaseName } from '#lib/zip-path.ts'
 
 const MAX_IMAGE = 100_000_000
 const CACHE_SIZE = 3
 const imagePattern = /\.(jpe?g|png|webp|gif|avif|bmp)$/i
-const isHiddenPath = (name: string) =>
-	name.split('/').some((part) => part === '__MACOSX' || part.startsWith('.'))
 
 export const orderImages = (names: string[]) =>
 	names
 		.filter((name) => {
-			const base = name.split('/').at(-1) ?? ''
-			return (
-				imagePattern.test(base) && !isHiddenPath(name) && !base.startsWith('._')
-			)
+			const base = zipBaseName(name)
+			return imagePattern.test(base) && !isHiddenZipPath(name)
 		})
-		.sort((a, b) =>
-			a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }),
-		)
+		.sort(compareZipPaths)
 
 export const openImageArchive = async (file: File) => {
 	const reader = new ZipReader(new BlobReader(file))
