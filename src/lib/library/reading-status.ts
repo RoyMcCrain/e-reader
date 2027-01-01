@@ -1,5 +1,6 @@
 import { validBookId } from '#lib/book-id.ts'
 import { validNonNegativeInteger } from '#lib/integer.ts'
+import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
 import { isRecord } from '#lib/record.ts'
 
 export type StoredStatus = 'reading' | 'finished'
@@ -138,14 +139,8 @@ const parsePending = (item: unknown): PendingStatus | undefined => {
 	return { op, reportedAt }
 }
 
-const readPendingEntry = (bookId: string) => {
-	try {
-		const raw = globalThis.localStorage?.getItem(pendingKeyFor(bookId))
-		return raw ? parsePending(JSON.parse(raw) as unknown) : undefined
-	} catch {
-		return undefined
-	}
-}
+const readPendingEntry = (bookId: string) =>
+	parsePending(readLocalJson(pendingKeyFor(bookId)))
 
 const pendingFromKey = (key: string) => {
 	if (!key.startsWith(pendingPrefix)) return undefined
@@ -187,19 +182,8 @@ const preferredPending = (
 }
 
 const storePending = (bookId: string, entry: PendingStatus) => {
-	try {
-		const storage = globalThis.localStorage
-		if (!storage) return false
-		const current = readPendingEntry(bookId)
-		storage.setItem(
-			pendingKeyFor(bookId),
-			JSON.stringify(preferredPending(current, entry)),
-		)
-		return true
-	} catch {
-		// Pending writes are best-effort when storage is unavailable.
-		return false
-	}
+	const current = readPendingEntry(bookId)
+	return writeLocalJson(pendingKeyFor(bookId), preferredPending(current, entry))
 }
 
 const removePending = (bookId: string, entry?: PendingStatus) => {

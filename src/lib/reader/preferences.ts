@@ -1,3 +1,5 @@
+import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
+
 export interface ReaderSettings {
 	fontFamily: 'publisher' | 'serif' | 'sans-serif'
 	fontSize: number
@@ -78,21 +80,10 @@ export const normalizeSettings = (value: unknown): ReaderSettings => {
 }
 
 export const readSettings = () => {
-	try {
-		const stored = globalThis.localStorage?.getItem(SETTINGS_KEY)
-		return stored ? normalizeSettings(JSON.parse(stored)) : DEFAULT_SETTINGS
-	} catch {
-		return DEFAULT_SETTINGS
-	}
+	const stored = readLocalJson(SETTINGS_KEY)
+	return stored === undefined ? DEFAULT_SETTINGS : normalizeSettings(stored)
 }
 
 export const writeSettings = (value: unknown) => {
-	try {
-		globalThis.localStorage?.setItem(
-			SETTINGS_KEY,
-			JSON.stringify(normalizeSettings(value)),
-		)
-	} catch {
-		// Storage can be disabled or full; in-memory settings remain usable.
-	}
+	writeLocalJson(SETTINGS_KEY, normalizeSettings(value))
 }
