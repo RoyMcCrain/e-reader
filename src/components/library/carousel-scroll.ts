@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
+import { coarsePointer } from '#lib/coarse-pointer'
+
 export type ScrollState = 'none' | 'start' | 'middle' | 'end'
 
 type ScrollMetrics = Pick<
@@ -49,9 +51,6 @@ const watchTrack = (
 		cancelAnimationFrame(frame)
 	}
 }
-
-const coarsePointer = () =>
-	globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
 
 export const useCarouselTrack = (initialScrollLeft = 0) => {
 	const [scrollState, setScrollState] = useState<ScrollState>('none')
