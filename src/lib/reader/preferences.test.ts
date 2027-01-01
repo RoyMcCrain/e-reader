@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from 'vite-plus/test'
 
 import {
 	DEFAULT_SETTINGS,
+	horizontalMarginFor,
 	normalizeSettings,
 	readSettings,
+	REFLOW_MIN_HORIZONTAL_MARGIN,
 	SETTINGS_KEY,
 	writeSettings,
 } from '#lib/reader/preferences'
@@ -144,5 +146,19 @@ describe('settings storage boundary', () => {
 			},
 		})
 		expect(() => writeSettings({ fontSize: 24 })).not.toThrow()
+	})
+	test('keeps the configured horizontal margin for fixed layouts', () => {
+		expect(horizontalMarginFor(4, true)).toBe(4)
+		expect(horizontalMarginFor(30, true)).toBe(30)
+	})
+
+	test('raises small horizontal margins to the floor for reflowable books', () => {
+		expect(horizontalMarginFor(4, false)).toBe(REFLOW_MIN_HORIZONTAL_MARGIN)
+		expect(horizontalMarginFor(REFLOW_MIN_HORIZONTAL_MARGIN - 1, false)).toBe(
+			REFLOW_MIN_HORIZONTAL_MARGIN,
+		)
+		expect(horizontalMarginFor(REFLOW_MIN_HORIZONTAL_MARGIN + 4, false)).toBe(
+			REFLOW_MIN_HORIZONTAL_MARGIN + 4,
+		)
 	})
 })

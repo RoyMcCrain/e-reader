@@ -38,6 +38,7 @@ import {
 	bindOpeningCoverSwipe,
 } from '#lib/reader/input'
 import type { ReaderSettings } from '#lib/reader/preferences'
+import { horizontalMarginFor } from '#lib/reader/preferences'
 import { secureDocument } from '#lib/reader/security'
 import { collectZipEntries } from '#lib/reader/zip-entries'
 
@@ -418,16 +419,32 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 				'display:grid;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;'
 			options.host.append(surface)
 		}
+		const fixed = book.rendition.layout === 'pre-paginated'
+		// Reflowable text needs wider side margins than a manga page. The host
+		// padding keeps the configured value, so the surface is inset by the
+		// difference instead; a padding change on the host would needlessly
+		// re-run this layout through the resize observer.
+		const insetLeft =
+			horizontalMarginFor(settings.marginLeft, fixed) - settings.marginLeft
+		const insetRight =
+			horizontalMarginFor(settings.marginRight, fixed) - settings.marginRight
+		surface.style.paddingLeft = `${insetLeft}px`
+		surface.style.paddingRight = `${insetRight}px`
 		// Foliate rounds scroll extents, so fractional page widths can repeat a page.
 		const pageWidth = Math.max(
 			0,
-			Math.floor((surface.getBoundingClientRect().width - settings.gutter) / 2),
+			Math.floor(
+				(surface.getBoundingClientRect().width -
+					insetLeft -
+					insetRight -
+					settings.gutter) /
+					2,
+			),
 		)
 		surface.style.gridTemplateColumns = physicalDouble
 			? `repeat(2,${pageWidth}px)`
 			: 'minmax(0,1fr)'
 		surface.style.justifyContent = physicalDouble ? 'center' : ''
-		const fixed = book.rendition.layout === 'pre-paginated'
 		const cover =
 			settings.firstPageSingle && physicalDouble && isFirstPage(book, panes[0])
 		panes[0].wrapper.style.width = physicalDouble ? `${pageWidth}px` : '100%'

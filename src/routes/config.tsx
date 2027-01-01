@@ -202,6 +202,9 @@ function Config() {
 			</section>
 			<section className={styles.group} aria-labelledby="margin-heading">
 				<h2 id="margin-heading">余白</h2>
+				<p className={styles.note}>
+					テキストの本では、左右は20px以上で表示されます。
+				</p>
 				<NumericSetting
 					label="上"
 					field="marginTop"
