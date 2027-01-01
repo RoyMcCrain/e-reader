@@ -194,8 +194,10 @@ const ShelfCarousel = ({
 		? books.length
 		: Math.min(initialVisibleCount, books.length)
 	const hiddenCount = books.length - visibleCount
-	// The extra 1px keeps even an exactly fitting row scrollable, so touch scrolls can expand it.
-	const hiddenBasis = `calc(${hiddenCount} * (var(--shelf-card-w, clamp(140px, 18vw, 190px)) + 1.1rem) - 1.1rem + 1px)`
+	const cardStep = 'var(--shelf-card-w, clamp(140px, 18vw, 190px)) + 1.1rem'
+	// Rows shorter than the viewport width would not overflow at all, so the spacer also
+	// reserves enough width to keep the track scrollable and touch expansion reachable.
+	const hiddenBasis = `max(calc(${hiddenCount} * (${cardStep}) - 1.1rem), calc(100% + 1rem - ${visibleCount} * (${cardStep})))`
 	const expand = useCallback(
 		(scrollLeft?: number) => {
 			setExpanded(true)
