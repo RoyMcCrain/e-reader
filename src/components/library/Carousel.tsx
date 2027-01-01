@@ -10,7 +10,8 @@ interface CarouselProps {
 	className: string
 	trackClassName?: string
 	hideButtonsWhenUnscrollable?: boolean
-	onScroll?: () => void
+	initialScrollLeft?: number
+	onScroll?: (scrollLeft: number) => void
 }
 
 export const Carousel = ({
@@ -21,9 +22,10 @@ export const Carousel = ({
 	className,
 	trackClassName,
 	hideButtonsWhenUnscrollable = false,
+	initialScrollLeft = 0,
 	onScroll,
 }: CarouselProps) => {
-	const { track, attach, scrollState } = useCarouselTrack()
+	const { track, attach, scrollState } = useCarouselTrack(initialScrollLeft)
 	const scroll = (direction: number) =>
 		track.current?.scrollBy({
 			left: direction * track.current.clientWidth * 0.8,
@@ -44,7 +46,7 @@ export const Carousel = ({
 				ref={attach}
 				className={trackClassName}
 				aria-label={listLabel}
-				onScroll={onScroll}
+				onScroll={(event) => onScroll?.(event.currentTarget.scrollLeft)}
 			>
 				{children}
 			</ul>

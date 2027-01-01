@@ -79,11 +79,35 @@ const activeSeriesShelf = (page: Page) =>
 				) as HTMLElement | null
 			)?.dataset.seriesShelf,
 	)
+const revealSeriesShelf = async (page: Page, name: string) => {
+	const link = shelfLink(page, name)
+	await page.evaluate(() => {
+		document.querySelector('main')?.scrollTo({ top: 0, behavior: 'instant' })
+	})
+	// A jump back to the top is a fast fling; let rendering resume before stepping down.
+	await page.waitForTimeout(150)
+	for (let step = 0; step < 40; step += 1) {
+		if (await link.isVisible()) {
+			const box = await link.boundingBox()
+			const clientHeight = await page.evaluate(
+				() => document.querySelector('main')?.clientHeight ?? 0,
+			)
+			if (box && box.y < clientHeight * 0.45) return
+		}
+		await page.evaluate(() => {
+			const scroller = document.querySelector('main')
+			scroller?.scrollBy({
+				top: scroller.clientHeight * 0.4,
+				behavior: 'instant',
+			})
+		})
+		await page.waitForTimeout(150)
+	}
+	await expect(link).toBeVisible()
+}
+
 const openSeries = async (page: Page, name: string) => {
-	const escaped = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-	await page
-		.locator(`[data-series-shelf="${escaped}"]`)
-		.scrollIntoViewIfNeeded()
+	await revealSeriesShelf(page, name)
 	await shelfLink(page, name).click()
 	await expect(
 		page.getByRole('heading', { level: 1, name, exact: true }),
@@ -890,16 +914,16 @@ test('keeps focus in a shelf that scrolls offscreen', async ({ page }) => {
 	await mockLibrary(page, [...fillers, ...targets])
 	await page.setViewportSize({ width: 390, height: 844 })
 	await page.goto('/bookshelf')
-	await page.locator('[data-series-shelf="series-04"]').scrollIntoViewIfNeeded()
+	await revealSeriesShelf(page, 'series-04')
 	await expect(
 		page.getByRole('heading', { name: `${targetSeries} 8 冊` }),
 	).toBeVisible()
 	const distantCard = page
-		.locator('[data-series-shelf="series-06"]')
-		.getByRole('button', { name: 'filler 6.epub、EPUB、未読' })
-	await page.locator('[data-series-shelf="series-06"]').scrollIntoViewIfNeeded()
+		.locator('[data-series-shelf="series-07"]')
+		.getByRole('button', { name: 'filler 7.epub、EPUB、未読' })
+	await revealSeriesShelf(page, 'series-07')
 	await expect(distantCard).toBeVisible()
-	await page.locator('[data-series-shelf="series-04"]').scrollIntoViewIfNeeded()
+	await revealSeriesShelf(page, 'series-04')
 	const card = page
 		.locator('[data-series-shelf="series-04"]')
 		.getByRole('button', { name: 'target 1.epub、EPUB、未読' })
@@ -1343,9 +1367,7 @@ test('series return scrolls the shelf group to the top after groups shift above 
 	await page.goto('/bookshelf')
 	const scroller = page.getByRole('main')
 	const target = shelfLink(page, 'シリーズ04')
-	await page
-		.locator('[data-series-shelf="シリーズ04"]')
-		.scrollIntoViewIfNeeded()
+	await revealSeriesShelf(page, 'シリーズ04')
 	await expect(target).toBeVisible()
 	// Move the target heading down to roughly 240px below the scroller top.
 	const offset = await topInMain(target)
@@ -1376,7 +1398,7 @@ test('series return scrolls the shelf group to the top after groups shift above 
 	await expect(page).toHaveURL((url) => isSeriesReturn(url, 'シリーズ04'))
 
 	await page.goto('/bookshelf')
-	await expect(page.locator('[data-series-shelf="シリーズ04"]')).toBeAttached()
+	await expect(page.locator('[data-series-shelf="シリーズ04"]')).toHaveCount(0)
 	await expect
 		.poll(() => scroller.evaluate((element) => element.scrollTop))
 		.toBe(0)
@@ -2038,7 +2060,7 @@ test('lazy shelf rendering keeps the scroll height stable', async ({
 	await mockLibrary(page, shelf)
 	await page.goto('/bookshelf')
 	const scroller = page.getByRole('main')
-	await expect(page.locator('[data-series-shelf="シリーズ24"]')).toBeAttached()
+	await expect(page.locator('[data-series-shelf="シリーズ24"]')).toHaveCount(0)
 	const before = await scroller.evaluate((element) => element.scrollHeight)
 
 	await scroller.evaluate((element) => {
@@ -2138,15 +2160,13 @@ test('long shelf returns to the top with a back-to-top button at phone width', a
 	const farShelf = page.getByRole('list', { name: '長いシリーズ15の本' })
 	await expect(
 		page.locator('[data-series-shelf="長いシリーズ15"]'),
-	).toBeAttached()
+	).toHaveCount(0)
 	await expect(
 		page.getByRole('link', { name: '長いシリーズ15', exact: true }),
 	).toHaveCount(0)
 	await expect(farShelf).toHaveCount(0)
 
-	await page
-		.locator('[data-series-shelf="長いシリーズ15"]')
-		.scrollIntoViewIfNeeded()
+	await revealSeriesShelf(page, '長いシリーズ15')
 	await expect(farShelf).toBeAttached()
 	await expect(backToTop).toBeVisible()
 	const footerBox = await footer.boundingBox()

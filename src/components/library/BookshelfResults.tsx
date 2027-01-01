@@ -69,6 +69,7 @@ export const BookshelfResults = memo(function BookshelfResults(
 							books={books}
 							filtered={filtered}
 							sort={sort}
+							seriesTarget={props.seriesTarget}
 							busyId={busyId}
 							openBook={openBook}
 							statuses={statuses}

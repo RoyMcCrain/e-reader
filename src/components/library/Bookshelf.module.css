@@ -5,6 +5,8 @@
 	--page-inline-end: max(clamp(1rem, 5vw, 5rem), env(safe-area-inset-right));
 
 	--shelf-card-w: clamp(140px, 18vw, 190px);
+	--series-shelf-h: calc(var(--shelf-card-w) * 4 / 3 + 7.25rem);
+	--series-group-gap: 1.5rem;
 
 	height: 100%;
 	display: flex;
@@ -184,7 +186,11 @@
 	margin-block-start: 1.5rem;
 }
 .group {
-	margin-top: 1.5rem;
+	margin-top: var(--series-group-gap);
+}
+
+.seriesChunk {
+	display: flow-root;
 }
 /* Keeps the offscreen recent shelf out of layout and paint without removing its keyboard order. */
 .recentSection {
@@ -195,8 +201,8 @@
 /* Keeps offscreen shelves out of layout and paint while reserving one carousel row. */
 .seriesGroup {
 	content-visibility: auto;
-	contain-intrinsic-block-size: auto
-		calc(var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 7.25rem);
+	contain-intrinsic-block-size: auto var(--series-shelf-h);
+	min-height: var(--series-shelf-h);
 }
 .group h3 {
 	margin: 0 0 0.75rem;
@@ -237,12 +243,6 @@
 .shelfPlaceholder {
 	min-height: calc(
 		var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 4.25rem
-	);
-}
-/* Reserves the whole series shelf when even its heading is still virtualized. */
-.seriesShelfPlaceholder {
-	min-height: calc(
-		var(--shelf-card-w, clamp(140px, 18vw, 190px)) * 4 / 3 + 7.25rem
 	);
 }
 .carousel > button {
@@ -544,8 +544,8 @@
 	.section {
 		margin-top: 1.5rem;
 	}
-	.group {
-		margin-top: 1rem;
+	.layout {
+		--series-group-gap: 1rem;
 	}
 }
 
