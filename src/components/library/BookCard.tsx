@@ -51,7 +51,7 @@ export const BookCover = ({
 					className={styles.coverImage}
 					src={url}
 					srcSet={`${url}?width=240 240w, ${url}?width=320 320w, ${url} 400w`}
-					sizes="(min-width: 1400px) 190px, (min-width: 1024px) 180px, (min-width: 640px) 120px, 140px"
+					sizes="(pointer: coarse) and (min-width: 1024px) 300px, (pointer: coarse) and (min-width: 640px) 23vw, (min-width: 640px) and (max-width: 1023px) 18vw, (min-width: 1400px) 190px, (min-width: 1024px) 180px, (min-width: 640px) 120px, 140px"
 					alt=""
 					loading="lazy"
 					decoding="async"

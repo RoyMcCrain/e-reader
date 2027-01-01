@@ -528,9 +528,31 @@
 		min-width: 0;
 	}
 }
-@media (min-width: 1024px) and (max-width: 1400px) and (pointer: coarse) {
+/* Tablet rows show four large covers that fill the width; the rest stay reachable by horizontal scroll. */
+@media (min-width: 640px) and (max-width: 1023px) and (pointer: coarse) {
 	.layout {
-		--shelf-card-w: clamp(120px, 12vw, 160px);
+		--shelf-card-w: calc((100vw - 2.5rem - 3.3rem) / 4);
+	}
+	.grid {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+@media (min-width: 640px) and (max-width: 1023px) and (pointer: fine) {
+	.layout {
+		--shelf-card-w: calc((100vw - 2.5rem - 6rem - 3.3rem) / 4);
+	}
+	.grid {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+@media (min-width: 1024px) and (pointer: coarse) {
+	.layout {
+		--shelf-card-w: calc(
+			(min(100vw - 2 * clamp(1rem, 5vw, 5rem), 1240px) - 3.3rem) / 4
+		);
+	}
+	.grid {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 	}
 }
 

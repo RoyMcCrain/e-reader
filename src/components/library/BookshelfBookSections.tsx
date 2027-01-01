@@ -94,8 +94,9 @@ const clamp = (min: number, value: number, max: number) =>
 	Math.min(Math.max(value, min), max)
 
 // Most rows start with the visible row and a partially visible next card when one fits.
-// Compact tablet rows start with four cards because covers are expensive on real devices.
-// The sizes mirror --shelf-card-w, the page padding and the carousel gap in the CSS.
+// Tablet rows start with exactly four large cards that fill the width because covers are
+// expensive on real devices. The sizes mirror --shelf-card-w, the page padding and the
+// carousel gap in the CSS.
 const compactWidth = (width: number, coarse: boolean) =>
 	width < 1024 || (coarse && width <= 1400)
 
@@ -116,11 +117,7 @@ export const carouselInitialCountForWidth = (
 	coarse: boolean,
 ) => {
 	const { compact, spaces } = carouselLayoutForWidth(width, coarse)
-	if ((compact || coarse) && width >= 640)
-		return Math.min(
-			TABLET_INITIAL_CAROUSEL_BOOKS,
-			Math.max(1, Math.floor(spaces)),
-		)
+	if ((compact || coarse) && width >= 640) return TABLET_INITIAL_CAROUSEL_BOOKS
 	return Math.max(1, Math.ceil(spaces))
 }
 
@@ -614,16 +611,21 @@ const gridContentWidth = () => {
 // Mirrors the grid breakpoints closely enough to reserve space for unrendered chunks.
 const estimateGridMetrics = (viewportWidth: number, availableWidth: number) => {
 	const compact = viewportWidth >= 640 && viewportWidth <= 1023
+	const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
+	const tabletFourColumns =
+		viewportWidth >= 640 && (coarse || viewportWidth <= 1023)
 	const contentWidth = Math.min(Math.max(availableWidth, 0), 1240)
 	const minCard = viewportWidth <= 520 ? 0 : compact ? 120 : 145
 	const columnGap = viewportWidth <= 520 ? 12.8 : compact ? 12 : 17.6
 	const columns =
 		viewportWidth <= 520
 			? 2
-			: Math.max(
-					1,
-					Math.floor((contentWidth + columnGap) / (minCard + columnGap)),
-				)
+			: tabletFourColumns
+				? 4
+				: Math.max(
+						1,
+						Math.floor((contentWidth + columnGap) / (minCard + columnGap)),
+					)
 	const cardWidth = (contentWidth - (columns - 1) * columnGap) / columns
 	const rowHeight = (cardWidth * 4) / 3 + 48
 	const rowGap = viewportWidth <= 520 ? 16 : compact ? 20 : 24
