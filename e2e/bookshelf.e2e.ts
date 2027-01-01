@@ -861,7 +861,7 @@ test('limits initial carousel cards at tablet width', async ({ browser }) => {
 	}
 })
 
-test('keeps every book visible when a tablet shelf exactly fits the row', async ({
+test('caps an exactly fitting tablet shelf at four books and expands on scroll', async ({
 	browser,
 }) => {
 	const context = await browser.newContext({
@@ -882,11 +882,21 @@ test('keeps every book visible when a tablet shelf exactly fits the row', async 
 		}))
 		await mockLibrary(page, shelf)
 		await page.goto('/bookshelf')
-		await expect(
-			page
-				.getByRole('list', { name: 'ちょうどの本' })
-				.getByRole('button', { name: /、EPUB(、(?:未読|途中|完了))?$/ }),
-		).toHaveCount(6)
+		const row = page.getByRole('list', { name: 'ちょうどの本' })
+		const cards = row.getByRole('button', {
+			name: /、EPUB(、(?:未読|途中|完了))?$/,
+		})
+		await expect(cards).toHaveCount(4)
+		// The hidden spacer keeps 1px of overflow so a touch scroll can expand the row.
+		await expect
+			.poll(() =>
+				row.evaluate((track) => track.scrollWidth - track.clientWidth),
+			)
+			.toBeGreaterThan(0)
+		await row.evaluate((track) => {
+			track.scrollLeft = 1
+		})
+		await expect(cards).toHaveCount(6)
 	} finally {
 		await context.close()
 	}
