@@ -395,11 +395,15 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			index = next
 		}
 		if (!targets.length) return
+		// Serialized so adjacent pages sharing a resource cannot race inside
+		// foliate's loader either.
 		setTimeout(() => {
-			for (const target of targets) {
-				if (!alive()) return
-				book?.sections[target]?.load().catch(() => {})
-			}
+			void (async () => {
+				for (const target of targets) {
+					if (!alive()) return
+					await book?.sections[target]?.load().catch(() => {})
+				}
+			})()
 		}, 0)
 	}
 	const layout = async (preserve = true) => {
@@ -909,6 +913,20 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		book = created
 		await awaitOwned(created.init(), opening.signal, () => created.destroy())
 		cancelled(options, () => closed)
+		// foliate's loader cache has no inflight deduplication, so concurrent
+		// loads of one section (preload racing a page turn) duplicate the blob
+		// URL and leak the overwritten one. Navigation and preload both go
+		// through section.load, so deduplicate there.
+		for (const section of created.sections) {
+			const load = section.load.bind(section)
+			let inflight: Promise<string> | undefined
+			section.load = () => {
+				inflight ??= load().finally(() => {
+					inflight = undefined
+				})
+				return inflight
+			}
+		}
 		removeHooks = sanitizeHooks(book, opening.signal)
 		if (book.rendition.layout === 'pre-paginated')
 			book.rendition.spread = 'none'
