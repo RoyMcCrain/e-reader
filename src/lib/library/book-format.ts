@@ -5,4 +5,7 @@ const mimeTypes = {
 	zip: 'application/zip',
 } as const
 
+export const validBookFormat = (value: unknown): value is CloudBook['format'] =>
+	value === 'epub' || value === 'zip'
+
 export const bookMimeType = (format: CloudBook['format']) => mimeTypes[format]

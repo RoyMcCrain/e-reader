@@ -2,7 +2,7 @@ import type { DBSchema } from 'idb'
 
 import { rememberBookId, validBookId } from '#lib/book-id.ts'
 import { cachedDatabase } from '#lib/indexed-db'
-import { bookMimeType } from '#lib/library/book-format'
+import { bookMimeType, validBookFormat } from '#lib/library/book-format'
 import { parseBookGenre } from '#lib/library/genres'
 import {
 	parseAuthorList,
@@ -27,8 +27,6 @@ interface OfflineBookDatabase extends DBSchema {
 	books: { key: string; value: OfflineSave }
 }
 
-const validFormat = (value: unknown): value is OfflineSave['format'] =>
-	value === 'epub' || value === 'zip'
 const validSize = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isFinite(value) && value >= 0
 const validSavedAt = (value: unknown): value is number =>
@@ -41,7 +39,7 @@ const validSaveFields = (
 ): row is Record<string, unknown> & OfflineSave =>
 	validBookId(row.bookId) &&
 	validName(row.name) &&
-	validFormat(row.format) &&
+	validBookFormat(row.format) &&
 	validSize(row.size) &&
 	row.blob instanceof Blob &&
 	validSavedAt(row.savedAt)

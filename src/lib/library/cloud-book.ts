@@ -1,5 +1,6 @@
 import { isRecord } from '#lib/record.ts'
 
+import { validBookFormat } from './book-format'
 import { validBookMetadata } from './metadata'
 import type { CloudBook } from './types'
 
@@ -9,7 +10,7 @@ export const validCloudBook = (value: unknown): value is CloudBook => {
 		typeof value.id === 'string' &&
 		/^[a-f\d]{64}$/i.test(value.id) &&
 		typeof value.name === 'string' &&
-		(value.format === 'epub' || value.format === 'zip') &&
+		validBookFormat(value.format) &&
 		typeof value.size === 'number' &&
 		Number.isFinite(value.size) &&
 		value.size >= 0 &&
