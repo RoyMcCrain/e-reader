@@ -217,29 +217,17 @@ const metadataOf = (
 	books: Map<string, CloudBook>,
 	local: Map<string, LocalSave>,
 ) => {
-	const book = books.get(bookId)
-	if (book)
-		return {
-			name: book.name,
-			format: book.format,
-			size: book.size,
-			genre: book.genre,
-			series: book.series,
-			author: book.author,
-			authors: book.authors,
-		}
-	const save = local.get(bookId)
-	if (save)
-		return {
-			name: save.name,
-			format: save.format,
-			size: save.size,
-			genre: save.genre,
-			series: save.series,
-			author: save.author,
-			authors: save.authors,
-		}
-	return undefined
+	const source = books.get(bookId) ?? local.get(bookId)
+	if (!source) return undefined
+	return {
+		name: source.name,
+		format: source.format,
+		size: source.size,
+		genre: source.genre,
+		series: source.series,
+		author: source.author,
+		authors: source.authors,
+	}
 }
 
 const newestSavedAt = (local?: LocalSave, remote?: number) =>
