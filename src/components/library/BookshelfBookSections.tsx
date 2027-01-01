@@ -85,6 +85,7 @@ interface AllBooksProps extends SaveProps, BookActions {
 	books: CloudBook[]
 	filtered: CloudBook[]
 	sort: BookSort
+	seriesTarget?: string
 }
 
 const SSR_INITIAL_CAROUSEL_BOOKS = 8
@@ -193,6 +194,8 @@ const ShelfCarousel = ({
 	listLabel,
 	prevLabel,
 	nextLabel,
+	initialExpanded = false,
+	initialScrollLeft = 0,
 	...save
 }: SaveProps &
 	BookActions & {
@@ -202,25 +205,31 @@ const ShelfCarousel = ({
 		listLabel: string
 		prevLabel: string
 		nextLabel: string
-		onExpanded?: () => void
+		onExpanded?: (scrollLeft?: number) => void
+		initialExpanded?: boolean
+		initialScrollLeft?: number
 	}) => {
-	const [expanded, setExpanded] = useState(false)
+	const [expanded, setExpanded] = useState(initialExpanded)
 	const visibleCount =
 		expanded || books.length <= rowCapacity
 			? books.length
 			: Math.min(initialVisibleCount, books.length)
 	const hiddenCount = books.length - visibleCount
 	const hiddenBasis = `calc(${hiddenCount} * (var(--shelf-card-w, clamp(140px, 18vw, 190px)) + 1.1rem) - 1.1rem)`
-	const expand = useCallback(() => {
-		setExpanded(true)
-		onExpanded?.()
-	}, [onExpanded])
+	const expand = useCallback(
+		(scrollLeft?: number) => {
+			setExpanded(true)
+			onExpanded?.(scrollLeft)
+		},
+		[onExpanded],
+	)
 	return (
 		<Carousel
 			className={styles.carousel}
 			listLabel={listLabel}
 			prevLabel={prevLabel}
 			nextLabel={nextLabel}
+			initialScrollLeft={initialScrollLeft}
 			onScroll={expand}
 		>
 			{books.slice(0, visibleCount).map((book, index) => (
@@ -230,7 +239,7 @@ const ShelfCarousel = ({
 						busyId={busyId}
 						openBook={openBook}
 						statuses={statuses}
-						onFocus={index === visibleCount - 1 ? expand : undefined}
+						onFocus={index === visibleCount - 1 ? () => expand() : undefined}
 					/>
 				</ShelfItem>
 			))}
@@ -248,22 +257,28 @@ type SeriesGroup = ReturnType<typeof groupBooks>[number]
 
 interface SeriesShelvesProps extends SaveProps, BookActions {
 	groups: SeriesGroup[]
+	seriesTarget?: string
 }
 
-type SeriesShelfProps = Omit<SeriesShelvesProps, 'groups' | 'savedSeries'> & {
+type SeriesShelfProps = Omit<
+	SeriesShelvesProps,
+	'groups' | 'savedSeries' | 'seriesTarget'
+> & {
 	group: SeriesGroup
-	lazy: boolean
 	index: number
+	lazy: boolean
 	forceVisible: boolean
 	seriesSaved: boolean
 	observeShelf: (
 		key: string,
 		setVisible: (visible: boolean) => void,
 	) => ShelfObserveRef
-	markShelfExpanded: (key: string) => void
+	markShelfExpanded: (key: string, scrollLeft?: number) => void
 	openSeries: (series: string | undefined) => void
 	initialVisibleCount: number
 	rowCapacity: number
+	initialExpanded: boolean
+	initialScrollLeft: number
 	onShelfFocus: (index: number) => void
 }
 
@@ -297,13 +312,12 @@ export const seriesHref = (series: string | undefined) => {
 const seriesKey = (group: SeriesGroup) =>
 	group.series === undefined ? 'unassigned' : `series:${group.series}`
 
-// Offscreen shelves stay as measured placeholders; the heading and carousel appear before viewport entry.
-// Focus keeps the surrounding shelves mounted so keyboard traversal can cross virtualization boundaries.
 const SeriesShelf = memo(function SeriesShelf({
 	group,
-	lazy,
 	index,
+	lazy,
 	forceVisible,
+	seriesSaved,
 	observeShelf,
 	markShelfExpanded,
 	openSeries,
@@ -315,9 +329,10 @@ const SeriesShelf = memo(function SeriesShelf({
 		openBook,
 		statuses,
 		onToggleSeries,
-		seriesSaved,
 		initialVisibleCount,
 		rowCapacity,
+		initialExpanded,
+		initialScrollLeft,
 		...save
 	} = props
 	const [revealed, setRevealed] = useState(false)
@@ -327,10 +342,13 @@ const SeriesShelf = memo(function SeriesShelf({
 		})
 	}, [])
 	const key = seriesKey(group)
-	const markExpanded = useCallback(() => {
-		markShelfExpanded(key)
-		setShelfVisible(true)
-	}, [key, markShelfExpanded, setShelfVisible])
+	const markExpanded = useCallback(
+		(scrollLeft?: number) => {
+			markShelfExpanded(key, scrollLeft)
+			setShelfVisible(true)
+		},
+		[key, markShelfExpanded, setShelfVisible],
+	)
 	const observe = useMemo(
 		() =>
 			lazy && index >= EAGER_SHELF_COUNT
@@ -352,9 +370,7 @@ const SeriesShelf = memo(function SeriesShelf({
 				className={`${styles.group} ${styles.seriesGroup}`}
 				data-series-shelf={group.series ?? ''}
 				onFocus={notifyShelfFocus}
-			>
-				<div className={styles.seriesShelfPlaceholder} aria-hidden="true" />
-			</section>
+			/>
 		)
 	return (
 		<section
@@ -397,18 +413,144 @@ const SeriesShelf = memo(function SeriesShelf({
 				openBook={openBook}
 				statuses={statuses}
 				onExpanded={markExpanded}
+				initialExpanded={initialExpanded}
+				initialScrollLeft={initialScrollLeft}
 				{...save}
 			/>
 		</section>
 	)
 })
 
+type SeriesShelfChunkProps = Omit<
+	SeriesShelfProps,
+	'group' | 'index' | 'seriesSaved' | 'initialExpanded' | 'initialScrollLeft'
+> & {
+	groups: SeriesGroup[]
+	savedSeriesNames: Set<string>
+	startIndex: number
+	chunkIndex: number
+	lazy: boolean
+	forceVisible: boolean
+	observeShelf: (
+		key: string,
+		setVisible: (visible: boolean) => void,
+	) => ShelfObserveRef
+	isShelfExpanded: (key: string) => boolean
+	carouselScrollLeft: (key: string) => number
+	forceShelfVisible: (index: number, key: string) => boolean
+}
+
+// Three shelves are about one tablet viewport, so offscreen placeholders cost one element per chunk
+// while a revealed chunk still mounts only a small batch of carousels.
+const SERIES_CHUNK_SIZE = 3
+const SERIES_CHUNK_EAGER_COUNT = 1
+
+const seriesChunkMinHeight = (shelves: number) =>
+	`calc(${shelves} * (var(--series-shelf-h) + var(--series-group-gap)))`
+
+// Focus keeps the surrounding chunks mounted so keyboard traversal can cross virtualization boundaries.
+const SeriesShelfChunk = memo(function SeriesShelfChunk({
+	groups,
+	savedSeriesNames,
+	startIndex,
+	chunkIndex,
+	lazy,
+	forceVisible,
+	observeShelf,
+	isShelfExpanded,
+	carouselScrollLeft,
+	forceShelfVisible,
+	...props
+}: SeriesShelfChunkProps) {
+	const [revealed, setRevealed] = useState(false)
+	const setShelfVisible = useCallback((visible: boolean) => {
+		startTransition(() => {
+			setRevealed(visible)
+		})
+	}, [])
+	const key = `series-chunk:${chunkIndex}`
+	const observe = useMemo(
+		() =>
+			lazy && chunkIndex >= SERIES_CHUNK_EAGER_COUNT
+				? observeShelf(key, setShelfVisible)
+				: undefined,
+		[lazy, chunkIndex, key, observeShelf, setShelfVisible],
+	)
+	const rendered =
+		forceVisible ||
+		shouldRenderShelfBody({
+			lazy,
+			index: chunkIndex,
+			revealed,
+			eagerCount: SERIES_CHUNK_EAGER_COUNT,
+		})
+	return (
+		<div
+			ref={observe}
+			className={styles.seriesChunk}
+			style={{ minHeight: seriesChunkMinHeight(groups.length) }}
+		>
+			{rendered &&
+				groups.map((group, offset) => {
+					const index = startIndex + offset
+					const saveSeries = parseReadLaterSeriesName(group.series)
+					const key = seriesKey(group)
+					return (
+						<SeriesShelf
+							key={key}
+							group={group}
+							index={index}
+							seriesSaved={
+								saveSeries !== undefined && savedSeriesNames.has(saveSeries)
+							}
+							lazy={lazy}
+							forceVisible={forceShelfVisible(index, key)}
+							observeShelf={observeShelf}
+							initialExpanded={isShelfExpanded(key)}
+							initialScrollLeft={carouselScrollLeft(key)}
+							{...props}
+						/>
+					)
+				})}
+		</div>
+	)
+})
+
+const seriesChunks = (groups: SeriesGroup[]) => {
+	const chunks: { startIndex: number; groups: SeriesGroup[] }[] = []
+	// Keep the final shelf in its own chunk: it stays mounted as the reverse keyboard entry point.
+	const chunkedCount = Math.max(0, groups.length - 1)
+	for (
+		let startIndex = 0;
+		startIndex < chunkedCount;
+		startIndex += SERIES_CHUNK_SIZE
+	) {
+		chunks.push({
+			startIndex,
+			groups: groups.slice(
+				startIndex,
+				Math.min(startIndex + SERIES_CHUNK_SIZE, chunkedCount),
+			),
+		})
+	}
+	if (groups.length > 0)
+		chunks.push({ startIndex: groups.length - 1, groups: groups.slice(-1) })
+	return chunks
+}
+
 const SeriesShelves = ({
 	groups,
 	savedSeries,
+	seriesTarget,
 	...props
 }: SeriesShelvesProps) => {
-	const { lazy, observeShelf, markShelfExpanded } = useShelfReveal()
+	const {
+		lazy,
+		observeShelf,
+		markShelfExpanded,
+		isShelfExpanded,
+		carouselScrollLeft,
+	} = useShelfReveal()
 	const [focusedShelfIndex, setFocusedShelfIndex] = useState<number>()
 	const showFocusedShelfWindow = useCallback((index: number) => {
 		setFocusedShelfIndex(index)
@@ -428,26 +570,36 @@ const SeriesShelves = ({
 			}),
 		[navigate],
 	)
-	// The last shelf stays mounted as the reverse keyboard entry point from the footer.
-	return groups.map((group, index) => {
-		const saveSeries = parseReadLaterSeriesName(group.series)
+	const chunks = useMemo(() => seriesChunks(groups), [groups])
+	const forceShelfVisible = useCallback(
+		(index: number, key: string) =>
+			index === groups.length - 1 ||
+			(focusedShelfIndex !== undefined &&
+				index >= focusedShelfIndex - 1 &&
+				index <= focusedShelfIndex + 1) ||
+			(seriesTarget !== undefined &&
+				key ===
+					(seriesTarget === '' ? 'unassigned' : `series:${seriesTarget}`)) ||
+			isShelfExpanded(key),
+		[groups.length, focusedShelfIndex, seriesTarget, isShelfExpanded],
+	)
+	return chunks.map((chunk, chunkIndex) => {
 		return (
-			<SeriesShelf
-				key={seriesKey(group)}
-				group={group}
+			<SeriesShelfChunk
+				key={seriesKey(chunk.groups[0]!)}
+				groups={chunk.groups}
+				savedSeriesNames={savedSeriesNames}
+				startIndex={chunk.startIndex}
+				chunkIndex={chunkIndex}
 				lazy={lazy}
-				index={index}
-				forceVisible={
-					index === groups.length - 1 ||
-					(focusedShelfIndex !== undefined &&
-						index >= focusedShelfIndex - 1 &&
-						index <= focusedShelfIndex + 1)
-				}
-				seriesSaved={
-					saveSeries !== undefined && savedSeriesNames.has(saveSeries)
-				}
+				forceVisible={chunk.groups.some((group, offset) =>
+					forceShelfVisible(chunk.startIndex + offset, seriesKey(group)),
+				)}
 				observeShelf={observeShelf}
 				markShelfExpanded={markShelfExpanded}
+				isShelfExpanded={isShelfExpanded}
+				carouselScrollLeft={carouselScrollLeft}
+				forceShelfVisible={forceShelfVisible}
 				openSeries={openSeries}
 				initialVisibleCount={initialVisibleCount}
 				rowCapacity={rowCapacity}
@@ -694,6 +846,7 @@ const AllBooksContent = ({
 	books,
 	filtered,
 	sort,
+	seriesTarget,
 	busyId,
 	openBook,
 	statuses,
@@ -745,6 +898,7 @@ const AllBooksContent = ({
 	return (
 		<SeriesShelves
 			groups={seriesGroups}
+			seriesTarget={seriesTarget}
 			busyId={busyId}
 			openBook={openBook}
 			statuses={statuses}

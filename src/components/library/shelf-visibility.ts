@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 // The first sections render without waiting for the observer, so the first screen is never empty.
 export const EAGER_SHELF_COUNT = 3
@@ -13,11 +13,13 @@ export const shouldRenderShelfBody = ({
 	lazy,
 	index,
 	revealed,
+	eagerCount = EAGER_SHELF_COUNT,
 }: {
 	lazy: boolean
 	index: number
 	revealed: boolean
-}) => !lazy || index < EAGER_SHELF_COUNT || revealed
+	eagerCount?: number
+}) => !lazy || index < eagerCount || revealed
 
 export type ShelfObserveRef = (
 	element: HTMLElement | null,
@@ -33,6 +35,8 @@ export const useShelfReveal = () => {
 	)
 	// Horizontally expanded carousels keep their scroll position, so they are never virtualized away.
 	const expanded = useRef(new Set<string>())
+	const carouselPositions = useRef(new Map<string, number>())
+	const [, setExpandedVersion] = useState(0)
 	const intersecting = useRef(new Map<Element, boolean>())
 	const pending = useRef(new Set<Element>())
 	const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -156,12 +160,26 @@ export const useShelfReveal = () => {
 			},
 		[ensureObserver],
 	)
-	const markShelfExpanded = useCallback((key: string) => {
+	const markShelfExpanded = useCallback((key: string, scrollLeft?: number) => {
+		const wasExpanded = expanded.current.has(key)
 		expanded.current.add(key)
+		if (scrollLeft !== undefined) carouselPositions.current.set(key, scrollLeft)
+		if (!wasExpanded) setExpandedVersion((version) => version + 1)
 	}, [])
+	// expanded itself is a ref; the version update above re-renders consumers after the first expansion.
+	const isShelfExpanded = useCallback(
+		(key: string) => expanded.current.has(key),
+		[],
+	)
+	const carouselScrollLeft = useCallback(
+		(key: string) => carouselPositions.current.get(key) ?? 0,
+		[],
+	)
 	return {
 		lazy: typeof window === 'undefined' || 'IntersectionObserver' in window,
 		observeShelf,
 		markShelfExpanded,
+		isShelfExpanded,
+		carouselScrollLeft,
 	}
 }
