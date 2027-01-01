@@ -22,6 +22,7 @@ import {
 	useShelfReveal,
 } from '#components/library/shelf-visibility'
 import type { ShelfObserveRef } from '#components/library/shelf-visibility'
+import { coarsePointer, coarsePointerQuery } from '#lib/coarse-pointer'
 import {
 	formatUploadDay,
 	groupBooks,
@@ -99,10 +100,6 @@ const clamp = (min: number, value: number, max: number) =>
 // carousel gap in the CSS.
 const compactWidth = (width: number, coarse: boolean) =>
 	width < 1024 || (coarse && width <= 1400)
-
-const coarsePointerQuery = '(pointer: coarse)'
-const coarsePointer = () =>
-	globalThis.matchMedia?.(coarsePointerQuery).matches ?? false
 
 const carouselLayoutForWidth = (width: number, coarse: boolean) => {
 	const compact = compactWidth(width, coarse)
