@@ -1,15 +1,11 @@
 import { validBookId } from '#lib/book-id.ts'
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import { isRecord } from '#lib/record.ts'
 
 export const parsePosition = (item: unknown) => {
 	if (!isRecord(item)) return undefined
 	const { bookId, updatedAt } = item
-	if (
-		typeof bookId !== 'string' ||
-		typeof updatedAt !== 'number' ||
-		!Number.isSafeInteger(updatedAt) ||
-		updatedAt < 0
-	)
+	if (typeof bookId !== 'string' || !validNonNegativeInteger(updatedAt))
 		return undefined
 	// The server stores and returns Unix seconds; the client works in milliseconds.
 	const readAt = updatedAt * 1000
@@ -26,9 +22,7 @@ export const parseCachedRecency = (
 		if (
 			// Book ids only: a key such as __proto__ would not survive as a plain entry.
 			!validBookId(bookId) ||
-			typeof readAt !== 'number' ||
-			!Number.isSafeInteger(readAt) ||
-			readAt < 0 ||
+			!validNonNegativeInteger(readAt) ||
 			!Number.isFinite(new Date(readAt).getTime())
 		)
 			return undefined

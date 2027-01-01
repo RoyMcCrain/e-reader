@@ -1,4 +1,5 @@
 import { validBookId } from '#lib/book-id.ts'
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import {
 	readLocalBookRecords,
 	writeLocalBookRecords,
@@ -12,13 +13,10 @@ interface ZipPosition {
 }
 type ZipPositions = Record<string, ZipPosition>
 
-const validIndex = (value: unknown): value is number =>
-	Number.isSafeInteger(value) && (value as number) >= 0
-
 const validPosition = (value: unknown): value is ZipPosition =>
 	value !== null &&
 	typeof value === 'object' &&
-	validIndex((value as ZipPosition).lead) &&
+	validNonNegativeInteger((value as ZipPosition).lead) &&
 	Number.isFinite((value as ZipPosition).updatedAt)
 
 const readAll = (): ZipPositions =>
@@ -28,14 +26,15 @@ export const loadZipLead = (
 	bookId: string,
 	count: number,
 ): number | undefined => {
-	if (!validBookId(bookId) || !validIndex(count) || count <= 0) return undefined
+	if (!validBookId(bookId) || !validNonNegativeInteger(count) || count <= 0)
+		return undefined
 	const saved = readAll()[bookId]
-	if (!saved || !validIndex(saved.lead)) return undefined
+	if (!saved || !validNonNegativeInteger(saved.lead)) return undefined
 	return Math.min(saved.lead, count - 1)
 }
 
 export const saveZipLead = (bookId: string, lead: number): void => {
-	if (!validBookId(bookId) || !validIndex(lead)) return
+	if (!validBookId(bookId) || !validNonNegativeInteger(lead)) return
 	const positions = readAll()
 	delete positions[bookId]
 	positions[bookId] = { lead, updatedAt: Date.now() }

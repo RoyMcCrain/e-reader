@@ -1,3 +1,4 @@
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import type {
 	RemotePosition,
 	SavedPosition,
@@ -8,8 +9,7 @@ export const validCFI = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	value.length <= 4096 &&
 	/^epubcfi\(.+\)$/u.test(value)
-export const validRevision = (value: unknown): value is number =>
-	Number.isSafeInteger(value) && (value as number) >= 0
+export const validRevision = validNonNegativeInteger
 export const validMutationId = (value: unknown): value is string =>
 	typeof value === 'string' &&
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(

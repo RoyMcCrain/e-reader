@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import { parseReadLaterSeriesName } from '#lib/library/metadata.ts'
 import { loadMockLibrary } from '#mocks/data.ts'
 
@@ -92,9 +93,7 @@ const isMutation = (value: unknown): value is Mutation => {
 	return (
 		typeof cfi === 'string' &&
 		typeof mutationId === 'string' &&
-		typeof baseRevision === 'number' &&
-		Number.isSafeInteger(baseRevision) &&
-		baseRevision >= 0
+		validNonNegativeInteger(baseRevision)
 	)
 }
 
@@ -212,8 +211,7 @@ const listReadingStatuses = async () => {
 	})
 }
 
-const validReportedAt = (value: unknown): value is number =>
-	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const validReportedAt = validNonNegativeInteger
 
 const postReadingStatus = async (bookId: string, request: Request) => {
 	await seeded

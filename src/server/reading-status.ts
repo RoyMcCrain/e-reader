@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 
 import { validBookId } from '#lib/book-id.ts'
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
 	isJsonRequest,
@@ -21,8 +22,7 @@ interface StoredStatus {
 
 const nowSeconds = () => Math.floor(Date.now() / 1000)
 
-const validReportedAt = (value: unknown): value is number =>
-	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const validReportedAt = validNonNegativeInteger
 
 const selectStatus = (db: D1Database, userId: string, bookId: string) =>
 	db
