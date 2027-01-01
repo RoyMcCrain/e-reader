@@ -1,5 +1,7 @@
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose'
 
+import { currentUnixSeconds } from '#lib/timestamp.ts'
+
 export interface AccessEnv {
 	ACCESS_TEAM_DOMAIN?: string
 	ACCESS_AUD?: string
@@ -46,7 +48,7 @@ const claimFailure = (
 	payload: Awaited<ReturnType<typeof jwtVerify>>['payload'],
 	maxLifetime: number,
 ) => {
-	const now = Math.floor(Date.now() / 1000)
+	const now = currentUnixSeconds()
 	if (typeof payload.iat !== 'number') return { reason: 'iat_invalid' }
 	if (typeof payload.exp !== 'number') return { reason: 'exp_invalid' }
 	if (typeof payload.sub !== 'string') return { reason: 'sub_invalid' }

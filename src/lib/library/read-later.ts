@@ -5,7 +5,7 @@ import { listOfflineSaves } from '#lib/library/offline-books'
 import type { OfflineSave } from '#lib/library/offline-books'
 import type { CloudBook } from '#lib/library/types'
 import { isRecord } from '#lib/record.ts'
-import { validPositiveTimestamp } from '#lib/timestamp.ts'
+import { currentUnixSeconds, validPositiveTimestamp } from '#lib/timestamp.ts'
 
 import { compareNaturalText } from './text-order.ts'
 
@@ -174,11 +174,9 @@ const writeAt = async (
 	return response.json().catch(() => undefined)
 }
 
-const currentSeconds = () => Math.floor(Date.now() / 1000)
-
 const savedBookFrom = (body: unknown, bookId: string): ReadLaterEntry => {
 	const saved = isRecord(body) ? parseEntry(body.saved) : undefined
-	return saved ?? { bookId, savedAt: currentSeconds() }
+	return saved ?? { bookId, savedAt: currentUnixSeconds() }
 }
 
 const savedSeriesFrom = (
@@ -186,7 +184,7 @@ const savedSeriesFrom = (
 	series: string,
 ): ReadLaterSeriesEntry => {
 	const saved = isRecord(body) ? parseSeriesEntry(body.saved) : undefined
-	return saved ?? { series, savedAt: currentSeconds() }
+	return saved ?? { series, savedAt: currentUnixSeconds() }
 }
 
 export const saveReadLater = async (bookId: string): Promise<ReadLaterEntry> =>

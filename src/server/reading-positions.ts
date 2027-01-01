@@ -5,6 +5,7 @@ import {
 	validRevision,
 } from '#lib/reader/position-validation.ts'
 import { isRecord } from '#lib/record.ts'
+import { currentUnixSeconds } from '#lib/timestamp.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
 	isJsonRequest,
@@ -112,7 +113,7 @@ const commitMutation = async (
 	const replay = replayResult(current, input)
 	if (replay) return replay
 
-	const updatedAt = Math.floor(Date.now() / 1000)
+	const updatedAt = currentUnixSeconds()
 	const result = await writeMutation(env, userId, bookId, input, updatedAt)
 	if (result.meta.changes > 0) {
 		return reply({

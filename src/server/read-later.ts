@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 
 import { validBookId } from '#lib/book-id.ts'
 import { parseReadLaterSeriesName } from '#lib/library/metadata.ts'
+import { currentUnixSeconds } from '#lib/timestamp.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import { reply, sameOrigin } from '#server/http.ts'
 
@@ -34,7 +35,7 @@ const listSaves = async (db: D1Database, userId: string) => {
 }
 
 const putSave = async (db: D1Database, userId: string, bookId: string) => {
-	const savedAt = Math.floor(Date.now() / 1000)
+	const savedAt = currentUnixSeconds()
 	await db
 		.prepare(
 			'INSERT INTO read_later (user_id, book_id, saved_at) VALUES (?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET saved_at = excluded.saved_at',
@@ -57,7 +58,7 @@ const putSeriesSave = async (
 	userId: string,
 	series: string,
 ) => {
-	const savedAt = Math.floor(Date.now() / 1000)
+	const savedAt = currentUnixSeconds()
 	await db
 		.prepare(
 			'INSERT INTO read_later_series (user_id, series, saved_at) VALUES (?, ?, ?) ON CONFLICT(user_id, series) DO UPDATE SET saved_at = excluded.saved_at',

@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 
 import { validBookId } from '#lib/book-id.ts'
 import { validNonNegativeInteger } from '#lib/integer.ts'
+import { currentUnixSeconds } from '#lib/timestamp.ts'
 import { verifiedSubject, type AccessEnv } from '#server/access.ts'
 import {
 	isJsonRequest,
@@ -19,8 +20,6 @@ interface StoredStatus {
 	status: 'unread' | 'reading' | 'finished'
 	updatedAt: number
 }
-
-const nowSeconds = () => Math.floor(Date.now() / 1000)
 
 const validReportedAt = validNonNegativeInteger
 
@@ -62,7 +61,7 @@ const putStatus = async (
 		input.reportedAt === undefined
 			? base
 			: `${base} WHERE reading_statuses.updated_at < excluded.updated_at OR (reading_statuses.updated_at = excluded.updated_at AND reading_statuses.status != 'unread')`
-	const updatedAt = input.reportedAt ?? nowSeconds()
+	const updatedAt = input.reportedAt ?? currentUnixSeconds()
 	await db.prepare(query).bind(userId, bookId, input.status, updatedAt).run()
 	return statusReply(db, userId, bookId)
 }
@@ -72,7 +71,7 @@ const deleteStatus = async (db: D1Database, userId: string, bookId: string) => {
 		.prepare(
 			"INSERT INTO reading_statuses (user_id, book_id, status, updated_at) VALUES (?, ?, 'unread', ?) ON CONFLICT(user_id, book_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at",
 		)
-		.bind(userId, bookId, nowSeconds())
+		.bind(userId, bookId, currentUnixSeconds())
 		.run()
 	return reply({ deleted: true })
 }
@@ -109,7 +108,12 @@ const writeStartStatus = (
 ) => {
 	if (!validReportedAt(body.reportedAt))
 		return reply({ error: 'invalid payload' }, 400)
-	return postStatus(db, userId, bookId, Math.min(body.reportedAt, nowSeconds()))
+	return postStatus(
+		db,
+		userId,
+		bookId,
+		Math.min(body.reportedAt, currentUnixSeconds()),
+	)
 }
 
 const writePutStatus = (
@@ -127,7 +131,9 @@ const writePutStatus = (
 	return putStatus(db, userId, bookId, {
 		status,
 		reportedAt:
-			reportedAt === undefined ? undefined : Math.min(reportedAt, nowSeconds()),
+			reportedAt === undefined
+				? undefined
+				: Math.min(reportedAt, currentUnixSeconds()),
 	})
 }
 
