@@ -2,6 +2,7 @@ import { validBookId } from '#lib/book-id.ts'
 import { validNonNegativeInteger } from '#lib/integer.ts'
 import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
 import { isRecord } from '#lib/record.ts'
+import { currentUnixSeconds } from '#lib/timestamp.ts'
 
 export type StoredStatus = 'reading' | 'finished'
 export type BookStatus = 'unread' | StoredStatus
@@ -225,7 +226,7 @@ export const sendStatusWrite = (
 ): void => {
 	const entry: PendingStatus = {
 		op,
-		reportedAt: Math.floor(Date.now() / 1000),
+		reportedAt: currentUnixSeconds(),
 	}
 	storePending(bookId, entry)
 	const promise = writeStatus(bookId, entry)

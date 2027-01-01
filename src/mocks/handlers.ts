@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 
 import { validNonNegativeInteger } from '#lib/integer.ts'
 import { parseReadLaterSeriesName } from '#lib/library/metadata.ts'
+import { currentUnixSeconds } from '#lib/timestamp.ts'
 import { loadMockLibrary } from '#mocks/data.ts'
 
 interface StoredPosition {
@@ -149,7 +150,7 @@ const putPosition = async (bookId: string, request: Request) => {
 		cfi: mutation.cfi,
 		revision: revision + 1,
 		mutationId: mutation.mutationId,
-		updatedAt: Math.floor(Date.now() / 1000),
+		updatedAt: currentUnixSeconds(),
 	}
 	positions.set(bookId, position)
 	return HttpResponse.json({ position })
@@ -253,7 +254,7 @@ const putReadingStatus = async (bookId: string, request: Request) => {
 	)
 		readingStatuses.set(bookId, {
 			status: write.status,
-			updatedAt: write.reportedAt ?? Math.floor(Date.now() / 1000),
+			updatedAt: write.reportedAt ?? currentUnixSeconds(),
 		})
 	return readingStatusJson(bookId)
 }
@@ -262,7 +263,7 @@ const deleteReadingStatus = async (bookId: string) => {
 	await seeded
 	readingStatuses.set(bookId, {
 		status: 'unread',
-		updatedAt: Math.floor(Date.now() / 1000),
+		updatedAt: currentUnixSeconds(),
 	})
 	return HttpResponse.json({ deleted: true })
 }
