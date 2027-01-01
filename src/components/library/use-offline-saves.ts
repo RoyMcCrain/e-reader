@@ -10,6 +10,8 @@ import type {
 } from '#lib/library/read-later-store'
 import type { CloudBook } from '#lib/library/types'
 
+type MutationResult = BookMutationResult | SeriesMutationResult
+
 const offlineSaveFailed =
 	'オフライン保存に失敗しました。通信状況を確認して、もう一度お試しください。'
 const removeSaveFailed =
@@ -39,8 +41,8 @@ export const useOfflineSaves = (
 		() => (hasSources ? mergeSavedSeries(books, remoteSeries ?? []) : []),
 		[books, hasSources, remoteSeries],
 	)
-	const settleBook = useCallback(
-		(action: () => Promise<BookMutationResult>, failure: string) => {
+	const settleMutation = useCallback(
+		(action: () => Promise<MutationResult>, failure: string) => {
 			setDownloadError('')
 			void action().then((result) => {
 				if (result === 'failed' || result === 'partial')
@@ -51,22 +53,13 @@ export const useOfflineSaves = (
 	)
 	const removeSave = useCallback(
 		(bookId: string) =>
-			settleBook(() => readLaterStore.removeBook(bookId), removeSaveFailed),
-		[settleBook],
+			settleMutation(() => readLaterStore.removeBook(bookId), removeSaveFailed),
+		[settleMutation],
 	)
 	const saveBook = useCallback(
 		(book: CloudBook) =>
-			settleBook(() => readLaterStore.saveBook(book), offlineSaveFailed),
-		[settleBook],
-	)
-	const settleSeries = useCallback(
-		(action: () => Promise<SeriesMutationResult>, failure: string) => {
-			setDownloadError('')
-			void action().then((result) => {
-				if (result === 'failed') setDownloadError(failure)
-			})
-		},
-		[setDownloadError],
+			settleMutation(() => readLaterStore.saveBook(book), offlineSaveFailed),
+		[settleMutation],
 	)
 	const toggleSeries = useCallback(
 		(name: string) => {
@@ -76,25 +69,25 @@ export const useOfflineSaves = (
 			const saved = mergeSavedSeries(books, remote?.series ?? []).some(
 				(entry) => entry.series === series,
 			)
-			settleSeries(
+			settleMutation(
 				saved
 					? () => readLaterStore.removeSeries(series)
 					: () => readLaterStore.saveSeries(series),
 				saved ? seriesRemoveFailed : seriesSaveFailed,
 			)
 		},
-		[books, settleSeries],
+		[books, settleMutation],
 	)
 	const removeSeries = useCallback(
 		(name: string) => {
 			const series = parseReadLaterSeriesName(name)
 			if (series === undefined) return
-			settleSeries(
+			settleMutation(
 				() => readLaterStore.removeSeries(series),
 				seriesRemoveFailed,
 			)
 		},
-		[settleSeries],
+		[settleMutation],
 	)
 	const toggleSave = useCallback(
 		(book: CloudBook) => {
