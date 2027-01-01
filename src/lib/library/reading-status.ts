@@ -129,6 +129,23 @@ const legacyPendingKey = 'shiori.reading-status.pending.v1'
 const pendingKeyFor = (bookId: string) => `${pendingPrefix}${bookId}`
 const inflight = new Set<Promise<void>>()
 
+const trackWrite = (work: Promise<void>) => {
+	const promise = work.finally(() => {
+		inflight.delete(promise)
+	})
+	inflight.add(promise)
+	return promise
+}
+
+const storageKeys = (storage: Storage) => {
+	const keys: string[] = []
+	for (let index = 0; index < storage.length; index += 1) {
+		const key = storage.key(index)
+		if (key) keys.push(key)
+	}
+	return keys
+}
+
 const parsePending = (item: unknown): PendingStatus | undefined => {
 	if (!isRecord(item)) return undefined
 	const { op, reportedAt } = item
@@ -156,9 +173,7 @@ const readPending = (): PendingStatuses => {
 	try {
 		const storage = globalThis.localStorage
 		if (!storage) return values
-		for (let index = 0; index < storage.length; index += 1) {
-			const key = storage.key(index)
-			if (!key) continue
+		for (const key of storageKeys(storage)) {
 			const pending = pendingFromKey(key)
 			if (pending) values[pending[0]] = pending[1]
 		}
@@ -229,14 +244,11 @@ export const sendStatusWrite = (
 		reportedAt: currentUnixSeconds(),
 	}
 	storePending(bookId, entry)
-	const promise = writeStatus(bookId, entry)
-		.then((written) => {
+	void trackWrite(
+		writeStatus(bookId, entry).then((written) => {
 			if (written) removePending(bookId, entry)
-		})
-		.finally(() => {
-			inflight.delete(promise)
-		})
-	inflight.add(promise)
+		}),
+	)
 }
 
 export const waitStatusWrites = async () => {
@@ -252,13 +264,8 @@ const flush = async (signal?: AbortSignal) => {
 	}
 }
 
-export const flushStatusWrites = (signal?: AbortSignal) => {
-	const promise = flush(signal).finally(() => {
-		inflight.delete(promise)
-	})
-	inflight.add(promise)
-	return promise
-}
+export const flushStatusWrites = (signal?: AbortSignal) =>
+	trackWrite(flush(signal))
 
 export const takePendingStatus = (bookId: string) => {
 	const entry = readPending()[bookId]
@@ -277,11 +284,9 @@ export const clearPendingStatuses = () => {
 	try {
 		const storage = globalThis.localStorage
 		if (!storage) return
-		const keys: string[] = []
-		for (let index = 0; index < storage.length; index += 1) {
-			const key = storage.key(index)
-			if (key?.startsWith(pendingPrefix)) keys.push(key)
-		}
+		const keys = storageKeys(storage).filter((key) =>
+			key.startsWith(pendingPrefix),
+		)
 		for (const key of keys) storage.removeItem(key)
 		storage.removeItem(legacyPendingKey)
 	} catch {
