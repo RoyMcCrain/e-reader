@@ -1,6 +1,7 @@
 import { validBookId } from '#lib/book-id.ts'
 import { validNonNegativeInteger } from '#lib/integer.ts'
 import { validBookFormat } from '#lib/library/book-format'
+import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
 
 export interface LastSession {
 	bookId: string
@@ -38,14 +39,8 @@ const normalize = (value: unknown): LastSession | undefined => {
 	}
 }
 
-export const readLastSession = (): LastSession | undefined => {
-	try {
-		const stored = globalThis.localStorage?.getItem(LAST_SESSION_KEY)
-		return stored ? normalize(JSON.parse(stored)) : undefined
-	} catch {
-		return undefined
-	}
-}
+export const readLastSession = (): LastSession | undefined =>
+	normalize(readLocalJson(LAST_SESSION_KEY))
 
 export const writeLastSession = (value: {
 	bookId: string
@@ -60,20 +55,13 @@ export const writeLastSession = (value: {
 		clearLastSession()
 		return
 	}
-	try {
-		globalThis.localStorage?.setItem(
-			LAST_SESSION_KEY,
-			JSON.stringify({
-				bookId: value.bookId,
-				name: value.name,
-				format: value.format,
-				updatedAt: Date.now(),
-				progress: toProgress(value.progress),
-			}),
-		)
-	} catch {
-		// Storage can be disabled or full; resume is best-effort.
-	}
+	writeLocalJson(LAST_SESSION_KEY, {
+		bookId: value.bookId,
+		name: value.name,
+		format: value.format,
+		updatedAt: Date.now(),
+		progress: toProgress(value.progress),
+	})
 }
 
 export const clearLastSession = (): void => {
