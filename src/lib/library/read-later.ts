@@ -5,6 +5,7 @@ import { listOfflineSaves } from '#lib/library/offline-books'
 import type { OfflineSave } from '#lib/library/offline-books'
 import type { CloudBook } from '#lib/library/types'
 import { isRecord } from '#lib/record.ts'
+import { validPositiveTimestamp } from '#lib/timestamp.ts'
 
 import { compareNaturalText } from './text-order.ts'
 
@@ -83,22 +84,19 @@ export const savedBookAsCloudBook = (save: SavedBook): CloudBook => ({
 	...readLaterMetadata(save),
 })
 
-const validSavedAt = (value: unknown): value is number =>
-	Number.isSafeInteger(value) && (value as number) > 0
-
 const parseEntry = (item: unknown): ReadLaterEntry | undefined => {
 	if (!isRecord(item)) return undefined
 	const { bookId, savedAt } = item
-	if (!validBookId(bookId) || !validSavedAt(savedAt)) return undefined
-	return { bookId, savedAt: savedAt as number }
+	if (!validBookId(bookId) || !validPositiveTimestamp(savedAt)) return undefined
+	return { bookId, savedAt }
 }
 
 const parseSeriesEntry = (item: unknown): ReadLaterSeriesEntry | undefined => {
 	if (!isRecord(item)) return undefined
 	const { series, savedAt } = item
 	const name = parseReadLaterSeriesName(series)
-	if (name === undefined || !validSavedAt(savedAt)) return undefined
-	return { series: name, savedAt: savedAt as number }
+	if (name === undefined || !validPositiveTimestamp(savedAt)) return undefined
+	return { series: name, savedAt }
 }
 
 // Server rows are Unix seconds; invalid rows are skipped like parseRecency does.

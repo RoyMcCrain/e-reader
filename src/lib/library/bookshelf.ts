@@ -1,3 +1,5 @@
+import { validPositiveTimestamp } from '#lib/timestamp.ts'
+
 import { parseBookGenre } from './genres.ts'
 import type { GenreFilter } from './genres.ts'
 import { parseAuthorList, parseAuthorName } from './metadata.ts'
@@ -252,7 +254,7 @@ export const selectHistoryEntries = (
 let readAtFormatter: Intl.DateTimeFormat | undefined
 
 export const formatReadAt = (readAt: number) => {
-	if (!Number.isSafeInteger(readAt) || readAt <= 0) return ''
+	if (!validPositiveTimestamp(readAt)) return ''
 	const date = new Date(readAt)
 	if (!Number.isFinite(date.getTime())) return ''
 	readAtFormatter ??= new Intl.DateTimeFormat('ja-JP', {
