@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from '#lib/reduced-motion'
+
 export type SwipeDirection = 'left' | 'right'
 
 export const animatePage = (
@@ -5,8 +7,7 @@ export const animatePage = (
 	direction: SwipeDirection,
 	active: { current: Animation | null },
 ) => {
-	if (!element || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-		return
+	if (!element || prefersReducedMotion()) return
 	active.current?.cancel()
 	const animation = element.animate(
 		[

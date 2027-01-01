@@ -28,6 +28,7 @@ import {
 	readShelfView,
 	writeShelfView,
 } from '#lib/library/shelf-view'
+import { prefersReducedMotion } from '#lib/reduced-motion'
 
 import styles from '#components/library/Bookshelf.module.css'
 
@@ -109,10 +110,10 @@ const BookshelfContent = (props: BookshelfContentProps) => {
 		if (!element) return
 		// Focus the scroll start first so keyboard focus survives the button hiding.
 		element.focus({ preventScroll: true })
-		const reduceMotion = window.matchMedia(
-			'(prefers-reduced-motion: reduce)',
-		).matches
-		element.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
+		element.scrollTo({
+			top: 0,
+			behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+		})
 	}
 	const updateBackToTop = (element: HTMLElement) => {
 		const show = element.scrollTop > 320

@@ -1,15 +1,13 @@
 import type { FoliateViewElement } from 'foliate-js/view.js'
 
 import { captureEpubImages } from '#lib/reader/epub-snapshot'
+import { prefersReducedMotion } from '#lib/reduced-motion'
 
 type Direction = 'rtl' | 'ltr'
 type Turn = (next: boolean) => void | Promise<void>
 type Point = { x: number; y: number }
 type Renderer = HTMLElement & { atStart?: boolean; atEnd?: boolean }
 type Controller = ReturnType<typeof createSwipe>
-
-const reducedMotion = () =>
-	window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const controllers = new WeakMap<
 	HTMLElement,
@@ -112,7 +110,7 @@ const createSwipe = (
 		const dx = current.x - start.x
 		const dy = current.y - start.y
 		if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy) * 1.25) return
-		if (!reducedMotion()) surface.style.transform = `translateX(${dx}px)`
+		if (!prefersReducedMotion()) surface.style.transform = `translateX(${dx}px)`
 		if (Math.abs(dx) >= 45) event.preventDefault()
 	}
 	const finishAnimation = (token: number) => {
@@ -121,7 +119,7 @@ const createSwipe = (
 	}
 	const settle = (from: number) => {
 		const ownGesture = gesture
-		if (reducedMotion()) {
+		if (prefersReducedMotion()) {
 			reset()
 			return
 		}
@@ -165,7 +163,9 @@ const createSwipe = (
 		releasePresentation = captureEpubImages(surface)
 		animation?.cancel()
 		animation = null
-		surface.style.transform = reducedMotion() ? '' : `translateX(${dx}px)`
+		surface.style.transform = prefersReducedMotion()
+			? ''
+			: `translateX(${dx}px)`
 		void Promise.resolve()
 			.then(() => turn(next))
 			.catch(() => undefined)
