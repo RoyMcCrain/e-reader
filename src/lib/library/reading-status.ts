@@ -1,4 +1,5 @@
 import { validBookId } from '#lib/book-id.ts'
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import { isRecord } from '#lib/record.ts'
 
 export type StoredStatus = 'reading' | 'finished'
@@ -131,9 +132,7 @@ const parsePending = (item: unknown): PendingStatus | undefined => {
 	const { op, reportedAt } = item
 	if (
 		(op !== 'start' && op !== 'finished') ||
-		typeof reportedAt !== 'number' ||
-		!Number.isSafeInteger(reportedAt) ||
-		reportedAt < 0
+		!validNonNegativeInteger(reportedAt)
 	)
 		return undefined
 	return { op, reportedAt }

@@ -1,4 +1,5 @@
 import { validBookId } from '#lib/book-id.ts'
+import { validNonNegativeInteger } from '#lib/integer.ts'
 import { validBookFormat } from '#lib/library/book-format'
 
 export interface LastSession {
@@ -13,9 +14,6 @@ export const LAST_SESSION_KEY = 'shiori.reader.last-session.v1'
 
 const validName = (value: unknown): value is string =>
 	typeof value === 'string' && value.length >= 1 && value.length <= 255
-const validUpdatedAt = (value: unknown): value is number =>
-	Number.isSafeInteger(value) && (value as number) >= 0
-
 const toProgress = (value: unknown): number | undefined =>
 	typeof value === 'number' && Number.isFinite(value)
 		? Math.min(100, Math.max(0, Math.round(value)))
@@ -28,7 +26,7 @@ const normalize = (value: unknown): LastSession | undefined => {
 		!validBookId(row.bookId) ||
 		!validName(row.name) ||
 		!validBookFormat(row.format) ||
-		!validUpdatedAt(row.updatedAt)
+		!validNonNegativeInteger(row.updatedAt)
 	)
 		return undefined
 	return {
