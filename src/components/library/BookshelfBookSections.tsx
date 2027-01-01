@@ -100,6 +100,10 @@ const clamp = (min: number, value: number, max: number) =>
 const compactWidth = (width: number, coarse: boolean) =>
 	width < 1024 || (coarse && width <= 1400)
 
+const coarsePointerQuery = '(pointer: coarse)'
+const coarsePointer = () =>
+	globalThis.matchMedia?.(coarsePointerQuery).matches ?? false
+
 const carouselLayoutForWidth = (width: number, coarse: boolean) => {
 	const compact = compactWidth(width, coarse)
 	const margin = width >= 640 && width < 1024 ? 20 : clamp(16, width * 0.05, 80)
@@ -122,10 +126,7 @@ export const carouselInitialCountForWidth = (
 }
 
 const carouselInitialCount = () =>
-	carouselInitialCountForWidth(
-		globalThis.innerWidth,
-		globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
-	)
+	carouselInitialCountForWidth(globalThis.innerWidth, coarsePointer())
 
 export const recentInitialCountForWidth = (width: number, coarse: boolean) =>
 	width >= 640 && (compactWidth(width, coarse) || coarse)
@@ -133,13 +134,10 @@ export const recentInitialCountForWidth = (width: number, coarse: boolean) =>
 		: RECENT_BOOK_COUNT
 
 const recentInitialCount = () =>
-	recentInitialCountForWidth(
-		globalThis.innerWidth,
-		globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
-	)
+	recentInitialCountForWidth(globalThis.innerWidth, coarsePointer())
 
 const subscribeCarouselWidth = (callback: () => void) => {
-	const pointer = globalThis.matchMedia?.('(pointer: coarse)')
+	const pointer = globalThis.matchMedia?.(coarsePointerQuery)
 	globalThis.addEventListener('resize', callback)
 	pointer?.addEventListener('change', callback)
 	return () => {
@@ -611,7 +609,7 @@ const gridContentWidth = () => {
 // Mirrors the grid breakpoints closely enough to reserve space for unrendered chunks.
 const estimateGridMetrics = (viewportWidth: number, availableWidth: number) => {
 	const compact = viewportWidth >= 640 && viewportWidth <= 1023
-	const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false
+	const coarse = coarsePointer()
 	const tabletFourColumns =
 		viewportWidth >= 640 && (coarse || viewportWidth <= 1023)
 	const contentWidth = Math.min(Math.max(availableWidth, 0), 1240)
