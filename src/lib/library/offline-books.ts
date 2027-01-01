@@ -10,6 +10,7 @@ import {
 	parseSeriesName,
 } from '#lib/library/metadata'
 import type { CloudBook } from '#lib/library/types'
+import { validPositiveTimestamp } from '#lib/timestamp.ts'
 
 export interface OfflineSave {
 	bookId: string
@@ -29,9 +30,6 @@ interface OfflineBookDatabase extends DBSchema {
 
 const validSize = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isFinite(value) && value >= 0
-const validSavedAt = (value: unknown): value is number =>
-	Number.isSafeInteger(value) && (value as number) > 0
-
 const validName = (value: unknown): value is string =>
 	typeof value === 'string' && value.length > 0
 const validSaveFields = (
@@ -42,7 +40,7 @@ const validSaveFields = (
 	validBookFormat(row.format) &&
 	validSize(row.size) &&
 	row.blob instanceof Blob &&
-	validSavedAt(row.savedAt)
+	validPositiveTimestamp(row.savedAt)
 
 const optionalMetadataOf = (row: Record<string, unknown>) => {
 	const metadata: Pick<OfflineSave, 'genre' | 'series' | 'author' | 'authors'> =
