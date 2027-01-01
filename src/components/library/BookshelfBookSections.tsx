@@ -654,12 +654,17 @@ type UploadGridChunkProps = Omit<
 	columns: number
 	rowHeight: number
 	rowGap: number
+	headerCount?: number
 	onFirstFocus: (index: number) => void
 	observeShelf: (
 		key: string,
 		setVisible: (visible: boolean) => void,
 	) => ShelfObserveRef
 }
+
+// Mirrors the upload date heading (1rem text plus its margin) so unrendered first
+// chunks reserve the header height too.
+const UPLOAD_HEADER_HEIGHT = 34
 
 const UploadGridChunk = memo(function UploadGridChunk({
 	books,
@@ -671,6 +676,7 @@ const UploadGridChunk = memo(function UploadGridChunk({
 	columns,
 	rowHeight,
 	rowGap,
+	headerCount,
 	onFirstFocus,
 	observeShelf,
 	...props
@@ -694,36 +700,39 @@ const UploadGridChunk = memo(function UploadGridChunk({
 	}, [index, onFirstFocus])
 	const rendered =
 		forceVisible || shouldRenderShelfBody({ lazy, index, revealed })
+	if (!rendered)
+		return (
+			<div
+				ref={observe}
+				className={styles.gridChunk}
+				style={{
+					minHeight:
+						estimateUploadGridHeight(books.length, columns, rowHeight, rowGap) +
+						(headerCount === undefined ? 0 : UPLOAD_HEADER_HEIGHT),
+				}}
+				aria-hidden="true"
+			/>
+		)
 	return (
 		<div ref={observe} className={styles.gridChunk}>
-			{rendered ? (
-				<ul className={styles.grid} aria-label={`${label}の本`}>
-					{books.map((book, bookIndex) => (
-						<ShelfItem key={book.id} book={book} {...save}>
-							<BookshelfBook
-								book={book}
-								busyId={busyId}
-								openBook={openBook}
-								statuses={statuses}
-								onFocus={bookIndex === 0 ? notifyFirstFocus : undefined}
-							/>
-						</ShelfItem>
-					))}
-				</ul>
-			) : (
-				<div
-					className={styles.shelfPlaceholder}
-					style={{
-						minHeight: estimateUploadGridHeight(
-							books.length,
-							columns,
-							rowHeight,
-							rowGap,
-						),
-					}}
-					aria-hidden="true"
-				/>
+			{headerCount !== undefined && (
+				<h3>
+					{label} <small>{headerCount} 冊</small>
+				</h3>
 			)}
+			<ul className={styles.grid} aria-label={`${label}の本`}>
+				{books.map((book, bookIndex) => (
+					<ShelfItem key={book.id} book={book} {...save}>
+						<BookshelfBook
+							book={book}
+							busyId={busyId}
+							openBook={openBook}
+							statuses={statuses}
+							onFocus={bookIndex === 0 ? notifyFirstFocus : undefined}
+						/>
+					</ShelfItem>
+				))}
+			</ul>
 		</div>
 	)
 })
@@ -790,9 +799,6 @@ const UploadDateShelves = ({
 				data-upload-date={group.date ?? ''}
 				key={group.date ?? 'unassigned'}
 			>
-				<h3>
-					{label} <small>{group.books.length} 冊</small>
-				</h3>
 				{chunks.map((chunk, chunkIndex) => (
 					<UploadGridChunk
 						key={`${group.date ?? 'unassigned'}:${chunkIndex}`}
@@ -809,6 +815,7 @@ const UploadDateShelves = ({
 						columns={columns}
 						rowHeight={rowHeight}
 						rowGap={rowGap}
+						headerCount={chunkIndex === 0 ? group.books.length : undefined}
 						onFirstFocus={showPreviousChunk}
 						observeShelf={observeShelf}
 						{...props}
