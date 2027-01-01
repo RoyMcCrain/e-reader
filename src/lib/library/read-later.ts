@@ -157,6 +157,10 @@ export const listReadLaterState = async (
 	}
 }
 
+const readLaterUrl = (bookId: string) => `/api/read-later/${bookId}`
+const readLaterSeriesUrl = (series: string) =>
+	`/api/read-later-series/${encodeURIComponent(series)}`
+
 const writeAt = async (
 	path: string,
 	method: 'PUT' | 'DELETE',
@@ -188,27 +192,18 @@ const savedSeriesFrom = (
 }
 
 export const saveReadLater = async (bookId: string): Promise<ReadLaterEntry> =>
-	savedBookFrom(await writeAt(`/api/read-later/${bookId}`, 'PUT'), bookId)
+	savedBookFrom(await writeAt(readLaterUrl(bookId), 'PUT'), bookId)
 
 export const removeReadLater = (bookId: string): Promise<void> =>
-	writeAt(`/api/read-later/${bookId}`, 'DELETE').then(() => undefined)
+	writeAt(readLaterUrl(bookId), 'DELETE').then(() => undefined)
 
 export const saveReadLaterSeries = async (
 	series: string,
 ): Promise<ReadLaterSeriesEntry> =>
-	savedSeriesFrom(
-		await writeAt(
-			`/api/read-later-series/${encodeURIComponent(series)}`,
-			'PUT',
-		),
-		series,
-	)
+	savedSeriesFrom(await writeAt(readLaterSeriesUrl(series), 'PUT'), series)
 
 export const removeReadLaterSeries = (series: string): Promise<void> =>
-	writeAt(
-		`/api/read-later-series/${encodeURIComponent(series)}`,
-		'DELETE',
-	).then(() => undefined)
+	writeAt(readLaterSeriesUrl(series), 'DELETE').then(() => undefined)
 
 const metadataOf = (
 	bookId: string,
