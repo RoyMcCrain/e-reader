@@ -37,6 +37,7 @@ import {
 	bindHostInput,
 	bindOpeningCoverSwipe,
 } from '#lib/reader/input'
+import { columnsForWidth } from '#lib/reader/layout'
 import type { ReaderSettings } from '#lib/reader/preferences'
 import { horizontalMarginFor } from '#lib/reader/preferences'
 import { secureDocument } from '#lib/reader/security'
@@ -411,7 +412,6 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		if (!book || !panes.length || !alive()) return
 		const primary = panes[0].view
 		const width = options.host.clientWidth
-		const physicalDouble = columns === 2 && width > 0
 		if (!surface) {
 			surface = document.createElement('div')
 			surface.dataset.readerSpread = 'true'
@@ -420,6 +420,16 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			options.host.append(surface)
 		}
 		const fixed = book.rendition.layout === 'pre-paginated'
+		// The spread decision uses the width left for text after the margins
+		// that actually apply, so a small configured margin and the reflowable
+		// floor do not diverge for the same text width.
+		const physicalDouble =
+			columnsForWidth(
+				settings.spread,
+				width -
+					horizontalMarginFor(settings.marginLeft, fixed) -
+					horizontalMarginFor(settings.marginRight, fixed),
+			) === 2 && width > 0
 		// Reflowable text needs wider side margins than a manga page. The host
 		// padding keeps the configured value, so the surface is inset by the
 		// difference instead; a padding change on the host would needlessly
