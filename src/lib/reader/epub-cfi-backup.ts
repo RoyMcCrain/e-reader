@@ -4,6 +4,7 @@ import {
 	writeLocalBookRecords,
 } from '#lib/reader/local-book-records'
 import { validCFI } from '#lib/reader/position-validation.ts'
+import { isRecord } from '#lib/record.ts'
 
 // Synchronous backup of the last confirmed EPUB CFI. IndexedDB (positions.ts)
 // stays the source of truth; this copy only covers the window where the tab is
@@ -18,10 +19,7 @@ interface CfiBackup {
 type CfiBackups = Record<string, CfiBackup>
 
 const validBackup = (value: unknown): value is CfiBackup =>
-	value !== null &&
-	typeof value === 'object' &&
-	validCFI((value as CfiBackup).cfi) &&
-	Number.isFinite((value as CfiBackup).updatedAt)
+	isRecord(value) && validCFI(value.cfi) && Number.isFinite(value.updatedAt)
 
 const readAll = (): CfiBackups =>
 	readLocalBookRecords(EPUB_CFI_BACKUP_KEY, validBackup)
