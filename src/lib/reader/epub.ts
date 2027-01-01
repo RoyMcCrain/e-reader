@@ -378,6 +378,33 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		const atEnd = notify()?.atEnd ?? false
 		if (changed && readingAnchor)
 			options.onConfirmedPosition?.(readingAnchor, atEnd)
+		preloadAhead()
+	}
+	// Fixed-layout pages extract and sanitize on first use, so warm the loader
+	// cache for the next pages while the reader is idle. The timeout keeps the
+	// work out of the measured turn and the just-rendered frame.
+	const preloadAhead = () => {
+		if (!book || !panes.length) return
+		if (book.rendition.layout !== 'pre-paginated') return
+		let index = sectionIndex(book, panes[0])
+		const targets: number[] = []
+		for (let count = 0; count < 2; count += 1) {
+			const next = nextSection(book, index, 1)
+			if (next === undefined) break
+			targets.push(next)
+			index = next
+		}
+		if (!targets.length) return
+		// Serialized so adjacent pages sharing a resource cannot race inside
+		// foliate's loader either.
+		setTimeout(() => {
+			void (async () => {
+				for (const target of targets) {
+					if (!alive()) return
+					await book?.sections[target]?.load().catch(() => {})
+				}
+			})()
+		}, 0)
 	}
 	const layout = async (preserve = true) => {
 		if (!book || !panes.length || !alive()) return
@@ -886,6 +913,20 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		book = created
 		await awaitOwned(created.init(), opening.signal, () => created.destroy())
 		cancelled(options, () => closed)
+		// foliate's loader cache has no inflight deduplication, so concurrent
+		// loads of one section (preload racing a page turn) duplicate the blob
+		// URL and leak the overwritten one. Navigation and preload both go
+		// through section.load, so deduplicate there.
+		for (const section of created.sections) {
+			const load = section.load.bind(section)
+			let inflight: Promise<string> | undefined
+			section.load = () => {
+				inflight ??= load().finally(() => {
+					inflight = undefined
+				})
+				return inflight
+			}
+		}
 		removeHooks = sanitizeHooks(book, opening.signal)
 		if (book.rendition.layout === 'pre-paginated')
 			book.rendition.spread = 'none'
