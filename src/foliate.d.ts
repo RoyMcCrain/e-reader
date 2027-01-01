@@ -10,6 +10,7 @@ declare module 'foliate-js/epub.js' {
 		href: string
 		cfi?: string
 		pageSpread?: 'left' | 'right' | 'center'
+		load(): Promise<string>
 	}
 	export interface EpubBook {
 		dir: string

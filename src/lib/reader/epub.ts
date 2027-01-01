@@ -378,6 +378,29 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 		const atEnd = notify()?.atEnd ?? false
 		if (changed && readingAnchor)
 			options.onConfirmedPosition?.(readingAnchor, atEnd)
+		preloadAhead()
+	}
+	// Fixed-layout pages extract and sanitize on first use, so warm the loader
+	// cache for the next pages while the reader is idle. The timeout keeps the
+	// work out of the measured turn and the just-rendered frame.
+	const preloadAhead = () => {
+		if (!book || !panes.length) return
+		if (book.rendition.layout !== 'pre-paginated') return
+		let index = sectionIndex(book, panes[0])
+		const targets: number[] = []
+		for (let count = 0; count < 2; count += 1) {
+			const next = nextSection(book, index, 1)
+			if (next === undefined) break
+			targets.push(next)
+			index = next
+		}
+		if (!targets.length) return
+		setTimeout(() => {
+			for (const target of targets) {
+				if (!alive()) return
+				book?.sections[target]?.load().catch(() => {})
+			}
+		}, 0)
 	}
 	const layout = async (preserve = true) => {
 		if (!book || !panes.length || !alive()) return
