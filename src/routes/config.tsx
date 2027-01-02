@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
 import { CurrentBookEditor } from '#components/library/CurrentBookEditor'
@@ -67,6 +67,7 @@ const NumericSetting = ({
 		onChange(field, next)
 		setDraftState({ value: next, draft: String(next) })
 	}
+	const touchDrag = useRef<{ startX: number; engaged: boolean } | null>(null)
 	return (
 		<div className={styles.numericSetting}>
 			<label htmlFor={`setting-${field}`}>{label}</label>
@@ -78,7 +79,36 @@ const NumericSetting = ({
 					max={max}
 					step={step}
 					value={value}
+					onPointerDown={(event) => {
+						// タッチだけを判定対象にし、マウスやペンの押下では残っている
+						// タッチの状態を消す。
+						touchDrag.current =
+							event.pointerType === 'touch'
+								? { startX: event.clientX, engaged: false }
+								: null
+					}}
+					onPointerMove={(event) => {
+						const drag = touchDrag.current
+						if (
+							drag &&
+							!drag.engaged &&
+							Math.abs(event.clientX - drag.startX) >= 8
+						)
+							drag.engaged = true
+					}}
+					onKeyDown={() => {
+						// キーボード操作はポインターの状態に関係なく受け付ける。
+						touchDrag.current = null
+					}}
 					onChange={(event) => {
+						// タッチのタップでは指の位置へ値が跳ぶ。スクロールを止めようとした
+						// タップがスライダーに当たるだけで設定が書き換わるため、タッチでは
+						// 横へドラッグし始めてから値を反映する。マウスとキーボードは従来どおり。
+						// 状態は次の pointerdown まで残す。Firefox Android のように指を
+						// 離したあとで値が通知されるブラウザーでもタップを無視できるように
+						// するためで、キーボード操作では keydown で先に消える。
+						const drag = touchDrag.current
+						if (drag && !drag.engaged) return
 						const next = Number(event.currentTarget.value)
 						setDraftState({ value: next, draft: String(next) })
 						onChange(field, next)

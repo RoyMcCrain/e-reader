@@ -403,3 +403,49 @@ test('config tells a failed catalog lookup apart from a missing book', async ({
 		section.getByText('この本は書庫にありません。', { exact: false }),
 	).toHaveCount(0)
 })
+
+test.describe('on a touch device', () => {
+	test.use({
+		isMobile: true,
+		hasTouch: true,
+		viewport: { width: 393, height: 851 },
+	})
+
+	test('a tap on the slider does not change the value but a drag does', async ({
+		page,
+	}) => {
+		await page.goto('/config')
+		const slider = page.getByLabel('行間', { exact: true })
+		await expect(slider).toBeVisible()
+		const box = await slider.boundingBox()
+		const y = box!.y + box!.height / 2
+		// タップ: 左端を叩いても値は動かない
+		await page.touchscreen.tap(box!.x + 4, y)
+		await expect(page.getByLabel('行間の値')).toHaveValue('1.8')
+		expect(
+			await page.evaluate(() =>
+				localStorage.getItem('shiori.reader.settings.v1'),
+			),
+		).toBeNull()
+		// 横ドラッグ: 値が変わり保存される
+		const cdp = await page.context().newCDPSession(page)
+		const startX = box!.x + box!.width / 2
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: startX, y }],
+		})
+		for (let i = 1; i <= 6; i += 1) {
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ x: startX + i * 15, y }],
+			})
+		}
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchEnd',
+			touchPoints: [],
+		})
+		await expect
+			.poll(() => persistedNumber(page, 'lineHeight'))
+			.toBeGreaterThan(1.8)
+	})
+})
