@@ -2,6 +2,7 @@ import { validBookId } from '#lib/book-id.ts'
 import { validNonNegativeInteger } from '#lib/integer.ts'
 import { validBookFormat } from '#lib/library/book-format'
 import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
+import { isRecord } from '#lib/record.ts'
 
 export interface LastSession {
 	bookId: string
@@ -21,8 +22,8 @@ const toProgress = (value: unknown): number | undefined =>
 		: undefined
 
 const normalize = (value: unknown): LastSession | undefined => {
-	if (!value || typeof value !== 'object') return undefined
-	const row = value as Record<string, unknown>
+	if (!isRecord(value)) return undefined
+	const row = value
 	if (
 		!validBookId(row.bookId) ||
 		!validName(row.name) ||

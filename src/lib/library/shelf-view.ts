@@ -1,4 +1,5 @@
 import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
+import { isRecord } from '#lib/record.ts'
 
 import type { BookSort } from './bookshelf'
 import { parseGenreFilter } from './genres'
@@ -23,8 +24,8 @@ const parseSort = (value: unknown): BookSort | undefined =>
 
 export const readShelfView = (): ShelfView => {
 	const value = readLocalJson(SHELF_VIEW_KEY)
-	if (!value || typeof value !== 'object') return DEFAULT_SHELF_VIEW
-	const row = value as Record<string, unknown>
+	if (!isRecord(value)) return DEFAULT_SHELF_VIEW
+	const row = value
 	return {
 		sort: parseSort(row.sort) ?? DEFAULT_SHELF_VIEW.sort,
 		genre: parseGenreFilter(row.genre) ?? DEFAULT_SHELF_VIEW.genre,

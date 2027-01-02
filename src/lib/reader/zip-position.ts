@@ -4,6 +4,7 @@ import {
 	readLocalBookRecords,
 	writeLocalBookRecords,
 } from '#lib/reader/local-book-records'
+import { isRecord } from '#lib/record.ts'
 
 export const ZIP_POSITIONS_KEY = 'shiori.reader.zip-positions.v1'
 
@@ -14,10 +15,9 @@ interface ZipPosition {
 type ZipPositions = Record<string, ZipPosition>
 
 const validPosition = (value: unknown): value is ZipPosition =>
-	value !== null &&
-	typeof value === 'object' &&
-	validNonNegativeInteger((value as ZipPosition).lead) &&
-	Number.isFinite((value as ZipPosition).updatedAt)
+	isRecord(value) &&
+	validNonNegativeInteger(value.lead) &&
+	Number.isFinite(value.updatedAt)
 
 const readAll = (): ZipPositions =>
 	readLocalBookRecords(ZIP_POSITIONS_KEY, validPosition)
