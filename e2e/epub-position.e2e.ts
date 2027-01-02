@@ -35,10 +35,12 @@ for (const direction of ['ltr', 'rtl'] as const) {
 					),
 				)
 			})
+		// Reflowable books enforce a 10px horizontal margin floor over the 8px
+		// default: host padding plus the surface inset.
 		const waitForLayout = async (
 			fontSize: number,
 			lineHeight: number,
-			marginLeft = 8,
+			marginLeft = 10,
 		) => {
 			await expect
 				.poll(() =>
@@ -60,11 +62,14 @@ for (const direction of ['ltr', 'rtl'] as const) {
 				.toBe(true)
 			await expect
 				.poll(() =>
-					page
-						.getByLabel('読書ページ')
-						.evaluate((host) =>
-							Number.parseFloat(getComputedStyle(host).paddingLeft),
-						),
+					page.getByLabel('読書ページ').evaluate((host) => {
+						const surface = host.querySelector('[data-reader-spread]')
+						if (!(surface instanceof HTMLElement)) return 0
+						return (
+							Number.parseFloat(getComputedStyle(host).paddingLeft) +
+							Number.parseFloat(getComputedStyle(surface).paddingLeft)
+						)
+					}),
 				)
 				.toBe(marginLeft)
 			await flushLayout()
@@ -125,7 +130,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
 					return false
 				}
 			}, savedCfi)
-		let marginLeft = 8
+		let marginLeft = 10
 		const apply = async (
 			label: string,
 			value: string,

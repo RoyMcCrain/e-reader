@@ -52,6 +52,11 @@
 	margin: 0 0 12px;
 	font-size: 15px;
 }
+.note {
+	margin: -6px 0 12px;
+	font-size: 12px;
+	color: var(--text-muted);
+}
 .selectSetting,
 .numericSetting,
 .checkSetting {
