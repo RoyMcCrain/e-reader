@@ -411,31 +411,41 @@ test.describe('on a touch device', () => {
 		viewport: { width: 393, height: 851 },
 	})
 
-	test('numeric settings use step buttons instead of a slider', async ({
+	test('a tap on the slider does not change the value but a drag does', async ({
 		page,
 	}) => {
 		await page.goto('/config')
-		await expect(page.getByLabel('行間', { exact: true })).toBeHidden()
-		const plus = page.getByRole('button', { name: '行間を増やす' })
-		const minus = page.getByRole('button', { name: '行間を減らす' })
-		await expect(plus).toBeVisible()
-		await expect(minus).toBeVisible()
-		await plus.tap()
-		await expect(page.getByLabel('行間の値')).toHaveValue('1.9')
-		await expect.poll(() => persistedNumber(page, 'lineHeight')).toBe(1.9)
-		await minus.tap()
-		await minus.tap()
-		await expect(page.getByLabel('行間の値')).toHaveValue('1.7')
-		await expect.poll(() => persistedNumber(page, 'lineHeight')).toBe(1.7)
-		for (let count = 0; count < 5; count += 1) await minus.tap()
-		await expect(page.getByLabel('行間の値')).toHaveValue('1.2')
-		await expect(minus).toBeDisabled()
-		// The control row must stay inside the page width.
-		const overflow = await page.evaluate(
-			() =>
-				document.documentElement.scrollWidth -
-				document.documentElement.clientWidth,
-		)
-		expect(overflow).toBeLessThanOrEqual(1)
+		const slider = page.getByLabel('行間', { exact: true })
+		await expect(slider).toBeVisible()
+		const box = await slider.boundingBox()
+		const y = box!.y + box!.height / 2
+		// タップ: 左端を叩いても値は動かない
+		await page.touchscreen.tap(box!.x + 4, y)
+		await expect(page.getByLabel('行間の値')).toHaveValue('1.8')
+		expect(
+			await page.evaluate(() =>
+				localStorage.getItem('shiori.reader.settings.v1'),
+			),
+		).toBeNull()
+		// 横ドラッグ: 値が変わり保存される
+		const cdp = await page.context().newCDPSession(page)
+		const startX = box!.x + box!.width / 2
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchStart',
+			touchPoints: [{ x: startX, y }],
+		})
+		for (let i = 1; i <= 6; i += 1) {
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ x: startX + i * 15, y }],
+			})
+		}
+		await cdp.send('Input.dispatchTouchEvent', {
+			type: 'touchEnd',
+			touchPoints: [],
+		})
+		await expect
+			.poll(() => persistedNumber(page, 'lineHeight'))
+			.toBeGreaterThan(1.8)
 	})
 })

@@ -121,39 +121,6 @@
 	text-align: right;
 	color: inherit;
 }
-.stepButton {
-	display: none;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	min-height: 36px;
-	padding: 0;
-	border: 1px solid var(--config-border);
-	border-radius: 8px;
-	background: var(--white);
-	color: var(--brand);
-	font-size: 18px;
-	font-weight: 600;
-	cursor: pointer;
-}
-.stepButton:disabled {
-	opacity: 0.4;
-	cursor: default;
-}
-.stepButton:focus-visible {
-	outline: 2px solid var(--focus);
-	outline-offset: 1px;
-}
-@media (pointer: coarse) {
-	/* タッチ端末ではページスクロールの指がスライダーに触れて値が
-	   書き換わるため、スライダーを出さずボタン操作にする */
-	.control input[type='range'] {
-		display: none;
-	}
-	.stepButton {
-		display: inline-flex;
-	}
-}
 .reset {
 	display: block;
 	margin: 20px auto 0;

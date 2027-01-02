@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
 import { CurrentBookEditor } from '#components/library/CurrentBookEditor'
@@ -67,14 +67,7 @@ const NumericSetting = ({
 		onChange(field, next)
 		setDraftState({ value: next, draft: String(next) })
 	}
-	const adjust = (direction: number) => {
-		const next = Math.min(
-			max,
-			Math.max(min, Math.round((value + direction * step) * 1e10) / 1e10),
-		)
-		onChange(field, next)
-		setDraftState({ value: next, draft: String(next) })
-	}
+	const touchDrag = useRef<{ startX: number; engaged: boolean } | null>(null)
 	return (
 		<div className={styles.numericSetting}>
 			<label htmlFor={`setting-${field}`}>{label}</label>
@@ -86,21 +79,36 @@ const NumericSetting = ({
 					max={max}
 					step={step}
 					value={value}
+					onPointerDown={(event) => {
+						if (event.pointerType === 'touch')
+							touchDrag.current = { startX: event.clientX, engaged: false }
+					}}
+					onPointerMove={(event) => {
+						const drag = touchDrag.current
+						if (
+							drag &&
+							!drag.engaged &&
+							Math.abs(event.clientX - drag.startX) >= 8
+						)
+							drag.engaged = true
+					}}
+					onPointerUp={() => {
+						touchDrag.current = null
+					}}
+					onPointerCancel={() => {
+						touchDrag.current = null
+					}}
 					onChange={(event) => {
+						// タッチのタップでは指の位置へ値が跳ぶ。スクロールを止めようとした
+						// タップがスライダーに当たるだけで設定が書き換わるため、タッチでは
+						// 横へドラッグし始めてから値を反映する。マウスとキーボードは従来どおり。
+						const drag = touchDrag.current
+						if (drag && !drag.engaged) return
 						const next = Number(event.currentTarget.value)
 						setDraftState({ value: next, draft: String(next) })
 						onChange(field, next)
 					}}
 				/>
-				<button
-					type="button"
-					className={styles.stepButton}
-					aria-label={`${label}を減らす`}
-					disabled={value <= min}
-					onClick={() => adjust(-1)}
-				>
-					−
-				</button>
 				<span className={styles.value}>
 					<input
 						aria-label={`${label}の値`}
@@ -119,15 +127,6 @@ const NumericSetting = ({
 					/>
 					{unit}
 				</span>
-				<button
-					type="button"
-					className={styles.stepButton}
-					aria-label={`${label}を増やす`}
-					disabled={value >= max}
-					onClick={() => adjust(1)}
-				>
-					＋
-				</button>
 			</div>
 		</div>
 	)
