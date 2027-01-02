@@ -64,6 +64,9 @@
 	margin: 0 0 4px;
 }
 .marginTab {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	flex: 1;
 	min-height: 36px;
 	padding: 6px 0;

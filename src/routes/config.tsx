@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
 import { CurrentBookEditor } from '#components/library/CurrentBookEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
+import { Icon } from '#components/reader/Icon'
 import { parseSeriesName } from '#lib/library/metadata'
 import { DEFAULT_SETTINGS, type ReaderSettings } from '#lib/reader/preferences'
 
@@ -64,7 +65,9 @@ const NumericSetting = ({
 			draft.trim() && Number.isFinite(parsed)
 				? Math.min(max, Math.max(min, parsed))
 				: value
-		onChange(field, next)
+		// 余白タブでは表示値が対象の平均なので、入力が変わっていないのに
+		// 書き込むと個別の設定が平均へ上書きされてしまう。
+		if (next !== value) onChange(field, next)
 		setDraftState({ value: next, draft: String(next) })
 	}
 	const touchDrag = useRef<{ startX: number; engaged: boolean } | null>(null)
@@ -140,13 +143,26 @@ const NumericSetting = ({
 const marginGroups = {
 	all: {
 		label: '全体',
+		icon: 'margin-all',
 		fields: ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'],
 	},
-	horizontal: { label: '左右', fields: ['marginLeft', 'marginRight'] },
-	vertical: { label: '上下', fields: ['marginTop', 'marginBottom'] },
+	horizontal: {
+		label: '左右',
+		icon: 'margin-horizontal',
+		fields: ['marginLeft', 'marginRight'],
+	},
+	vertical: {
+		label: '上下',
+		icon: 'margin-vertical',
+		fields: ['marginTop', 'marginBottom'],
+	},
 } as const satisfies Record<
 	string,
-	{ label: string; fields: readonly (keyof ReaderSettings)[] }
+	{
+		label: string
+		icon: 'margin-all' | 'margin-horizontal' | 'margin-vertical'
+		fields: readonly (keyof ReaderSettings)[]
+	}
 >
 
 type MarginTab = keyof typeof marginGroups
@@ -170,7 +186,25 @@ const MarginSettings = ({
 			<p className={styles.note}>
 				テキストの本では、左右は10px以上で表示されます。
 			</p>
-			<div className={styles.marginTabs} role="tablist" aria-label="余白の範囲">
+			<div
+				className={styles.marginTabs}
+				role="tablist"
+				aria-label="余白の範囲"
+				// タブリスト自体はタブ移動に含めない。lint の role 判定に合わせるため
+				// プログラムからはフォーカスできる形にだけしている。
+				tabIndex={-1}
+				onKeyDown={(event) => {
+					if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+					const keys = Object.keys(marginGroups) as MarginTab[]
+					const index = keys.indexOf(tab)
+					const next =
+						(index + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) %
+						keys.length
+					setTab(keys[next])
+					const tabs = event.currentTarget.querySelectorAll('[role="tab"]')
+					;(tabs[next] as HTMLElement | undefined)?.focus()
+				}}
+			>
 				{(Object.keys(marginGroups) as MarginTab[]).map((key) => (
 					<button
 						key={key}
@@ -179,8 +213,10 @@ const MarginSettings = ({
 						aria-selected={tab === key}
 						className={styles.marginTab}
 						onClick={() => setTab(key)}
+						aria-label={marginGroups[key].label}
 					>
-						{marginGroups[key].label}
+						<Icon name={marginGroups[key].icon} />
+						<span className={styles.srOnly}>{marginGroups[key].label}</span>
 					</button>
 				))}
 			</div>
