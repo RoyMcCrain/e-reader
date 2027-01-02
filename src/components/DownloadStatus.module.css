@@ -1,0 +1,24 @@
+.status {
+	display: inline-flex;
+	align-items: center;
+}
+.spinner {
+	flex: none;
+	width: 2rem;
+	height: 2rem;
+	border: 3px solid var(--line);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: rotate 0.8s linear infinite;
+}
+@keyframes rotate {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.spinner {
+		/* Loading feedback is essential, so reduce its speed instead of removing it. */
+		animation-duration: 2s;
+	}
+}

@@ -1,5 +1,6 @@
 import { memo } from 'react'
 
+import { DownloadStatus } from '#components/DownloadStatus'
 import type { BookshelfContentProps } from '#components/library/bookshelf-types'
 import {
 	AllBooks,
@@ -85,7 +86,7 @@ export const BookshelfResults = memo(function BookshelfResults(
 					</div>
 				</>
 			)}
-			{busyId && <output>本をダウンロードしています…</output>}
+			{busyId && <DownloadStatus />}
 			{downloadError && <p role="alert">{downloadError}</p>}
 		</>
 	)

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
+import { DownloadStatus } from '#components/DownloadStatus'
 import {
 	BookshelfBook,
 	SaveButton,
@@ -247,7 +248,7 @@ export const SeriesDetails = (props: SeriesDetailsProps) => {
 				authors={authorNames}
 				seriesFrom={seriesFrom}
 			/>
-			{busyId && <output>本をダウンロードしています…</output>}
+			{busyId && <DownloadStatus />}
 			{downloadError && (
 				<p role="alert" className={styles.error}>
 					{downloadError}

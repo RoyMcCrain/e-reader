@@ -83,7 +83,15 @@ test('opens an unassigned private ZIP from its own cover and keeps settings', as
 	await expect(
 		reader.getByRole('region', { name: 'sample-fixture' }),
 	).toBeVisible()
-	await expect(reader.getByText('本をダウンロードしています…')).toBeVisible()
+	const downloadStatus = reader.getByRole('status', {
+		name: '本をダウンロードしています…',
+	})
+	await expect(downloadStatus).toBeVisible()
+	const spinner = downloadStatus.locator('span[aria-hidden="true"]')
+	await expect(spinner).toBeVisible()
+	await page.emulateMedia({ reducedMotion: 'reduce' })
+	await expect(spinner).toHaveCSS('animation-duration', '2s')
+	await page.emulateMedia({ reducedMotion: 'no-preference' })
 	await expect(page).toHaveURL(/\/bookshelf$/)
 	gate.release()
 	await expect(page.getByRole('img', { name: '画像 1 / 1' })).toBeVisible()
