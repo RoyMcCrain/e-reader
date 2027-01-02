@@ -72,8 +72,9 @@ const NumericSetting = ({
 				: value
 		// 余白タブでは表示値が対象の平均なので、入力せずに通過しただけでは
 		// 書き込まない。実際に入力したときは表示と同じ値でもそろえるために
-		// 書き込む。
-		if (draftState.edited) onChange(field, next)
+		// 書き込む。空欄のままでは表示値へ戻すだけで書き込まない。
+		if (draftState.edited && draft.trim() && Number.isFinite(parsed))
+			onChange(field, next)
 		setDraftState({ value: next, draft: String(next), edited: false })
 	}
 	const touchDrag = useRef<{ startX: number; engaged: boolean } | null>(null)
@@ -187,13 +188,16 @@ const MarginSettings = ({
 	updateSettings: (patch: Partial<ReaderSettings>) => void
 }) => {
 	const [tab, setTabState] = useState<MarginTab>(() => {
-		const stored =
-			typeof window === 'undefined'
-				? null
-				: globalThis.localStorage?.getItem(marginTabStorageKey)
-		return stored !== null && stored in marginGroups
-			? (stored as MarginTab)
-			: 'all'
+		if (typeof window === 'undefined') return 'all'
+		try {
+			const stored = globalThis.localStorage?.getItem(marginTabStorageKey)
+			return stored !== null && stored in marginGroups
+				? (stored as MarginTab)
+				: 'all'
+		} catch {
+			// Storage can be disabled entirely; fall back to the default tab.
+			return 'all'
+		}
 	})
 	const setTab = (next: MarginTab) => {
 		setTabState(next)
