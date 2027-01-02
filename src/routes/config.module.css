@@ -58,6 +58,35 @@
 	color: var(--text-muted);
 }
 .selectSetting,
+.marginTabs {
+	display: flex;
+	gap: 8px;
+	margin: 0 0 4px;
+}
+.marginTab {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1;
+	min-height: 36px;
+	padding: 6px 0;
+	border: 1px solid var(--config-border);
+	border-radius: 8px;
+	background: var(--white);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+.marginTab[aria-selected='true'] {
+	border-color: var(--brand);
+	background: var(--brand);
+	color: var(--white);
+	font-weight: 600;
+}
+.marginTab:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 1px;
+}
 .numericSetting,
 .checkSetting {
 	display: flex;

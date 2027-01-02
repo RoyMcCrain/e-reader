@@ -93,6 +93,40 @@ const paths: Record<string, ReactNode> = {
 			<path d="M3 6h.01M3 12h.01M3 18h.01" />
 		</>
 	),
+	'margin-all': (
+		<>
+			<path d="m21 21-6-6" />
+			<path d="M21 16.2V21h-4.8" />
+			<path d="m3 3 6 6" />
+			<path d="M3 7.8V3h4.8" />
+			<path d="m21 3-6 6" />
+			<path d="M16.2 3H21v4.8" />
+			<path d="m3 21 6-6" />
+			<path d="M7.8 21H3v-4.8" />
+		</>
+	),
+	'margin-axes': (
+		<>
+			<path d="m5 9-3 3 3 3" />
+			<path d="m9 5 3-3 3 3" />
+			<path d="m15 19-3 3-3-3" />
+			<path d="m19 9 3 3-3 3" />
+			<path d="M2 12h20" />
+			<path d="M12 2v20" />
+		</>
+	),
+	'margin-individual': (
+		<>
+			<path d="m9 4 3-3 3 3" />
+			<path d="M12 1v4" />
+			<path d="m9 20 3 3 3-3" />
+			<path d="M12 19v4" />
+			<path d="m4 9-3 3 3 3" />
+			<path d="M1 12h4" />
+			<path d="m20 9 3 3-3 3" />
+			<path d="M19 12h4" />
+		</>
+	),
 	settings: (
 		<>
 			<circle cx="12" cy="12" r="3" />

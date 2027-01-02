@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
 import { CurrentBookEditor } from '#components/library/CurrentBookEditor'
 import { useReaderApp } from '#components/providers/ReaderProvider'
+import { Icon } from '#components/reader/Icon'
 import { parseSeriesName } from '#lib/library/metadata'
 import { DEFAULT_SETTINGS, type ReaderSettings } from '#lib/reader/preferences'
 
@@ -55,8 +56,13 @@ const NumericSetting = ({
 	value,
 	onChange,
 }: NumericSettingProps) => {
-	const [draftState, setDraftState] = useState({ value, draft: String(value) })
-	if (draftState.value !== value) setDraftState({ value, draft: String(value) })
+	const [draftState, setDraftState] = useState({
+		value,
+		draft: String(value),
+		edited: false,
+	})
+	if (draftState.value !== value)
+		setDraftState({ value, draft: String(value), edited: false })
 	const draft = draftState.draft
 	const commit = () => {
 		const parsed = Number(draft)
@@ -64,8 +70,12 @@ const NumericSetting = ({
 			draft.trim() && Number.isFinite(parsed)
 				? Math.min(max, Math.max(min, parsed))
 				: value
-		onChange(field, next)
-		setDraftState({ value: next, draft: String(next) })
+		// 余白タブでは表示値が対象の平均なので、入力せずに通過しただけでは
+		// 書き込まない。実際に入力したときは表示と同じ値でもそろえるために
+		// 書き込む。空欄のままでは表示値へ戻すだけで書き込まない。
+		if (draftState.edited && draft.trim() && Number.isFinite(parsed))
+			onChange(field, next)
+		setDraftState({ value: next, draft: String(next), edited: false })
 	}
 	const touchDrag = useRef<{ startX: number; engaged: boolean } | null>(null)
 	return (
@@ -110,7 +120,7 @@ const NumericSetting = ({
 						const drag = touchDrag.current
 						if (drag && !drag.engaged) return
 						const next = Number(event.currentTarget.value)
-						setDraftState({ value: next, draft: String(next) })
+						setDraftState({ value: next, draft: String(next), edited: false })
 						onChange(field, next)
 					}}
 				/>
@@ -123,7 +133,11 @@ const NumericSetting = ({
 						step={step}
 						value={draft}
 						onChange={(event) =>
-							setDraftState({ value, draft: event.currentTarget.value })
+							setDraftState({
+								value,
+								draft: event.currentTarget.value,
+								edited: true,
+							})
 						}
 						onBlur={commit}
 						onKeyDown={(event) => {
@@ -134,6 +148,153 @@ const NumericSetting = ({
 				</span>
 			</div>
 		</div>
+	)
+}
+
+const marginTabStorageKey = 'shiori.reader.config.margin-tab.v1'
+
+interface MarginRow {
+	label: string
+	fields: readonly (keyof ReaderSettings)[]
+}
+
+const marginGroups = {
+	all: {
+		label: '全体',
+		icon: 'margin-all',
+		rows: [
+			{
+				label: '全体',
+				fields: ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'],
+			},
+		],
+	},
+	axes: {
+		label: '上下左右',
+		icon: 'margin-axes',
+		rows: [
+			{ label: '左右', fields: ['marginLeft', 'marginRight'] },
+			{ label: '上下', fields: ['marginTop', 'marginBottom'] },
+		],
+	},
+	individual: {
+		label: '個別',
+		icon: 'margin-individual',
+		rows: [
+			{ label: '上', fields: ['marginTop'] },
+			{ label: '右', fields: ['marginRight'] },
+			{ label: '下', fields: ['marginBottom'] },
+			{ label: '左', fields: ['marginLeft'] },
+		],
+	},
+} as const satisfies Record<
+	string,
+	{
+		label: string
+		icon: 'margin-all' | 'margin-axes' | 'margin-individual'
+		rows: readonly MarginRow[]
+	}
+>
+
+type MarginTab = keyof typeof marginGroups
+
+const MarginSettings = ({
+	settings,
+	updateSettings,
+}: {
+	settings: ReaderSettings
+	updateSettings: (patch: Partial<ReaderSettings>) => void
+}) => {
+	const [tab, setTabState] = useState<MarginTab>(() => {
+		if (typeof window === 'undefined') return 'all'
+		try {
+			const stored = globalThis.localStorage?.getItem(marginTabStorageKey)
+			return stored !== null && stored in marginGroups
+				? (stored as MarginTab)
+				: 'all'
+		} catch {
+			// Storage can be disabled entirely; fall back to the default tab.
+			return 'all'
+		}
+	})
+	const setTab = (next: MarginTab) => {
+		setTabState(next)
+		try {
+			globalThis.localStorage?.setItem(marginTabStorageKey, next)
+		} catch {
+			// Storage can be disabled or full; the tab still switches in memory.
+		}
+	}
+	const group = marginGroups[tab]
+	return (
+		<section className={styles.group} aria-labelledby="margin-heading">
+			<h2 id="margin-heading">余白</h2>
+			<p className={styles.note}>
+				テキストの本では、左右は10px以上で表示されます。
+			</p>
+			<div
+				className={styles.marginTabs}
+				role="tablist"
+				aria-label="余白の範囲"
+				// タブリスト自体はタブ移動に含めない。lint の role 判定に合わせるため
+				// プログラムからはフォーカスできる形にだけしている。
+				tabIndex={-1}
+				onKeyDown={(event) => {
+					if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+					const keys = Object.keys(marginGroups) as MarginTab[]
+					const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')]
+					const focused = tabs.indexOf(event.target as Element)
+					// 矢印キーは選択中ではなくフォーカスのあるタブから動かす。
+					const index = focused >= 0 ? focused : keys.indexOf(tab)
+					const next =
+						(index + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) %
+						keys.length
+					setTab(keys[next])
+					;(tabs[next] as HTMLElement | undefined)?.focus()
+				}}
+			>
+				{(Object.keys(marginGroups) as MarginTab[]).map((key) => (
+					<button
+						key={key}
+						type="button"
+						role="tab"
+						aria-selected={tab === key}
+						className={styles.marginTab}
+						onClick={() => setTab(key)}
+						aria-label={marginGroups[key].label}
+					>
+						<Icon name={marginGroups[key].icon} />
+						<span className={styles.srOnly}>{marginGroups[key].label}</span>
+					</button>
+				))}
+			</div>
+			{group.rows.map((row) => (
+				<NumericSetting
+					key={`${tab}-${row.label}`}
+					label={row.label}
+					field={row.fields[0]}
+					min={0}
+					max={96}
+					step={1}
+					unit="px"
+					value={
+						row.fields.length === 1
+							? Number(settings[row.fields[0]])
+							: Math.round(
+									row.fields.reduce(
+										(sum, field) => sum + Number(settings[field]),
+										0,
+									) / row.fields.length,
+								)
+					}
+					onChange={(_field, next) =>
+						updateSettings(
+							Object.fromEntries(row.fields.map((field) => [field, next])),
+						)
+					}
+				/>
+			))}
+		</section>
 	)
 }
 
@@ -230,52 +391,7 @@ function Config() {
 					onChange={setNumber}
 				/>
 			</section>
-			<section className={styles.group} aria-labelledby="margin-heading">
-				<h2 id="margin-heading">余白</h2>
-				<p className={styles.note}>
-					テキストの本では、左右は10px以上で表示されます。
-				</p>
-				<NumericSetting
-					label="上"
-					field="marginTop"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginTop}
-					onChange={setNumber}
-				/>
-				<NumericSetting
-					label="右"
-					field="marginRight"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginRight}
-					onChange={setNumber}
-				/>
-				<NumericSetting
-					label="下"
-					field="marginBottom"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginBottom}
-					onChange={setNumber}
-				/>
-				<NumericSetting
-					label="左"
-					field="marginLeft"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginLeft}
-					onChange={setNumber}
-				/>
-			</section>
+			<MarginSettings settings={settings} updateSettings={updateSettings} />
 			<section className={styles.group} aria-labelledby="spread-heading">
 				<h2 id="spread-heading">見開き</h2>
 				<NumericSetting
