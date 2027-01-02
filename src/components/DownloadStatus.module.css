@@ -2,7 +2,8 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0.5em;
-	white-space: nowrap;
+	width: max-content;
+	max-width: calc(100% - 32px);
 }
 .spinner {
 	flex: none;
