@@ -2,6 +2,7 @@ import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 
 import type { BookChanges } from '#lib/library/book-edits.ts'
 import type { CloudBook, LibraryResponse } from '#lib/library/types.ts'
+import { isRecord } from '#lib/record.ts'
 
 export interface StoredOverride {
 	bookId: string
@@ -24,9 +25,7 @@ export const readEditSnapshot = async (db: D1Database) => {
 export const parseStoredChanges = (row: StoredOverride) => {
 	try {
 		const value: unknown = JSON.parse(row.changes)
-		return value && typeof value === 'object' && !Array.isArray(value)
-			? (value as Partial<BookChanges>)
-			: undefined
+		return isRecord(value) ? (value as Partial<BookChanges>) : undefined
 	} catch {
 		return undefined
 	}
