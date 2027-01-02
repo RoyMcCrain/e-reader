@@ -145,7 +145,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
 			marginLeft = nextMarginLeft
 		}
 
-		await waitForLayout(18, 32.4)
+		await waitForLayout(16, 28.8)
 		await revealReader(page)
 		await page.getByRole('button', { name: '設定' }).click()
 		const beforeKeyboard = await view.evaluate(

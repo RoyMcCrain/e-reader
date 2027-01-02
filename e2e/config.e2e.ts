@@ -121,7 +121,7 @@ test('config overlays a live book and disables its keyboard input', async ({
 	await page.getByRole('button', { name: '初期設定に戻す' }).click()
 	await expect(page.getByLabel('行間の値')).toHaveValue('1.8')
 	await expect.poll(() => persistedNumber(page, 'lineHeight')).toBe(1.8)
-	await expect.poll(() => persistedNumber(page, 'fontSize')).toBe(18)
+	await expect.poll(() => persistedNumber(page, 'fontSize')).toBe(16)
 })
 
 // Synthetic catalog for the open file; the id is the file's own SHA-256 so the match is real.

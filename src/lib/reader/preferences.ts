@@ -15,7 +15,7 @@ export interface ReaderSettings {
 
 export const DEFAULT_SETTINGS = {
 	fontFamily: 'publisher',
-	fontSize: 18,
+	fontSize: 16,
 	lineHeight: 1.8,
 	marginTop: 8,
 	marginRight: 8,
