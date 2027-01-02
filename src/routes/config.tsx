@@ -80,8 +80,12 @@ const NumericSetting = ({
 					step={step}
 					value={value}
 					onPointerDown={(event) => {
-						if (event.pointerType === 'touch')
-							touchDrag.current = { startX: event.clientX, engaged: false }
+						// タッチだけを判定対象にし、マウスやペンの押下では残っている
+						// タッチの状態を消す。
+						touchDrag.current =
+							event.pointerType === 'touch'
+								? { startX: event.clientX, engaged: false }
+								: null
 					}}
 					onPointerMove={(event) => {
 						const drag = touchDrag.current
