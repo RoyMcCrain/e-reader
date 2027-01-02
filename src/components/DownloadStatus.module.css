@@ -18,6 +18,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
 	.spinner {
-		animation: none;
+		/* Loading feedback is essential, so reduce its speed instead of removing it. */
+		animation-duration: 2s;
 	}
 }
