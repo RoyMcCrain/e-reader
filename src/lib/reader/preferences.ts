@@ -90,7 +90,7 @@ export const writeSettings = (value: unknown) => {
 
 // Reflowable text needs more side room than a fixed-layout manga page, so the
 // horizontal margin never goes below this floor for reflowable books.
-export const REFLOW_MIN_HORIZONTAL_MARGIN = 20
+export const REFLOW_MIN_HORIZONTAL_MARGIN = 10
 
 export const horizontalMarginFor = (configured: number, fixedLayout: boolean) =>
 	fixedLayout ? configured : Math.max(configured, REFLOW_MIN_HORIZONTAL_MARGIN)

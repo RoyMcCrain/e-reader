@@ -35,12 +35,12 @@ for (const direction of ['ltr', 'rtl'] as const) {
 					),
 				)
 			})
-		// Reflowable books enforce a 20px horizontal margin floor over the 8px
+		// Reflowable books enforce a 10px horizontal margin floor over the 8px
 		// default: host padding plus the surface inset.
 		const waitForLayout = async (
 			fontSize: number,
 			lineHeight: number,
-			marginLeft = 20,
+			marginLeft = 10,
 		) => {
 			await expect
 				.poll(() =>
@@ -130,7 +130,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
 					return false
 				}
 			}, savedCfi)
-		let marginLeft = 20
+		let marginLeft = 10
 		const apply = async (
 			label: string,
 			value: string,
