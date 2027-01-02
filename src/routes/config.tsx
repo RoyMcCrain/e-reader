@@ -70,7 +70,7 @@ const NumericSetting = ({
 	const adjust = (direction: number) => {
 		const next = Math.min(
 			max,
-			Math.max(min, Math.round((value + direction * step) * 100) / 100),
+			Math.max(min, Math.round((value + direction * step) * 1e10) / 1e10),
 		)
 		onChange(field, next)
 		setDraftState({ value: next, draft: String(next) })
