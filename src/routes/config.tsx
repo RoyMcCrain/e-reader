@@ -1,4 +1,8 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+	ClientOnly,
+	createFileRoute,
+	useNavigate,
+} from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
@@ -151,6 +155,24 @@ const NumericSetting = ({
 	)
 }
 
+// この画面の余白コントロールはClientOnlyの内側にだけ描く。SSRのHTMLと
+// クライアント初期描画が必ず一致するため、useStateの初期値でlocalStorageを
+// 読んでもハイドレーションは壊れない。
+const readStorage = (key: string) => {
+	try {
+		return globalThis.localStorage?.getItem(key) ?? null
+	} catch {
+		return null
+	}
+}
+const writeStorage = (key: string, value: string) => {
+	try {
+		globalThis.localStorage?.setItem(key, value)
+	} catch {
+		// Storage can be disabled or full; the selection still applies in memory.
+	}
+}
+
 const marginTabStorageKey = 'shiori.reader.config.margin-tab.v1'
 const marginTargetStorageKey = 'shiori.reader.config.margin-target.v1'
 
@@ -224,43 +246,21 @@ const MarginSettings = ({
 	updateSettings: (patch: Partial<ReaderSettings>) => void
 }) => {
 	const [tab, setTabState] = useState<MarginTab>(() => {
-		if (typeof window === 'undefined') return 'all'
-		try {
-			const stored = globalThis.localStorage?.getItem(marginTabStorageKey)
-			return stored !== null && stored in marginGroups
-				? (stored as MarginTab)
-				: 'all'
-		} catch {
-			// Storage can be disabled entirely; fall back to the default tab.
-			return 'all'
-		}
+		const stored = readStorage(marginTabStorageKey)
+		return stored !== null && stored in marginGroups
+			? (stored as MarginTab)
+			: 'all'
 	})
 	const setTab = (next: MarginTab) => {
 		setTabState(next)
-		try {
-			globalThis.localStorage?.setItem(marginTabStorageKey, next)
-		} catch {
-			// Storage can be disabled or full; the tab still switches in memory.
-		}
+		writeStorage(marginTabStorageKey, next)
 	}
-	const [target, setTargetState] = useState<MarginTarget>(() => {
-		if (typeof window === 'undefined') return 'reflow'
-		try {
-			return globalThis.localStorage?.getItem(marginTargetStorageKey) ===
-				'fixed'
-				? 'fixed'
-				: 'reflow'
-		} catch {
-			return 'reflow'
-		}
-	})
+	const [target, setTargetState] = useState<MarginTarget>(() =>
+		readStorage(marginTargetStorageKey) === 'fixed' ? 'fixed' : 'reflow',
+	)
 	const setTarget = (next: MarginTarget) => {
 		setTargetState(next)
-		try {
-			globalThis.localStorage?.setItem(marginTargetStorageKey, next)
-		} catch {
-			// Storage can be disabled or full; the target still switches in memory.
-		}
+		writeStorage(marginTargetStorageKey, next)
 	}
 	const group = marginGroups[tab]
 	const resolveFields = (fields: readonly MarginBaseField[]) =>
@@ -453,7 +453,9 @@ function Config() {
 					onChange={setNumber}
 				/>
 			</section>
-			<MarginSettings settings={settings} updateSettings={updateSettings} />
+			<ClientOnly>
+				<MarginSettings settings={settings} updateSettings={updateSettings} />
+			</ClientOnly>
 			<section className={styles.group} aria-labelledby="spread-heading">
 				<h2 id="spread-heading">見開き</h2>
 				<NumericSetting
