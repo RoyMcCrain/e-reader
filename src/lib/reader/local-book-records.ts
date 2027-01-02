@@ -1,5 +1,6 @@
 import { validBookId } from '#lib/book-id.ts'
 import { readLocalJson, writeLocalJson } from '#lib/local-json.ts'
+import { isRecord } from '#lib/record.ts'
 
 const MAX_BOOKS = 200
 
@@ -8,12 +9,12 @@ export const readLocalBookRecords = <T>(
 	validRecord: (value: unknown) => value is T,
 ): Record<string, T> => {
 	const parsed = readLocalJson(storageKey) ?? {}
-	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
-	return Object.fromEntries(
-		Object.entries(parsed).filter(
-			([key, value]) => validBookId(key) && validRecord(value),
-		),
-	)
+	if (!isRecord(parsed)) return {}
+	const values: Record<string, T> = {}
+	for (const [key, value] of Object.entries(parsed)) {
+		if (validBookId(key) && validRecord(value)) values[key] = value
+	}
+	return values
 }
 
 // Oldest first; ties keep insertion order, so the book just written survives.
