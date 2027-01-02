@@ -137,6 +137,72 @@ const NumericSetting = ({
 	)
 }
 
+const marginGroups = {
+	all: {
+		label: '全体',
+		fields: ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'],
+	},
+	horizontal: { label: '左右', fields: ['marginLeft', 'marginRight'] },
+	vertical: { label: '上下', fields: ['marginTop', 'marginBottom'] },
+} as const satisfies Record<
+	string,
+	{ label: string; fields: readonly (keyof ReaderSettings)[] }
+>
+
+type MarginTab = keyof typeof marginGroups
+
+const MarginSettings = ({
+	settings,
+	updateSettings,
+}: {
+	settings: ReaderSettings
+	updateSettings: (patch: Partial<ReaderSettings>) => void
+}) => {
+	const [tab, setTab] = useState<MarginTab>('all')
+	const group = marginGroups[tab]
+	const value = Math.round(
+		group.fields.reduce((sum, field) => sum + Number(settings[field]), 0) /
+			group.fields.length,
+	)
+	return (
+		<section className={styles.group} aria-labelledby="margin-heading">
+			<h2 id="margin-heading">余白</h2>
+			<p className={styles.note}>
+				テキストの本では、左右は10px以上で表示されます。
+			</p>
+			<div className={styles.marginTabs} role="tablist" aria-label="余白の範囲">
+				{(Object.keys(marginGroups) as MarginTab[]).map((key) => (
+					<button
+						key={key}
+						type="button"
+						role="tab"
+						aria-selected={tab === key}
+						className={styles.marginTab}
+						onClick={() => setTab(key)}
+					>
+						{marginGroups[key].label}
+					</button>
+				))}
+			</div>
+			<NumericSetting
+				key={tab}
+				label={group.label}
+				field={group.fields[0]}
+				min={0}
+				max={96}
+				step={1}
+				unit="px"
+				value={value}
+				onChange={(_field, next) =>
+					updateSettings(
+						Object.fromEntries(group.fields.map((field) => [field, next])),
+					)
+				}
+			/>
+		</section>
+	)
+}
+
 function Config() {
 	const { settings, updateSettings, resetSettings, file } = useReaderApp()
 	const navigate = useNavigate()
@@ -230,52 +296,7 @@ function Config() {
 					onChange={setNumber}
 				/>
 			</section>
-			<section className={styles.group} aria-labelledby="margin-heading">
-				<h2 id="margin-heading">余白</h2>
-				<p className={styles.note}>
-					テキストの本では、左右は10px以上で表示されます。
-				</p>
-				<NumericSetting
-					label="上"
-					field="marginTop"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginTop}
-					onChange={setNumber}
-				/>
-				<NumericSetting
-					label="右"
-					field="marginRight"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginRight}
-					onChange={setNumber}
-				/>
-				<NumericSetting
-					label="下"
-					field="marginBottom"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginBottom}
-					onChange={setNumber}
-				/>
-				<NumericSetting
-					label="左"
-					field="marginLeft"
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={settings.marginLeft}
-					onChange={setNumber}
-				/>
-			</section>
+			<MarginSettings settings={settings} updateSettings={updateSettings} />
 			<section className={styles.group} aria-labelledby="spread-heading">
 				<h2 id="spread-heading">見開き</h2>
 				<NumericSetting
