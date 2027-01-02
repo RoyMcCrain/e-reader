@@ -83,7 +83,9 @@ test('opens an unassigned private ZIP from its own cover and keeps settings', as
 	await expect(
 		reader.getByRole('region', { name: 'sample-fixture' }),
 	).toBeVisible()
-	const downloadStatus = reader.getByText('本をダウンロードしています…')
+	const downloadStatus = reader.getByRole('status', {
+		name: '本をダウンロードしています…',
+	})
 	await expect(downloadStatus).toBeVisible()
 	await expect(downloadStatus.locator('span[aria-hidden="true"]')).toBeVisible()
 	await expect(page).toHaveURL(/\/bookshelf$/)

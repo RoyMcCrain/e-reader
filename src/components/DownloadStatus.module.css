@@ -1,15 +1,12 @@
 .status {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.5em;
-	width: max-content;
-	max-width: calc(100% - 32px);
 }
 .spinner {
 	flex: none;
-	width: 1em;
-	height: 1em;
-	border: 2px solid var(--line);
+	width: 2rem;
+	height: 2rem;
+	border: 3px solid var(--line);
 	border-top-color: var(--accent);
 	border-radius: 50%;
 	animation: rotate 0.8s linear infinite;
