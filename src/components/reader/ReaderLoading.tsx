@@ -1,3 +1,4 @@
+import { DownloadStatus } from '#components/DownloadStatus'
 import type { PendingBook } from '#components/providers/ReaderProvider'
 import { Icon } from '#components/reader/Icon'
 import { fileBaseName } from '#lib/library/file-name'
@@ -25,7 +26,7 @@ export const ReaderLoading = ({
 			</header>
 			<main className={styles.pages} aria-label="読書ページ">
 				<h1 className={styles.srOnly}>{book.name}</h1>
-				<output className={styles.message}>本をダウンロードしています…</output>
+				<DownloadStatus className={styles.message} />
 			</main>
 		</div>
 	)

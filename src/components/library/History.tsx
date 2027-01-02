@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
+import { DownloadStatus } from '#components/DownloadStatus'
 import { BookCover, BookshelfBook } from '#components/library/BookCard'
 import type { LibraryScreenProps } from '#components/library/library-screen'
 import { useRecency } from '#components/library/library-sources'
@@ -168,7 +169,7 @@ export const History = ({
 				)}
 				{ready && recency !== undefined && (
 					<>
-						{busyId && <output>本をダウンロードしています…</output>}
+						{busyId && <DownloadStatus />}
 						{downloadError && <p role="alert">{downloadError}</p>}
 					</>
 				)}

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
+import { DownloadStatus } from '#components/DownloadStatus'
 import { Bookshelf } from '#components/library/Bookshelf'
 import {
 	DeviceBooksProvider,
@@ -145,7 +146,7 @@ export const Library = ({
 			{!loading && !listError && (
 				<LibraryBookList books={books} busyId={busyId} openBook={openBook} />
 			)}
-			{busyId && <output>本をダウンロードしています…</output>}
+			{busyId && <DownloadStatus />}
 			{downloadError && (
 				<p role="alert" className={styles.error}>
 					{downloadError}
