@@ -160,7 +160,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
 		await expect.poll(() => savedPointIsVisible(saved)).toBe(true)
 		await apply('行間の値', '2.1', 24, 50.4)
 		await expect.poll(() => savedPointIsVisible(saved)).toBe(true)
-		await page.getByRole('tab', { name: '左右' }).click()
+		await page.getByRole('tab', { name: '上下左右' }).click()
 		await apply('左右の値', '24', 24, 50.4, 24)
 		await expect.poll(() => savedPointIsVisible(saved)).toBe(true)
 		await page.getByRole('button', { name: '読書に戻る' }).click()

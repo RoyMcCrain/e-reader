@@ -153,28 +153,46 @@ const NumericSetting = ({
 
 const marginTabStorageKey = 'shiori.reader.config.margin-tab.v1'
 
+interface MarginRow {
+	label: string
+	fields: readonly (keyof ReaderSettings)[]
+}
+
 const marginGroups = {
 	all: {
 		label: '全体',
 		icon: 'margin-all',
-		fields: ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'],
+		rows: [
+			{
+				label: '全体',
+				fields: ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'],
+			},
+		],
 	},
-	horizontal: {
-		label: '左右',
-		icon: 'margin-horizontal',
-		fields: ['marginLeft', 'marginRight'],
+	axes: {
+		label: '上下左右',
+		icon: 'margin-axes',
+		rows: [
+			{ label: '左右', fields: ['marginLeft', 'marginRight'] },
+			{ label: '上下', fields: ['marginTop', 'marginBottom'] },
+		],
 	},
-	vertical: {
-		label: '上下',
-		icon: 'margin-vertical',
-		fields: ['marginTop', 'marginBottom'],
+	individual: {
+		label: '個別',
+		icon: 'margin-individual',
+		rows: [
+			{ label: '上', fields: ['marginTop'] },
+			{ label: '右', fields: ['marginRight'] },
+			{ label: '下', fields: ['marginBottom'] },
+			{ label: '左', fields: ['marginLeft'] },
+		],
 	},
 } as const satisfies Record<
 	string,
 	{
 		label: string
-		icon: 'margin-all' | 'margin-horizontal' | 'margin-vertical'
-		fields: readonly (keyof ReaderSettings)[]
+		icon: 'margin-all' | 'margin-axes' | 'margin-individual'
+		rows: readonly MarginRow[]
 	}
 >
 
@@ -208,10 +226,6 @@ const MarginSettings = ({
 		}
 	}
 	const group = marginGroups[tab]
-	const value = Math.round(
-		group.fields.reduce((sum, field) => sum + Number(settings[field]), 0) /
-			group.fields.length,
-	)
 	return (
 		<section className={styles.group} aria-labelledby="margin-heading">
 			<h2 id="margin-heading">余白</h2>
@@ -254,21 +268,28 @@ const MarginSettings = ({
 					</button>
 				))}
 			</div>
-			<NumericSetting
-				key={tab}
-				label={group.label}
-				field={group.fields[0]}
-				min={0}
-				max={96}
-				step={1}
-				unit="px"
-				value={value}
-				onChange={(_field, next) =>
-					updateSettings(
-						Object.fromEntries(group.fields.map((field) => [field, next])),
-					)
-				}
-			/>
+			{group.rows.map((row) => (
+				<NumericSetting
+					key={`${tab}-${row.label}`}
+					label={row.label}
+					field={row.fields[0]}
+					min={0}
+					max={96}
+					step={1}
+					unit="px"
+					value={Math.round(
+						row.fields.reduce(
+							(sum, field) => sum + Number(settings[field]),
+							0,
+						) / row.fields.length,
+					)}
+					onChange={(_field, next) =>
+						updateSettings(
+							Object.fromEntries(row.fields.map((field) => [field, next])),
+						)
+					}
+				/>
+			))}
 		</section>
 	)
 }
