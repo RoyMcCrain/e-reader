@@ -56,8 +56,13 @@ const NumericSetting = ({
 	value,
 	onChange,
 }: NumericSettingProps) => {
-	const [draftState, setDraftState] = useState({ value, draft: String(value) })
-	if (draftState.value !== value) setDraftState({ value, draft: String(value) })
+	const [draftState, setDraftState] = useState({
+		value,
+		draft: String(value),
+		edited: false,
+	})
+	if (draftState.value !== value)
+		setDraftState({ value, draft: String(value), edited: false })
 	const draft = draftState.draft
 	const commit = () => {
 		const parsed = Number(draft)
@@ -65,10 +70,11 @@ const NumericSetting = ({
 			draft.trim() && Number.isFinite(parsed)
 				? Math.min(max, Math.max(min, parsed))
 				: value
-		// 余白タブでは表示値が対象の平均なので、入力が変わっていないのに
-		// 書き込むと個別の設定が平均へ上書きされてしまう。
-		if (next !== value) onChange(field, next)
-		setDraftState({ value: next, draft: String(next) })
+		// 余白タブでは表示値が対象の平均なので、入力せずに通過しただけでは
+		// 書き込まない。実際に入力したときは表示と同じ値でもそろえるために
+		// 書き込む。
+		if (draftState.edited) onChange(field, next)
+		setDraftState({ value: next, draft: String(next), edited: false })
 	}
 	const touchDrag = useRef<{ startX: number; engaged: boolean } | null>(null)
 	return (
@@ -113,7 +119,7 @@ const NumericSetting = ({
 						const drag = touchDrag.current
 						if (drag && !drag.engaged) return
 						const next = Number(event.currentTarget.value)
-						setDraftState({ value: next, draft: String(next) })
+						setDraftState({ value: next, draft: String(next), edited: false })
 						onChange(field, next)
 					}}
 				/>
@@ -126,7 +132,11 @@ const NumericSetting = ({
 						step={step}
 						value={draft}
 						onChange={(event) =>
-							setDraftState({ value, draft: event.currentTarget.value })
+							setDraftState({
+								value,
+								draft: event.currentTarget.value,
+								edited: true,
+							})
 						}
 						onBlur={commit}
 						onKeyDown={(event) => {
@@ -139,6 +149,8 @@ const NumericSetting = ({
 		</div>
 	)
 }
+
+const marginTabStorageKey = 'shiori.reader.config.margin-tab.v1'
 
 const marginGroups = {
 	all: {
@@ -174,7 +186,23 @@ const MarginSettings = ({
 	settings: ReaderSettings
 	updateSettings: (patch: Partial<ReaderSettings>) => void
 }) => {
-	const [tab, setTab] = useState<MarginTab>('all')
+	const [tab, setTabState] = useState<MarginTab>(() => {
+		const stored =
+			typeof window === 'undefined'
+				? null
+				: globalThis.localStorage?.getItem(marginTabStorageKey)
+		return stored !== null && stored in marginGroups
+			? (stored as MarginTab)
+			: 'all'
+	})
+	const setTab = (next: MarginTab) => {
+		setTabState(next)
+		try {
+			globalThis.localStorage?.setItem(marginTabStorageKey, next)
+		} catch {
+			// Storage can be disabled or full; the tab still switches in memory.
+		}
+	}
 	const group = marginGroups[tab]
 	const value = Math.round(
 		group.fields.reduce((sum, field) => sum + Number(settings[field]), 0) /
@@ -196,12 +224,14 @@ const MarginSettings = ({
 				onKeyDown={(event) => {
 					if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
 					const keys = Object.keys(marginGroups) as MarginTab[]
-					const index = keys.indexOf(tab)
+					const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')]
+					const focused = tabs.indexOf(event.target as Element)
+					// 矢印キーは選択中ではなくフォーカスのあるタブから動かす。
+					const index = focused >= 0 ? focused : keys.indexOf(tab)
 					const next =
 						(index + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) %
 						keys.length
 					setTab(keys[next])
-					const tabs = event.currentTarget.querySelectorAll('[role="tab"]')
 					;(tabs[next] as HTMLElement | undefined)?.focus()
 				}}
 			>

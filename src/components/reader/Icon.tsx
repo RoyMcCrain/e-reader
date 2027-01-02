@@ -95,20 +95,26 @@ const paths: Record<string, ReactNode> = {
 	),
 	'margin-all': (
 		<>
-			<rect x="3" y="3" width="18" height="18" rx="2" />
-			<rect x="8" y="8" width="8" height="8" />
+			<path d="m5 9-3 3 3 3" />
+			<path d="m9 5 3-3 3 3" />
+			<path d="m15 19-3 3-3-3" />
+			<path d="m19 9 3 3-3 3" />
+			<path d="M2 12h20" />
+			<path d="M12 2v20" />
 		</>
 	),
 	'margin-horizontal': (
 		<>
-			<rect x="3" y="3" width="18" height="18" rx="2" />
-			<path d="M8 5v14M16 5v14" />
+			<path d="m18 8 4 4-4 4" />
+			<path d="m6 8-4 4 4 4" />
+			<path d="M2 12h20" />
 		</>
 	),
 	'margin-vertical': (
 		<>
-			<rect x="3" y="3" width="18" height="18" rx="2" />
-			<path d="M5 8h14M5 16h14" />
+			<path d="m8 18 4 4 4-4" />
+			<path d="m8 6 4-4 4 4" />
+			<path d="M12 2v20" />
 		</>
 	),
 	settings: (
