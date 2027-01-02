@@ -7,6 +7,7 @@ import {
 	validCloudBook,
 } from '#lib/library/cloud-book'
 import type { CloudBook } from '#lib/library/types'
+import { isRecord } from '#lib/record.ts'
 
 export type StoredBook = CloudBook & { position: number }
 export type CatalogQueryResult =
@@ -306,8 +307,7 @@ const database = cachedDatabase<CatalogDatabase>('reader-catalog', 1, (db) => {
 const parseSnapshot = (json: string): StoredCatalog => {
 	try {
 		const value = JSON.parse(json) as unknown
-		if (!value || typeof value !== 'object' || Array.isArray(value))
-			return { rows: [] }
+		if (!isRecord(value)) return { rows: [] }
 		const snapshot = value as { books?: unknown; validator?: unknown }
 		return {
 			rows: Array.isArray(snapshot.books)
