@@ -83,6 +83,7 @@ interface ReaderLifecycleProps {
 	setShowToc: Dispatch<SetStateAction<boolean>>
 	setLoading: Dispatch<SetStateAction<boolean>>
 	setDirection: OpenReaderFileOptions['setDirection']
+	setFixedLayout: OpenReaderFileOptions['setFixedLayout']
 	setHasSession: OpenReaderFileOptions['setHasSession']
 	setPositionStatus: OpenReaderFileOptions['setPositionStatus']
 	setRemoteCFI: OpenReaderFileOptions['setRemoteCFI']
@@ -215,6 +216,7 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 			setShowToc,
 			setLoading,
 			setDirection,
+			setFixedLayout,
 			setHasSession,
 			setPositionStatus,
 			setRemoteCFI,
@@ -238,6 +240,7 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 		setters.setIndices([])
 		setToc([])
 		setDirection('ltr')
+		setFixedLayout(false)
 		setHasSession(false)
 		setPositionStatus('')
 		setRemoteCFI(undefined)
@@ -256,6 +259,7 @@ export class ReaderLifecycle extends Component<ReaderLifecycleProps> {
 			setArchive,
 			setToc,
 			setDirection,
+			setFixedLayout,
 			setHasSession,
 			setPositionStatus,
 			setRemoteCFI,

@@ -1,4 +1,8 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+	ClientOnly,
+	createFileRoute,
+	useNavigate,
+} from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { OfflineDiagnostics } from '#components/config/OfflineDiagnostics'
@@ -151,11 +155,47 @@ const NumericSetting = ({
 	)
 }
 
+// この画面の余白コントロールはClientOnlyの内側にだけ描く。SSRのHTMLと
+// クライアント初期描画が必ず一致するため、useStateの初期値でlocalStorageを
+// 読んでもハイドレーションは壊れない。
+const readStorage = (key: string) => {
+	try {
+		return globalThis.localStorage?.getItem(key) ?? null
+	} catch {
+		return null
+	}
+}
+const writeStorage = (key: string, value: string) => {
+	try {
+		globalThis.localStorage?.setItem(key, value)
+	} catch {
+		// Storage can be disabled or full; the selection still applies in memory.
+	}
+}
+
 const marginTabStorageKey = 'shiori.reader.config.margin-tab.v1'
+const marginTargetStorageKey = 'shiori.reader.config.margin-target.v1'
+
+type MarginTarget = 'reflow' | 'fixed'
+
+type MarginBaseField =
+	| 'marginTop'
+	| 'marginRight'
+	| 'marginBottom'
+	| 'marginLeft'
 
 interface MarginRow {
 	label: string
-	fields: readonly (keyof ReaderSettings)[]
+	fields: readonly MarginBaseField[]
+}
+
+// 固定レイアウト（漫画）の余白は fixedMargin* に保存する。タブの行は
+// リフローのフィールド名で定義し、対象に応じてここで付け替える。
+const fixedMarginField: Record<MarginBaseField, keyof ReaderSettings> = {
+	marginTop: 'fixedMarginTop',
+	marginRight: 'fixedMarginRight',
+	marginBottom: 'fixedMarginBottom',
+	marginLeft: 'fixedMarginLeft',
 }
 
 const marginGroups = {
@@ -206,32 +246,51 @@ const MarginSettings = ({
 	updateSettings: (patch: Partial<ReaderSettings>) => void
 }) => {
 	const [tab, setTabState] = useState<MarginTab>(() => {
-		if (typeof window === 'undefined') return 'all'
-		try {
-			const stored = globalThis.localStorage?.getItem(marginTabStorageKey)
-			return stored !== null && stored in marginGroups
-				? (stored as MarginTab)
-				: 'all'
-		} catch {
-			// Storage can be disabled entirely; fall back to the default tab.
-			return 'all'
-		}
+		const stored = readStorage(marginTabStorageKey)
+		return stored !== null && stored in marginGroups
+			? (stored as MarginTab)
+			: 'all'
 	})
 	const setTab = (next: MarginTab) => {
 		setTabState(next)
-		try {
-			globalThis.localStorage?.setItem(marginTabStorageKey, next)
-		} catch {
-			// Storage can be disabled or full; the tab still switches in memory.
-		}
+		writeStorage(marginTabStorageKey, next)
+	}
+	const [target, setTargetState] = useState<MarginTarget>(() =>
+		readStorage(marginTargetStorageKey) === 'fixed' ? 'fixed' : 'reflow',
+	)
+	const setTarget = (next: MarginTarget) => {
+		setTargetState(next)
+		writeStorage(marginTargetStorageKey, next)
 	}
 	const group = marginGroups[tab]
+	const resolveFields = (fields: readonly MarginBaseField[]) =>
+		fields.map((field) =>
+			target === 'fixed' ? fixedMarginField[field] : field,
+		)
 	return (
 		<section className={styles.group} aria-labelledby="margin-heading">
 			<h2 id="margin-heading">余白</h2>
 			<p className={styles.note}>
 				テキストの本では、左右は10px以上で表示されます。
 			</p>
+			<div className={styles.marginTabs} aria-label="余白を調整する本の種類">
+				{(
+					[
+						['reflow', 'テキストの本'],
+						['fixed', '漫画'],
+					] as const
+				).map(([key, label]) => (
+					<button
+						key={key}
+						type="button"
+						aria-pressed={target === key}
+						className={styles.marginTab}
+						onClick={() => setTarget(key)}
+					>
+						{label}
+					</button>
+				))}
+			</div>
 			<div
 				className={styles.marginTabs}
 				role="tablist"
@@ -268,32 +327,35 @@ const MarginSettings = ({
 					</button>
 				))}
 			</div>
-			{group.rows.map((row) => (
-				<NumericSetting
-					key={`${tab}-${row.label}`}
-					label={row.label}
-					field={row.fields[0]}
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={
-						row.fields.length === 1
-							? Number(settings[row.fields[0]])
-							: Math.round(
-									row.fields.reduce(
-										(sum, field) => sum + Number(settings[field]),
-										0,
-									) / row.fields.length,
-								)
-					}
-					onChange={(_field, next) =>
-						updateSettings(
-							Object.fromEntries(row.fields.map((field) => [field, next])),
-						)
-					}
-				/>
-			))}
+			{group.rows.map((row) => {
+				const fields = resolveFields(row.fields)
+				return (
+					<NumericSetting
+						key={`${target}-${tab}-${row.label}`}
+						label={row.label}
+						field={fields[0]}
+						min={0}
+						max={96}
+						step={1}
+						unit="px"
+						value={
+							fields.length === 1
+								? Number(settings[fields[0]])
+								: Math.round(
+										fields.reduce(
+											(sum, field) => sum + Number(settings[field]),
+											0,
+										) / fields.length,
+									)
+						}
+						onChange={(_field, next) =>
+							updateSettings(
+								Object.fromEntries(fields.map((field) => [field, next])),
+							)
+						}
+					/>
+				)
+			})}
 		</section>
 	)
 }
@@ -391,7 +453,9 @@ function Config() {
 					onChange={setNumber}
 				/>
 			</section>
-			<MarginSettings settings={settings} updateSettings={updateSettings} />
+			<ClientOnly>
+				<MarginSettings settings={settings} updateSettings={updateSettings} />
+			</ClientOnly>
 			<section className={styles.group} aria-labelledby="spread-heading">
 				<h2 id="spread-heading">見開き</h2>
 				<NumericSetting

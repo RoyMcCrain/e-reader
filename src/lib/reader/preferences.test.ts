@@ -64,6 +64,23 @@ describe('reader settings normalization', () => {
 		})
 	})
 
+	test('fixed-layout margins inherit the shared margins until set explicitly', () => {
+		// 分割前に保存された設定には fixedMargin* がない。その場合は従来どおり
+		// 共有の余白が漫画にも掛かるよう、リフローの値を引き継ぐ。
+		const inherited = normalizeSettings({ marginLeft: 24, marginTop: 18 })
+		expect(inherited.fixedMarginLeft).toBe(24)
+		expect(inherited.fixedMarginTop).toBe(18)
+		expect(inherited.fixedMarginRight).toBe(DEFAULT_SETTINGS.marginRight)
+		const explicit = normalizeSettings({
+			marginLeft: 24,
+			fixedMarginLeft: 4,
+			fixedMarginTop: 200,
+		})
+		expect(explicit.fixedMarginLeft).toBe(4)
+		expect(explicit.fixedMarginTop).toBe(96)
+		expect(explicit.marginLeft).toBe(24)
+	})
+
 	test('uses defaults for malformed values and invalid enums', () => {
 		expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS)
 		expect(

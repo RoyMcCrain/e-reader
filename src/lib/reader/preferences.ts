@@ -8,6 +8,10 @@ export interface ReaderSettings {
 	marginRight: number
 	marginBottom: number
 	marginLeft: number
+	fixedMarginTop: number
+	fixedMarginRight: number
+	fixedMarginBottom: number
+	fixedMarginLeft: number
 	spread: 'auto' | 'single' | 'double'
 	gutter: number
 	firstPageSingle: boolean
@@ -21,6 +25,10 @@ export const DEFAULT_SETTINGS = {
 	marginRight: 8,
 	marginBottom: 8,
 	marginLeft: 8,
+	fixedMarginTop: 8,
+	fixedMarginRight: 8,
+	fixedMarginBottom: 8,
+	fixedMarginLeft: 8,
 	spread: 'auto',
 	gutter: 16,
 	firstPageSingle: true,
@@ -36,7 +44,7 @@ const bounded = (value: unknown, fallback: number, min: number, max: number) =>
 export const normalizeSettings = (value: unknown): ReaderSettings => {
 	const input = value && typeof value === 'object' ? value : {}
 	const settings = input as Partial<Record<keyof ReaderSettings, unknown>>
-	return {
+	const normalized: ReaderSettings = {
 		fontFamily:
 			settings.fontFamily === 'serif' || settings.fontFamily === 'sans-serif'
 				? settings.fontFamily
@@ -67,6 +75,10 @@ export const normalizeSettings = (value: unknown): ReaderSettings => {
 			0,
 			96,
 		),
+		fixedMarginTop: 0,
+		fixedMarginRight: 0,
+		fixedMarginBottom: 0,
+		fixedMarginLeft: 0,
 		spread:
 			settings.spread === 'single' || settings.spread === 'double'
 				? settings.spread
@@ -77,6 +89,33 @@ export const normalizeSettings = (value: unknown): ReaderSettings => {
 				? settings.firstPageSingle
 				: true,
 	}
+	// Fixed-layout margins were added later: a stored setting without them
+	// inherits the shared margin values the book already rendered with.
+	normalized.fixedMarginTop = bounded(
+		settings.fixedMarginTop,
+		normalized.marginTop,
+		0,
+		96,
+	)
+	normalized.fixedMarginRight = bounded(
+		settings.fixedMarginRight,
+		normalized.marginRight,
+		0,
+		96,
+	)
+	normalized.fixedMarginBottom = bounded(
+		settings.fixedMarginBottom,
+		normalized.marginBottom,
+		0,
+		96,
+	)
+	normalized.fixedMarginLeft = bounded(
+		settings.fixedMarginLeft,
+		normalized.marginLeft,
+		0,
+		96,
+	)
+	return normalized
 }
 
 export const readSettings = () => {
@@ -94,3 +133,21 @@ export const REFLOW_MIN_HORIZONTAL_MARGIN = 10
 
 export const horizontalMarginFor = (configured: number, fixedLayout: boolean) =>
 	fixedLayout ? configured : Math.max(configured, REFLOW_MIN_HORIZONTAL_MARGIN)
+
+// Margins are stored separately for reflowable text and fixed-layout books
+// (manga). The host padding and the spread decision both use the set matching
+// the book being rendered.
+export const marginsFor = (settings: ReaderSettings, fixedLayout: boolean) =>
+	fixedLayout
+		? {
+				top: settings.fixedMarginTop,
+				right: settings.fixedMarginRight,
+				bottom: settings.fixedMarginBottom,
+				left: settings.fixedMarginLeft,
+			}
+		: {
+				top: settings.marginTop,
+				right: settings.marginRight,
+				bottom: settings.marginBottom,
+				left: settings.marginLeft,
+			}

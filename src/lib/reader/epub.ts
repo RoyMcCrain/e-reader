@@ -39,7 +39,7 @@ import {
 } from '#lib/reader/input'
 import { columnsForWidth } from '#lib/reader/layout'
 import type { ReaderSettings } from '#lib/reader/preferences'
-import { horizontalMarginFor } from '#lib/reader/preferences'
+import { horizontalMarginFor, marginsFor } from '#lib/reader/preferences'
 import { secureDocument } from '#lib/reader/security'
 import { collectZipEntries } from '#lib/reader/zip-entries'
 
@@ -420,6 +420,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			options.host.append(surface)
 		}
 		const fixed = book.rendition.layout === 'pre-paginated'
+		const margins = marginsFor(settings, fixed)
 		// The spread decision uses the width left for text after the margins
 		// that actually apply, so a small configured margin and the reflowable
 		// floor do not diverge for the same text width.
@@ -427,17 +428,15 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 			columnsForWidth(
 				settings.spread,
 				width -
-					horizontalMarginFor(settings.marginLeft, fixed) -
-					horizontalMarginFor(settings.marginRight, fixed),
+					horizontalMarginFor(margins.left, fixed) -
+					horizontalMarginFor(margins.right, fixed),
 			) === 2 && width > 0
 		// Reflowable text needs wider side margins than a manga page. The host
 		// padding keeps the configured value, so the surface is inset by the
 		// difference instead; a padding change on the host would needlessly
 		// re-run this layout through the resize observer.
-		const insetLeft =
-			horizontalMarginFor(settings.marginLeft, fixed) - settings.marginLeft
-		const insetRight =
-			horizontalMarginFor(settings.marginRight, fixed) - settings.marginRight
+		const insetLeft = horizontalMarginFor(margins.left, fixed) - margins.left
+		const insetRight = horizontalMarginFor(margins.right, fixed) - margins.right
 		surface.style.paddingLeft = `${insetLeft}px`
 		surface.style.paddingRight = `${insetRight}px`
 		// Foliate rounds scroll extents, so fractional page widths can repeat a page.
@@ -775,6 +774,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 	}
 	const session: EpubSession = {
 		dir: 'ltr',
+		fixed: false,
 		toc: [],
 		next: () => turn(true),
 		prev: () => turn(false),
@@ -1000,6 +1000,7 @@ export const openEpub = async (options: EpubOptions): Promise<EpubSession> => {
 				},
 			)
 		session.dir = book.dir === 'rtl' ? 'rtl' : 'ltr'
+		session.fixed = book.rendition.layout === 'pre-paginated'
 		session.toc = (book.toc ?? []) as TocItem[]
 		resize = new ResizeObserver(() => {
 			resizeDirty = true
