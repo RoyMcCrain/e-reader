@@ -259,6 +259,90 @@ test('fixed-layout EPUB fills the stage behind the header and footer', async ({
 	expect(box.height).toBe(900 - 16)
 })
 
+test('fixed-layout EPUB uses the fixed margins instead of the text margins', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 800, height: 900 })
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			'shiori.reader.settings.v1',
+			JSON.stringify({
+				spread: 'single',
+				firstPageSingle: false,
+				marginTop: 40,
+				marginRight: 40,
+				marginBottom: 40,
+				marginLeft: 40,
+				fixedMarginTop: 12,
+				fixedMarginRight: 14,
+				fixedMarginBottom: 16,
+				fixedMarginLeft: 18,
+			}),
+		),
+	)
+	await page.goto('/bookshelf')
+	await page.waitForLoadState('networkidle')
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'fixed.epub',
+		mimeType: 'application/epub+zip',
+		buffer: Buffer.from(await makeFixedEpub()),
+	})
+	const host = page.getByLabel('読書ページ')
+	await expect(
+		page.getByText('本を開いています…', { exact: true }),
+	).toBeHidden()
+	await expect
+		.poll(() =>
+			host.evaluate((element) => {
+				const style = getComputedStyle(element)
+				return [
+					Number.parseFloat(style.paddingTop),
+					Number.parseFloat(style.paddingRight),
+					Number.parseFloat(style.paddingBottom),
+					Number.parseFloat(style.paddingLeft),
+				].join(',')
+			}),
+		)
+		.toBe('12,14,16,18')
+})
+
+test('fixed-layout EPUB inherits the shared margins when no fixed margins are stored', async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 800, height: 900 })
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			'shiori.reader.settings.v1',
+			JSON.stringify({
+				spread: 'single',
+				firstPageSingle: false,
+				marginTop: 22,
+				marginRight: 22,
+				marginBottom: 22,
+				marginLeft: 22,
+			}),
+		),
+	)
+	await page.goto('/bookshelf')
+	await page.waitForLoadState('networkidle')
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'fixed.epub',
+		mimeType: 'application/epub+zip',
+		buffer: Buffer.from(await makeFixedEpub()),
+	})
+	const host = page.getByLabel('読書ページ')
+	await expect(
+		page.getByText('本を開いています…', { exact: true }),
+	).toBeHidden()
+	await expect
+		.poll(() =>
+			host.evaluate((element) =>
+				Number.parseFloat(getComputedStyle(element).paddingLeft),
+			),
+		)
+		.toBe(22)
+})
+
 test('ignored iframe controls cancel stale gestures and remain interactive during turns', async ({
 	page,
 }) => {

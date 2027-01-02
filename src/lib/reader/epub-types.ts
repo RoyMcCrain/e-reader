@@ -28,6 +28,7 @@ export interface EpubCheckpoint {
 
 export interface EpubSession {
 	dir: 'ltr' | 'rtl'
+	fixed: boolean
 	toc: TocItem[]
 	next: () => Promise<void>
 	prev: () => Promise<void>

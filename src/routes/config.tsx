@@ -152,10 +152,28 @@ const NumericSetting = ({
 }
 
 const marginTabStorageKey = 'shiori.reader.config.margin-tab.v1'
+const marginTargetStorageKey = 'shiori.reader.config.margin-target.v1'
+
+type MarginTarget = 'reflow' | 'fixed'
+
+type MarginBaseField =
+	| 'marginTop'
+	| 'marginRight'
+	| 'marginBottom'
+	| 'marginLeft'
 
 interface MarginRow {
 	label: string
-	fields: readonly (keyof ReaderSettings)[]
+	fields: readonly MarginBaseField[]
+}
+
+// 固定レイアウト（漫画）の余白は fixedMargin* に保存する。タブの行は
+// リフローのフィールド名で定義し、対象に応じてここで付け替える。
+const fixedMarginField: Record<MarginBaseField, keyof ReaderSettings> = {
+	marginTop: 'fixedMarginTop',
+	marginRight: 'fixedMarginRight',
+	marginBottom: 'fixedMarginBottom',
+	marginLeft: 'fixedMarginLeft',
 }
 
 const marginGroups = {
@@ -225,13 +243,54 @@ const MarginSettings = ({
 			// Storage can be disabled or full; the tab still switches in memory.
 		}
 	}
+	const [target, setTargetState] = useState<MarginTarget>(() => {
+		if (typeof window === 'undefined') return 'reflow'
+		try {
+			return globalThis.localStorage?.getItem(marginTargetStorageKey) ===
+				'fixed'
+				? 'fixed'
+				: 'reflow'
+		} catch {
+			return 'reflow'
+		}
+	})
+	const setTarget = (next: MarginTarget) => {
+		setTargetState(next)
+		try {
+			globalThis.localStorage?.setItem(marginTargetStorageKey, next)
+		} catch {
+			// Storage can be disabled or full; the target still switches in memory.
+		}
+	}
 	const group = marginGroups[tab]
+	const resolveFields = (fields: readonly MarginBaseField[]) =>
+		fields.map((field) =>
+			target === 'fixed' ? fixedMarginField[field] : field,
+		)
 	return (
 		<section className={styles.group} aria-labelledby="margin-heading">
 			<h2 id="margin-heading">余白</h2>
 			<p className={styles.note}>
 				テキストの本では、左右は10px以上で表示されます。
 			</p>
+			<div className={styles.marginTabs} aria-label="余白を調整する本の種類">
+				{(
+					[
+						['reflow', 'テキストの本'],
+						['fixed', '漫画'],
+					] as const
+				).map(([key, label]) => (
+					<button
+						key={key}
+						type="button"
+						aria-pressed={target === key}
+						className={styles.marginTab}
+						onClick={() => setTarget(key)}
+					>
+						{label}
+					</button>
+				))}
+			</div>
 			<div
 				className={styles.marginTabs}
 				role="tablist"
@@ -268,32 +327,35 @@ const MarginSettings = ({
 					</button>
 				))}
 			</div>
-			{group.rows.map((row) => (
-				<NumericSetting
-					key={`${tab}-${row.label}`}
-					label={row.label}
-					field={row.fields[0]}
-					min={0}
-					max={96}
-					step={1}
-					unit="px"
-					value={
-						row.fields.length === 1
-							? Number(settings[row.fields[0]])
-							: Math.round(
-									row.fields.reduce(
-										(sum, field) => sum + Number(settings[field]),
-										0,
-									) / row.fields.length,
-								)
-					}
-					onChange={(_field, next) =>
-						updateSettings(
-							Object.fromEntries(row.fields.map((field) => [field, next])),
-						)
-					}
-				/>
-			))}
+			{group.rows.map((row) => {
+				const fields = resolveFields(row.fields)
+				return (
+					<NumericSetting
+						key={`${target}-${tab}-${row.label}`}
+						label={row.label}
+						field={fields[0]}
+						min={0}
+						max={96}
+						step={1}
+						unit="px"
+						value={
+							fields.length === 1
+								? Number(settings[fields[0]])
+								: Math.round(
+										fields.reduce(
+											(sum, field) => sum + Number(settings[field]),
+											0,
+										) / fields.length,
+									)
+						}
+						onChange={(_field, next) =>
+							updateSettings(
+								Object.fromEntries(fields.map((field) => [field, next])),
+							)
+						}
+					/>
+				)
+			})}
 		</section>
 	)
 }

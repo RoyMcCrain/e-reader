@@ -77,7 +77,8 @@
 	font: inherit;
 	cursor: pointer;
 }
-.marginTab[aria-selected='true'] {
+.marginTab[aria-selected='true'],
+.marginTab[aria-pressed='true'] {
 	border-color: var(--brand);
 	background: var(--brand);
 	color: var(--white);

@@ -23,6 +23,7 @@ import { downloadBookFile } from '#lib/library/book-file'
 import { fileBaseName } from '#lib/library/file-name'
 import type { CloudBook } from '#lib/library/types'
 import type { SwipeDirection } from '#lib/reader/motion'
+import { marginsFor } from '#lib/reader/preferences'
 import type { ReaderSettings } from '#lib/reader/preferences'
 
 import styles from '#components/reader/Reader.module.css'
@@ -67,6 +68,7 @@ export const Reader = ({
 	const [toc, setToc] = useState<TocItem[]>([])
 	const [showToc, setShowToc] = useState(false)
 	const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr')
+	const [fixedLayout, setFixedLayout] = useState(false)
 	const [progress, setProgress] = useState(0)
 	const [atStart, setAtStart] = useState(true)
 	const [atEnd, setAtEnd] = useState(false)
@@ -170,7 +172,8 @@ export const Reader = ({
 	const currentIndex = indices[0] ?? 0
 	const count = archive?.names.length ?? 0
 	const title = fileBaseName(file.name)
-	const padding = `${settings.marginTop}px ${settings.marginRight}px ${settings.marginBottom}px ${settings.marginLeft}px`
+	const margins = marginsFor(settings, fixedLayout)
+	const padding = `${margins.top}px ${margins.right}px ${margins.bottom}px ${margins.left}px`
 	return (
 		<div className={styles.reader} data-reader-root ref={bindRoot}>
 			<ReaderLifecycle
@@ -193,6 +196,7 @@ export const Reader = ({
 				setShowToc={setShowToc}
 				setLoading={setLoading}
 				setDirection={setDirection}
+				setFixedLayout={setFixedLayout}
 				setHasSession={setHasSession}
 				setPositionStatus={setPositionStatus}
 				setRemoteCFI={setRemoteCFI}

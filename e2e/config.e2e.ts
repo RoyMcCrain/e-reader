@@ -124,6 +124,62 @@ test('config overlays a live book and disables its keyboard input', async ({
 	await expect.poll(() => persistedNumber(page, 'fontSize')).toBe(16)
 })
 
+test('manga margins are stored separately and apply to zip books', async ({
+	page,
+}) => {
+	await page.goto('/bookshelf')
+	await page.waitForLoadState('networkidle')
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'comic.zip',
+		mimeType: 'application/zip',
+		buffer: await makeArchive(),
+	})
+	await expect(page.getByRole('img', { name: '画像 1 / 3' })).toBeVisible()
+	const host = page.getByLabel('読書ページ')
+	const paddingLeft = () =>
+		host.evaluate((element) =>
+			Number.parseFloat(getComputedStyle(element).paddingLeft),
+		)
+	expect(await paddingLeft()).toBe(8)
+	await revealReader(page)
+	await page.getByRole('button', { name: '設定' }).click()
+	// 漫画ターゲットで全体を20にすると fixedMargin* にだけ書き込まれる。
+	await page.getByRole('button', { name: '漫画' }).click()
+	const all = page.getByLabel('全体の値')
+	await all.click()
+	await all.press('Control+A')
+	await page.keyboard.type('20')
+	await all.press('Tab')
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const stored: unknown = JSON.parse(
+					localStorage.getItem('shiori.reader.settings.v1') ?? '{}',
+				)
+				if (typeof stored !== 'object' || stored === null) return 'missing'
+				const settings = stored as Record<string, unknown>
+				return `${String(settings.fixedMarginLeft)}/${'marginLeft' in settings ? String(settings.marginLeft) : 'unset'}`
+			}),
+		)
+		.toBe('20/8')
+	// 本へ戻るとzipの余白は20になる。
+	await page.getByRole('button', { name: '読書に戻る' }).click()
+	await expect.poll(paddingLeft).toBe(20)
+	// テキストの本の余白は8のまま。漫画を選び直すと20が残っている。
+	await page.getByRole('button', { name: '設定' }).click()
+	await page.getByRole('button', { name: 'テキストの本' }).click()
+	await expect(page.getByLabel('全体の値')).toHaveValue('8')
+	await page.getByRole('button', { name: '漫画' }).click()
+	await expect(page.getByLabel('全体の値')).toHaveValue('20')
+	// 対象の選択はリロードしても残る。
+	await page.reload()
+	await page.waitForLoadState('networkidle')
+	await expect(page.getByRole('button', { name: '漫画' })).toHaveAttribute(
+		'aria-pressed',
+		'true',
+	)
+})
+
 // Synthetic catalog for the open file; the id is the file's own SHA-256 so the match is real.
 const mockCatalog = async (
 	page: import('@playwright/test').Page,

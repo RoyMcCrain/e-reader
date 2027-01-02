@@ -41,6 +41,7 @@ export interface OpenReaderFileOptions {
 	setArchive: Dispatch<SetStateAction<ReaderArchive | null>>
 	setToc: Dispatch<SetStateAction<TocItem[]>>
 	setDirection: Dispatch<SetStateAction<'ltr' | 'rtl'>>
+	setFixedLayout: Dispatch<SetStateAction<boolean>>
 	setHasSession: Dispatch<SetStateAction<boolean>>
 	setPositionStatus: Dispatch<SetStateAction<string>>
 	setRemoteCFI: Dispatch<SetStateAction<RemotePosition | undefined>>
@@ -91,6 +92,7 @@ const openEpubFile = async ({
 	setters,
 	setToc,
 	setDirection,
+	setFixedLayout,
 	setHasSession,
 	setPositionStatus,
 	setConflictPosition,
@@ -187,6 +189,7 @@ const openEpubFile = async ({
 	refs.session.current = { kind: 'epub', epub, bookId, rememberResume }
 	setHasSession(true)
 	setDirection(epub.dir)
+	setFixedLayout(epub.fixed)
 	setToc(epub.toc)
 	if (epub.initialRestoreFailed)
 		setPositionStatus('保存した位置を開けず、先頭から表示しています。')
@@ -210,6 +213,7 @@ export const openReaderFile = async (options: OpenReaderFileOptions) => {
 		refs.lead.current = resume.lead
 		refs.session.current = { kind: 'zip', archive }
 		setHasSession(true)
+		options.setFixedLayout(true)
 		setArchive(archive)
 		await updateZip(archive, resume.lead, id, refs, setters)
 		return
