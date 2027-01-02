@@ -403,3 +403,39 @@ test('config tells a failed catalog lookup apart from a missing book', async ({
 		section.getByText('この本は書庫にありません。', { exact: false }),
 	).toHaveCount(0)
 })
+
+test.describe('on a touch device', () => {
+	test.use({
+		isMobile: true,
+		hasTouch: true,
+		viewport: { width: 393, height: 851 },
+	})
+
+	test('numeric settings use step buttons instead of a slider', async ({
+		page,
+	}) => {
+		await page.goto('/config')
+		await expect(page.getByLabel('行間', { exact: true })).toBeHidden()
+		const plus = page.getByRole('button', { name: '行間を増やす' })
+		const minus = page.getByRole('button', { name: '行間を減らす' })
+		await expect(plus).toBeVisible()
+		await expect(minus).toBeVisible()
+		await plus.tap()
+		await expect(page.getByLabel('行間の値')).toHaveValue('1.9')
+		await expect.poll(() => persistedNumber(page, 'lineHeight')).toBe(1.9)
+		await minus.tap()
+		await minus.tap()
+		await expect(page.getByLabel('行間の値')).toHaveValue('1.7')
+		await expect.poll(() => persistedNumber(page, 'lineHeight')).toBe(1.7)
+		for (let count = 0; count < 5; count += 1) await minus.tap()
+		await expect(page.getByLabel('行間の値')).toHaveValue('1.2')
+		await expect(minus).toBeDisabled()
+		// The control row must stay inside the page width.
+		const overflow = await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth -
+				document.documentElement.clientWidth,
+		)
+		expect(overflow).toBeLessThanOrEqual(1)
+	})
+})

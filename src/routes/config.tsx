@@ -67,6 +67,14 @@ const NumericSetting = ({
 		onChange(field, next)
 		setDraftState({ value: next, draft: String(next) })
 	}
+	const adjust = (direction: number) => {
+		const next = Math.min(
+			max,
+			Math.max(min, Math.round((value + direction * step) * 100) / 100),
+		)
+		onChange(field, next)
+		setDraftState({ value: next, draft: String(next) })
+	}
 	return (
 		<div className={styles.numericSetting}>
 			<label htmlFor={`setting-${field}`}>{label}</label>
@@ -84,6 +92,15 @@ const NumericSetting = ({
 						onChange(field, next)
 					}}
 				/>
+				<button
+					type="button"
+					className={styles.stepButton}
+					aria-label={`${label}を減らす`}
+					disabled={value <= min}
+					onClick={() => adjust(-1)}
+				>
+					−
+				</button>
 				<span className={styles.value}>
 					<input
 						aria-label={`${label}の値`}
@@ -102,6 +119,15 @@ const NumericSetting = ({
 					/>
 					{unit}
 				</span>
+				<button
+					type="button"
+					className={styles.stepButton}
+					aria-label={`${label}を増やす`}
+					disabled={value >= max}
+					onClick={() => adjust(1)}
+				>
+					＋
+				</button>
 			</div>
 		</div>
 	)
