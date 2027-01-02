@@ -92,16 +92,17 @@ const NumericSetting = ({
 						)
 							drag.engaged = true
 					}}
-					onPointerUp={() => {
-						touchDrag.current = null
-					}}
-					onPointerCancel={() => {
+					onKeyDown={() => {
+						// キーボード操作はポインターの状態に関係なく受け付ける。
 						touchDrag.current = null
 					}}
 					onChange={(event) => {
 						// タッチのタップでは指の位置へ値が跳ぶ。スクロールを止めようとした
 						// タップがスライダーに当たるだけで設定が書き換わるため、タッチでは
 						// 横へドラッグし始めてから値を反映する。マウスとキーボードは従来どおり。
+						// 状態は次の pointerdown まで残す。Firefox Android のように指を
+						// 離したあとで値が通知されるブラウザーでもタップを無視できるように
+						// するためで、キーボード操作では keydown で先に消える。
 						const drag = touchDrag.current
 						if (drag && !drag.engaged) return
 						const next = Number(event.currentTarget.value)
