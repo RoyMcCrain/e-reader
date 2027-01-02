@@ -277,12 +277,16 @@ const MarginSettings = ({
 					max={96}
 					step={1}
 					unit="px"
-					value={Math.round(
-						row.fields.reduce(
-							(sum, field) => sum + Number(settings[field]),
-							0,
-						) / row.fields.length,
-					)}
+					value={
+						row.fields.length === 1
+							? Number(settings[row.fields[0]])
+							: Math.round(
+									row.fields.reduce(
+										(sum, field) => sum + Number(settings[field]),
+										0,
+									) / row.fields.length,
+								)
+					}
 					onChange={(_field, next) =>
 						updateSettings(
 							Object.fromEntries(row.fields.map((field) => [field, next])),
